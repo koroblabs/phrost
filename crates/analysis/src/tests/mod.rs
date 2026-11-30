@@ -47,6 +47,7 @@ mod a_docblock_a_comment_stands_under;
 mod a_docblock_naming_nothing;
 mod a_docblock_the_framework_publishes;
 mod a_documented_callbacks_parameter;
+mod a_double_typed_as_its_class_and_a_shape;
 mod a_false_argument;
 mod a_false_receiver;
 mod a_false_returned;

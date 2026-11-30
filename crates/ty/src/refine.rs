@@ -54,6 +54,9 @@ impl TypeTable {
         if self.narrows_the_builtin(native, doc) {
             return doc;
         }
+        if self.adds_to_the_class(native, doc) {
+            return doc;
+        }
         // The same relationship operand by operand: `array|false $lines` beside `@param
         // list<string>|false $lines`. Iterating such a parameter typed nothing while its nullable
         // spelling typed the element.
@@ -139,6 +142,20 @@ impl TypeTable {
                 .string_rank()
                 .zip(doc.string_rank())
                 .is_some_and(|(native, doc)| doc > native),
+            _ => false,
+        }
+    }
+
+    /// Whether the docblock is an intersection that has the hint as one of its operands.
+    ///
+    /// Every value of `Transaction&object{commits: int}` is a `Transaction`, so the docblock cannot
+    /// disagree with the hint -- it is the hint and something PHP has no syntax for beside it. A
+    /// test types an anonymous double that way, `Repo&MockObject` is the older spelling of a mock
+    /// held in a typed property, and keeping the hint there reported `$commits` as undefined on the
+    /// class the double extends.
+    fn adds_to_the_class(&self, native: TypeId, doc: TypeId) -> bool {
+        match self.get(doc) {
+            TypeRef::Intersection(operands) => self.operands(*operands).contains(&native),
             _ => false,
         }
     }
@@ -366,6 +383,24 @@ mod tests {
         let doc = types.union(&[rows, false_]);
 
         assert_eq!(types.refined(native, doc), doc);
+    }
+
+    #[test]
+    fn an_intersection_holding_the_hint_adds_to_it() {
+        // `@var Transaction&object{commits: int}` beside `Transaction $transaction`, and the control:
+        // an intersection that does not hold the hint is a competing claim, and the hint wins.
+        let mut interner = Interner::default();
+        let mut types = TypeTable::new();
+        let int = types.builtin(BuiltinTy::Int);
+        let transaction = types.named(interner.name("Transaction"));
+        let other = types.named(interner.name("Other"));
+        let commits = types.field(interner.name("commits"), false, int);
+        let counted = types.object_shape(&[commits]);
+        let doc = types.intersection(&[transaction, counted]);
+        let unrelated = types.intersection(&[other, counted]);
+
+        assert_eq!(types.refined(transaction, doc), doc);
+        assert_eq!(types.refined(transaction, unrelated), transaction);
     }
 
     #[test]

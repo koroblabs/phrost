@@ -453,3 +453,69 @@ trait Cache {
         "#]],
     );
 }
+
+#[test]
+fn a_property_the_shape_beside_a_class_names_is_not_missing() {
+    // `@var Transaction&object{commits: int}`: a test's anonymous double, typed as the class it
+    // extends and the counters it adds. The class half does not declare `$commits`, and asked alone
+    // it was reported missing -- with the hint written beside the docblock, and without one. A name
+    // neither half declares is still missing on the class, and one the class declares resolves.
+    check(
+        r#"
+//- /app.php
+<?php
+class Transaction {
+    public function commit(): void {}
+}
+class TransactionTest {
+    /** @var Transaction&object{commits: int} */
+    private Transaction $hinted;
+    /** @var Transaction&object{commits: int} */
+    private $unhinted;
+    public function run(): void {
+        $this->hinted->commits;
+        $this->unhinted->commits;
+        $this->hinted->rollbacks;
+        $this->hinted->commit();
+    }
+}
+"#,
+        expect![[r#"
+            11:16-11:22 property hinted -> TransactionTest
+            11:24-11:31 property commits a property its shape names
+            12:16-12:24 property unhinted -> TransactionTest
+            12:26-12:33 property commits a property its shape names
+            13:16-13:22 property hinted -> TransactionTest
+            13:24-13:33 property rollbacks missing on Transaction
+            14:16-14:22 property hinted -> TransactionTest
+            14:24-14:30 method commit -> Transaction
+        "#]],
+    );
+}
+
+#[test]
+fn a_parameter_whose_docblock_adds_a_shape_to_its_hint_reads_it() {
+    // The written-type twin of the property rule above: a parameter's declared type is chosen from
+    // the hint and the `@param` by a second constructor of the same rule, in lowering's terms. A
+    // written intersection names no class here, so a name neither half declares is not reported --
+    // the same silence a written `A&B` with one unresolvable operand keeps, and a miss rather than a
+    // wrong answer.
+    check(
+        r#"
+//- /app.php
+<?php
+class Transaction {}
+class Releaser {
+    /** @param Transaction&object{commits: int} $transaction */
+    public function run(Transaction $transaction): void {
+        $transaction->commits;
+        $transaction->rollbacks;
+    }
+}
+"#,
+        expect![[r#"
+            6:23-6:30 property commits a property its shape names
+            7:23-7:32 property rollbacks unknown receiver
+        "#]],
+    );
+}

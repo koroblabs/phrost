@@ -533,6 +533,15 @@ impl IndexView<'_> {
         // neither declares is one the composing class may, which is what the trait alone has always
         // answered.
         let outcome = match &outcome {
+            // An intersection a parameter *wrote* names no class at all, so the shape beside the
+            // class in `Transaction&object{commits: int}` is asked here as well as above.
+            MemberAccessOutcome::MissingMember { .. }
+            | MemberAccessOutcome::UnknownReceiver
+            | MemberAccessOutcome::AnyObject
+                if self.a_shape_declares(hir, held.as_ref(), kind, site.name.as_str()) =>
+            {
+                MemberAccessOutcome::ShapeProperty
+            }
             MemberAccessOutcome::MissingMember { .. }
             | MemberAccessOutcome::UnknownReceiver
             | MemberAccessOutcome::AnyObject => {
@@ -681,12 +690,7 @@ impl IndexView<'_> {
             // settles the access rather than leaving it open.
             return match held.and_then(|held| self.kind_of_held(hir, held)) {
                 Some(kind) if has_no_members(&kind) => MemberAccessOutcome::NotAnObject { kind },
-                Some(BuiltinTy::Object)
-                    if kind == MemberKind::Property
-                        && held.is_some_and(|held| {
-                            self.object_shape_property(hir, held, name).is_some()
-                        }) =>
-                {
+                Some(BuiltinTy::Object) if self.a_shape_declares(hir, held, kind, name) => {
                     MemberAccessOutcome::ShapeProperty
                 }
                 Some(BuiltinTy::Object) => MemberAccessOutcome::AnyObject,
@@ -694,7 +698,32 @@ impl IndexView<'_> {
             };
         };
 
-        self.outcome_for(class, kind, name, through_this)
+        // A class beside a shape: `@var Transaction&object{commits: int}` is how a test types an
+        // anonymous double that adds counters to the class it extends -- the class names what is
+        // passed on, the shape what the test reads back. The class half does not declare
+        // `$commits`, and asked alone it reported a property the value has. The shape was read only
+        // where no class was named at all.
+        match self.outcome_for(class, kind, name, through_this) {
+            MemberAccessOutcome::MissingMember { .. }
+                if self.a_shape_declares(hir, held, kind, name) =>
+            {
+                MemberAccessOutcome::ShapeProperty
+            }
+            outcome => outcome,
+        }
+    }
+
+    /// Whether an object shape in the receiver's type declares the property, on its own or as an
+    /// operand of an intersection.
+    fn a_shape_declares(
+        &self,
+        hir: &phrost_hir::FileHir,
+        held: Option<&Held>,
+        kind: MemberKind,
+        name: &str,
+    ) -> bool {
+        kind == MemberKind::Property
+            && held.is_some_and(|held| self.object_shape_property(hir, held, name).is_some())
     }
 
     /// A static call on a class whose only magic answers *instance* calls.

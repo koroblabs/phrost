@@ -143,6 +143,11 @@ pub fn refined_type_ref(
         // `@param non-empty-string $name` beside `string $name`: the hint's builtin with what it
         // holds narrowed, which PHP cannot spell. See `narrows_the_builtin` on the interned side.
         (Some(native), Some(doc)) if narrows_the_builtin(hir, native, doc) => Some(doc),
+        // `@param Repo&MockObject $repo` beside `Repo $repo`: every value of the intersection is the
+        // hint, so the docblock adds to it rather than disagreeing. See `adds_to_the_class` on the
+        // interned side. Compared by what was written, so `\App\Repo&X` beside an imported `Repo`
+        // declines -- a miss, as for `argues_about`.
+        (Some(native), Some(doc)) if adds_to_the_class(hir, native, doc) => Some(doc),
         (Some(native), _) => Some(native),
         (None, doc) => doc,
     }
@@ -208,6 +213,17 @@ fn narrows_the_builtin(hir: &crate::FileHir, native: TypeRefId, doc: TypeRefId) 
             .string_rank()
             .zip(doc.string_rank())
             .is_some_and(|(native, doc)| doc > native),
+        _ => false,
+    }
+}
+
+/// Whether a written docblock type is an intersection with the hint as one of its operands.
+fn adds_to_the_class(hir: &crate::FileHir, native: TypeRefId, doc: TypeRefId) -> bool {
+    match hir.type_ref(doc) {
+        TypeRefData::Intersection(operands) => hir
+            .type_ref_list(*operands)
+            .iter()
+            .any(|&operand| written_alike(hir, native, operand)),
         _ => false,
     }
 }
