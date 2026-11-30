@@ -232,3 +232,38 @@ class Service
         "#]],
     );
 }
+
+#[test]
+fn a_memo_filled_with_a_coalescing_assignment_is_read() {
+    // `??=` keeps what the element already holds, so it reads it -- and a static memo is written
+    // and read by that one statement. Reported once as assigned and never read, which is the
+    // opposite of what the line is for. The local beside it is the control: still reported.
+    check(
+        r#"
+//- /app.php
+<?php
+class Service
+{
+    private static function constructorParameters(string $class): array
+    {
+        static $parameters = [];
+        $dropped = [];
+        return $parameters[$class] ??= self::build($class) ?? [];
+    }
+
+    private static function build(string $class): ?array
+    {
+        return $class === '' ? null : [$class];
+    }
+
+    public function run(): array
+    {
+        return self::constructorParameters(self::class);
+    }
+}
+"#,
+        expect![[r#"
+            7:9-7:17 warning [unused-variable] $dropped is assigned and never read
+        "#]],
+    );
+}

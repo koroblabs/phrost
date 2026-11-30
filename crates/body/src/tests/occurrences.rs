@@ -168,3 +168,29 @@ function run(): int
         "#]],
     );
 }
+
+/// `??=` takes the old value, so its target is read as well as written -- on a variable and on an
+/// element alike.
+///
+/// It lowers beside `=` because its result is the right-hand side's, and the classification went
+/// by that shape: a plain write. So a static memo whose only use is
+/// `return $parameters[$class] ??= ...` was reported as assigned and never read.
+#[test]
+fn a_coalescing_assignment_reads_what_it_may_keep() {
+    check(
+        r#"<?php
+function parameters(string $class, ?array $fallback): array
+{
+    static $par$0ameters = [];
+    $parameters ??= [];
+    return $parameters[$class] ??= $fallback ?? [];
+}
+"#,
+        "parameters",
+        expect![[r#"
+            4:12-23 write
+            5:5-16 read+write
+            6:12-23 read+write
+        "#]],
+    );
+}

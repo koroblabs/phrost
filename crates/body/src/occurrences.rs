@@ -9,7 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lspkit_arena::IdSlice;
-use phrost_hir::{FileHir, StmtId, body::ExprData};
+use phrost_hir::{
+    FileHir, StmtId,
+    body::{AssignOp, ExprData},
+};
 use phrost_model::{Name, TextRange, TextSize};
 
 use crate::{
@@ -36,7 +39,7 @@ pub enum OccurrenceKind {
     /// `$rows['a'] = 1` counts as a write of `$rows`, which is PHP's rule -- it creates the array --
     /// and it is why writing to an element does not make a variable used.
     Write,
-    /// Both at once: the target of a compound assignment, `$n += 1` or `$s .= 'x'`.
+    /// Both at once: the target of a compound assignment, `$n += 1`, `$s .= 'x'` or `$n ??= 0`.
     ///
     /// Its own kind rather than one of the two, because the two readers here want opposite answers
     /// from it. "Is this variable ever read" has to say yes -- `+=` takes the old value -- and "how
@@ -239,7 +242,19 @@ fn in_scope(hir: &FileHir, scope: &Scope, name: &str) -> Vec<Occurrence> {
             let Some(range) = written_range(hir, *target) else {
                 return;
             };
-            match matches!(hir.expr(expr), ExprData::CompoundAssign { .. }) {
+            // `??=` takes the old value as surely as `+=` does -- it is how a memo is written,
+            // `return $cache[$key] ??= $this->compute($key);` -- and lowering files it beside `=`
+            // only because its *result* is the right-hand side's. Read as a plain write, a static
+            // memo whose every use is that one line was reported as never read.
+            let takes_the_old_value = matches!(
+                hir.expr(expr),
+                ExprData::CompoundAssign { .. }
+                    | ExprData::Assign {
+                        operator: AssignOp::Coalesce,
+                        ..
+                    }
+            );
+            match takes_the_old_value {
                 true => read_writes.push(range),
                 false => writes.push(range),
             }
