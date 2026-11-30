@@ -3,6 +3,17 @@
 A release's section is its notes on GitHub: the release workflow publishes the section whose heading
 names the tag's version.
 
+## 0.1.5
+
+- A variable written with `??=` counts as read, since `??=` keeps what the variable already holds. A
+  memo -- `static $parameters = []; return $parameters[$class] ??= ...;` -- was reported as assigned
+  and never read; Symfony's own source had eighteen of them.
+- A hook dispatched through a service held in an untyped property -- `protected $moduleHandler;`,
+  assigned in the constructor, as Drupal code written before typed properties does it -- is no
+  longer reported as dispatched by nothing.
+  `$this->moduleHandler->invokeAll('webhook_event_alter', [&$events])` made every implementation of
+  `hook_webhook_event_alter()` read as code that never runs.
+
 ## 0.1.4
 
 mago -- the parser, linter and formatter underneath -- is 1.60.1, and so are the PHP stubs.
