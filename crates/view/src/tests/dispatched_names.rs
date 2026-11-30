@@ -103,6 +103,20 @@ class Reports {
         $passed->invokeAll('through_a_local');
     }
 }
+
+class Legacy {
+    protected $moduleHandler;
+
+    public function __construct(ModuleHandler $module_handler) {
+        $this->moduleHandler = $module_handler;
+    }
+
+    public function events(): array {
+        $events = [];
+        $this->moduleHandler->invokeAll('through_an_untyped_property', [&$events]);
+        return $events;
+    }
+}
 "#;
 
 #[test]
@@ -150,6 +164,21 @@ fn a_receiver_this_cannot_identify_answers_neither_way() {
         &["hook_through_a_local"],
         expect![[r#"
             hook_through_a_local -> no call this can identify, so nothing is claimed either way
+        "#]],
+    );
+}
+
+#[test]
+fn a_member_that_holds_no_class_answers_neither_way() {
+    // Drupal's older spelling of an injected service: an untyped property, assigned in the
+    // constructor. The index identified the receiver -- `$this->moduleHandler` -- and the member
+    // names no class, which is as little evidence as a bare local. It used to read as the wrong
+    // class, so `hook_webhook_event_alter` dispatched exactly this way was reported as never running.
+    check(
+        PROJECT,
+        &["hook_through_an_untyped_property"],
+        expect![[r#"
+            hook_through_an_untyped_property -> no call this can identify, so nothing is claimed either way
         "#]],
     );
 }

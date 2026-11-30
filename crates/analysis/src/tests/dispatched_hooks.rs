@@ -217,6 +217,53 @@ function app_region_notifications_alter(): array {
 }
 
 #[test]
+fn a_dispatch_through_an_untyped_property_reports_nothing() {
+    // Drupal's older way to hold an injected service: no type on the property, the service
+    // assigned in the constructor. The receiver is identified and its member names no class, which
+    // is no evidence either way -- and it used to read as the wrong class, so a hook the project
+    // dispatched this way had every implementation reported as never running.
+    check_framework(
+        r#"
+//- /core/module.api.php
+<?php
+namespace Core;
+interface ModuleHandler {
+    public function invokeAll(string $hook, array $args = []): array;
+}
+
+//- /modules/app_core/src/Events.php
+<?php
+namespace Core;
+class Events {
+    protected $moduleHandler;
+
+    public function __construct(ModuleHandler $module_handler) {
+        $this->moduleHandler = $module_handler;
+    }
+
+    public function getEvents(): array {
+        $events = ['ApplicationStageUpdated' => 1];
+        $this->moduleHandler->invokeAll('webhook_event_alter', [&$events]);
+        return $events;
+    }
+}
+
+//- /modules/app_region/app_region.php
+<?php
+
+/**
+ * Implements hook_webhook_event_alter().
+ */
+function app_region_webhook_event_alter(&$events): void {
+    $events['StateNoticeUpdated'] = 2;
+}
+"#,
+        conventions,
+        expect![[r#""#]],
+    );
+}
+
+#[test]
 fn a_method_of_that_name_on_something_else_dispatches_nothing() {
     // The trap the receiver gate exists for. `alter` is a method a project declares for things of
     // its own -- one real checkout calls it three times on a breadcrumb builder and a form-alter

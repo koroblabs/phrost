@@ -24,8 +24,9 @@
 //! # Two questions, and why an unidentifiable receiver answers them differently
 //!
 //! "Where does this name come from" and "does this name exist" are not the same question about the
-//! same evidence. A call whose receiver the index could not identify -- a bare local -- is no
-//! evidence that the call dispatches, and no evidence that it does not. So the first question
+//! same evidence. A call whose receiver the index could not identify -- a bare local, or a member
+//! that holds no class it can name -- is no evidence that the call dispatches, and no evidence that
+//! it does not. So the first question
 //! declines it, because sending a reader somewhere on that basis is a claim made from the method
 //! name alone; and the second accepts it, because *reporting a name as nonexistent* on that basis is
 //! reporting on absent evidence, which is how a checker loses its reader. Both are the cautious
@@ -88,7 +89,7 @@ impl IndexView<'_> {
             .returns()
             .dispatches(catalog, name)
             .iter()
-            .filter(|call| self.receiver_is(call.receiver.as_ref(), &call.required))
+            .filter(|call| self.receiver_is(call.receiver.as_ref(), &call.required) == Some(true))
             .map(|call| DispatchSite {
                 file: call.file,
                 name: call.name.clone(),
@@ -108,39 +109,38 @@ impl IndexView<'_> {
     /// Whether anything in the project may dispatch `name`.
     ///
     /// The reading a check about the name's *absence* has to take: a call this can prove is a
-    /// dispatch, or one whose receiver it could not identify at all. See the module doc for why the
-    /// second belongs here and not in [`Self::dispatch_sites`].
+    /// dispatch, or one whose receiver it could not identify. See the module doc for why the second
+    /// belongs here and not in [`Self::dispatch_sites`].
     pub fn maybe_dispatched(&self, catalog: &str, name: &str) -> bool {
         self.skeleton
             .returns()
             .dispatches(catalog, name)
             .iter()
-            .any(|call| match &call.receiver {
-                Some(receiver) => self.receiver_is(Some(receiver), &call.required),
-                None => true,
-            })
+            .any(|call| self.receiver_is(call.receiver.as_ref(), &call.required) != Some(false))
     }
 
-    /// Whether the receiver of a candidate call really is what the rule requires.
+    /// Whether the receiver of a candidate call really is what the rule requires, and `None` where
+    /// that cannot be told.
     ///
     /// One member lookup: what reading -- or calling -- the member gives back. A property and a
     /// method are the same question here, because a service is reached both ways and what matters
     /// is the class that comes out either way.
     ///
-    /// `false` for a member that resolves to nothing, which is the safe direction for the question
-    /// this half answers: a receiver the index cannot type is a receiver nothing can be *claimed*
-    /// about, and claiming anyway is the method-name-only rule the module doc refuses.
-    fn receiver_is(&self, receiver: Option<&DispatchReceiver>, required: &str) -> bool {
-        let Some(receiver) = receiver else {
-            return false;
-        };
-        let Some(held) = self
+    /// Two ways not to know, and one answer for both. The index could not say what the call was
+    /// made on -- a bare local -- or it could, and the member holds nothing this can name: Drupal's
+    /// older spelling, `protected $moduleHandler;` with no type and the service assigned in the
+    /// constructor. Only the first used to be "cannot tell"; the second read as "something else",
+    /// so `invokeAll('webhook_event_alter', [&$events])` on a project's own service was no dispatch
+    /// and every implementation of the hook was reported as never running. A member that names a
+    /// *different* class is the only evidence against.
+    fn receiver_is(&self, receiver: Option<&DispatchReceiver>, required: &str) -> Option<bool> {
+        let receiver = receiver?;
+        let held = self
             .member_class(&receiver.owner, MemberKind::Property, &receiver.member)
-            .or_else(|| self.member_class(&receiver.owner, MemberKind::Method, &receiver.member))
-        else {
-            return false;
-        };
-        held.as_str().eq_ignore_ascii_case(required)
-            || self.descends_from(held.as_str(), required, HIERARCHY_DEPTH)
+            .or_else(|| self.member_class(&receiver.owner, MemberKind::Method, &receiver.member))?;
+        Some(
+            held.as_str().eq_ignore_ascii_case(required)
+                || self.descends_from(held.as_str(), required, HIERARCHY_DEPTH),
+        )
     }
 }
