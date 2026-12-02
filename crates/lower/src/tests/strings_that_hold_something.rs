@@ -46,6 +46,38 @@ class Names {}
     );
 }
 
+/// Two facts about one string, written as an intersection, are the stronger fact.
+///
+/// Symfony's `Uid` writes `@phpstan-var non-empty-string&non-decimal-int-string`, which read as
+/// `non-empty-string&string` once mago 1.61 knew the second word -- and an intersection is taken
+/// apart by every reader, so `str_replace()` on it answered `string|array`. A class beside a string
+/// is not a refinement of it and stays an intersection, as does `int` beside one.
+#[test]
+fn two_refinements_of_one_string_are_the_stronger() {
+    check_hir(
+        r#"
+//- /src/Uid.php
+<?php
+/**
+ * @property non-empty-string&non-decimal-int-string $canonic
+ * @property non-falsy-string&non-empty-string $both
+ * @property string&numeric-string&non-empty-string $three
+ * @property non-empty-string&Stringable $withClass
+ * @property non-empty-string&int $withInt
+ */
+class Uid {}
+"#,
+        expect![[r#"
+            class Uid @ 9:7-9:10  [doc]
+              property $canonic: non-empty-string  public @ 3:54-3:62
+              property $both: non-falsy-string  public @ 4:48-4:53
+              property $three: non-empty-string  public @ 5:53-5:59
+              property $withClass: non-empty-string&Stringable  public @ 6:42-6:52
+              property $withInt: non-empty-string&int  public @ 7:35-7:43
+        "#]],
+    );
+}
+
 #[test]
 fn a_string_built_in_place_holds_what_its_written_text_does() {
     check_bodies(

@@ -109,11 +109,24 @@ impl Lowerer<'_, '_> {
                 let parts = self.builder.alloc_type_ref_list(&[left, right]);
                 TypeRefData::Union(parts)
             }
+            // Two refinements of one string are the stronger of them, folded here rather than left
+            // for every reader to see through: a judgement takes an intersection apart operand by
+            // operand, and a conditional return asks whether its subject `is array` of the whole --
+            // so `non-empty-string&string` failed `str_replace()`'s and answered `string|array`.
+            // The same fold [`TypeTable::intersection`] makes, for an intersection built there.
             Type::Intersection(intersection) => {
                 let left = self.lower_doc_type(intersection.left, base, text, aliases)?;
                 let right = self.lower_doc_type(intersection.right, base, text, aliases)?;
-                let parts = self.builder.alloc_type_ref_list(&[left, right]);
-                TypeRefData::Intersection(parts)
+                match (self.builder.type_ref(left), self.builder.type_ref(right)) {
+                    (TypeRefData::Builtin(one), TypeRefData::Builtin(other))
+                        if let Some(meet) = one.string_meet(*other) =>
+                    {
+                        TypeRefData::Builtin(meet)
+                    }
+                    _ => {
+                        TypeRefData::Intersection(self.builder.alloc_type_ref_list(&[left, right]))
+                    }
+                }
             }
             Type::Reference(reference) => {
                 // A name the enclosing class gave to a whole type stands for that type wherever it

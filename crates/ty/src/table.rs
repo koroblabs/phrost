@@ -481,8 +481,29 @@ impl TypeTable {
     }
 
     /// Interns `A&B&...`, with the same one-operand rule as [`Self::union`].
+    ///
+    /// Refinements of one string are the strongest of them, as [`BuiltinTy::string_meet`] says --
+    /// the twin of the fold docblock lowering makes, for an intersection a substitution builds out
+    /// of a template bound to a string.
     pub fn intersection(&mut self, operands: &[TypeId]) -> TypeId {
+        if let Some(meet) = self.string_meet(operands) {
+            return self.builtin(meet);
+        }
         self.composite(operands, TypeRef::Intersection)
+    }
+
+    /// The one string every operand refines, when every operand is a string.
+    fn string_meet(&self, operands: &[TypeId]) -> Option<BuiltinTy> {
+        let (first, rest) = operands.split_first()?;
+        let TypeRef::Builtin(first) = self.get(*first) else {
+            return None;
+        };
+        first.string_rank()?;
+        rest.iter()
+            .try_fold(*first, |held, operand| match self.get(*operand) {
+                TypeRef::Builtin(kind) => held.string_meet(*kind),
+                _ => None,
+            })
     }
 
     /// Interns one field of a shape.
@@ -800,6 +821,26 @@ mod tests {
 
         assert_eq!(types.union(&[int]), int);
         assert_eq!(types.len(), 1);
+    }
+
+    #[test]
+    fn an_intersection_of_strings_is_the_strongest_of_them() {
+        let mut interner = phrost_model::Interner::new();
+        let mut types = TypeTable::new();
+        let string = types.builtin(BuiltinTy::String);
+        let non_empty = types.builtin(BuiltinTy::NonEmptyString);
+        let non_falsy = types.builtin(BuiltinTy::NonFalsyString);
+        let int = types.builtin(BuiltinTy::Int);
+        let class = types.named(interner.name("Uid"));
+
+        assert_eq!(types.intersection(&[non_empty, string]), non_empty);
+        assert_eq!(
+            types.intersection(&[string, non_falsy, non_empty]),
+            non_falsy
+        );
+        // Only strings: an int beside one, or a class, is no refinement of it.
+        assert_ne!(types.intersection(&[string, int]), string);
+        assert_ne!(types.intersection(&[non_empty, class]), non_empty);
     }
 
     #[test]

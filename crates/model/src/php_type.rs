@@ -184,6 +184,19 @@ impl BuiltinTy {
         ))
     }
 
+    /// Two string types intersected: what a value that is both is known to hold -- the more of the
+    /// two, since it holds what each says. The dual of [`Self::string_join`].
+    ///
+    /// `None` unless both are strings. A docblock writes the intersection to state two facts about
+    /// one string, `non-empty-string&non-decimal-int-string` among them, and every other way of
+    /// narrowing a string folds to `string` -- so what is left of it is the refinement, and the
+    /// `&string` beside it says nothing.
+    pub fn string_meet(self, other: Self) -> Option<Self> {
+        Some(Self::string_of_rank(
+            self.string_rank()?.max(other.string_rank()?),
+        ))
+    }
+
     /// Whether `?T` is a legal spelling of "this, or null".
     ///
     /// `?false` is not PHP; `false|null` is, and 58 stub functions declare exactly that -- `parse_url`
