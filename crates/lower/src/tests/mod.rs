@@ -40,6 +40,7 @@ mod pipe_operator;
 mod positional_shapes;
 mod property_hooks;
 mod recovered_annotations;
+mod refined_keywords;
 mod return_from_body;
 mod returned_local;
 mod sealed_shapes;

@@ -247,7 +247,14 @@ impl Lowerer<'_, '_> {
                 );
             }
             Type::Callable(callable) => return self.callable(callable, aliases, base, text),
-            Type::CallableString(_) => TypeRefData::Builtin(BuiltinTy::Callable),
+            // A callable that is also a string, an array or an object is written where something is
+            // called, and `callable` is what every call site checks it against. Which of the three
+            // it is at runtime is a refinement nothing here models -- the same fold `callable-string`
+            // has always taken, which is why the other two (keywords since mago 1.61, read as class
+            // names nobody declares before it) take it too.
+            Type::CallableString(_) | Type::CallableArray(_) | Type::CallableObject(_) => {
+                TypeRefData::Builtin(BuiltinTy::Callable)
+            }
             // An object whose properties are named says what each holds, which is the half a bare
             // `object` cannot: `TRelatedModel&object{pivot: TPivotModel}` is how Laravel's
             // `BelongsToMany` states what it loads. Every property lost to lowering leaves the
@@ -364,7 +371,9 @@ impl Lowerer<'_, '_> {
             Type::Numeric(_) => {
                 return self.one_of(&[BuiltinTy::Int, BuiltinTy::Float, BuiltinTy::String]);
             }
-            Type::Scalar(_) => {
+            // `non-empty-scalar` drops what `non-empty-mixed` drops: the emptiness is a refinement,
+            // and the set it refines is the claim that is still true.
+            Type::Scalar(_) | Type::NonEmptyScalar(_) => {
                 return self.one_of(&[
                     BuiltinTy::Int,
                     BuiltinTy::Float,

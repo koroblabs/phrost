@@ -75,6 +75,10 @@ function get_styles( $styles ) {}
 
 /// A brace that is not a hash: one that never closes, one on a tag that is not a return, and a
 /// PHPStan shape written across lines -- with or without a space, since it holds no `@type`.
+///
+/// The brace that never closes is left alone here and still says `array`: since 1.61 mago reads a
+/// brace on a line of its own after the type as the start of a hash and keeps the type before it,
+/// where it used to fail on the prose and leave the tag saying nothing.
 #[test]
 fn a_brace_that_is_not_a_hash_is_left_alone() {
     check_hir(
@@ -115,7 +119,7 @@ function a_spaced_shape_across_lines() {}
 "#,
         expect![[r#"
             function a_parameter_hash($args) doc: string @ 11:10-11:26  [doc]
-            function an_open_brace() @ 17:10-17:23  [doc]
+            function an_open_brace() doc: array @ 17:10-17:23  [doc]
             function a_shape_across_lines() doc: array{date: string, rate: float} @ 25:10-25:30  [doc]
             function a_spaced_shape_across_lines() doc: array{date: string} @ 32:10-32:37  [doc]
         "#]],
