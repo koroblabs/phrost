@@ -949,7 +949,7 @@ impl<'a> IndexView<'a> {
         self.class_location(class_fqn).map(|location| location.fqn)
     }
 
-    /// What a boolean method's docblock proves about its receiver, when it returns `when_true`.
+    /// What a boolean method's docblock proves about its receiver, and which return value proves it.
     ///
     /// Looked up through the flattened table, so a tag written on an interface answers for every
     /// class that implements it -- which is where these are written: `Application::isBulkOrder`
@@ -958,8 +958,7 @@ impl<'a> IndexView<'a> {
         &self,
         class_fqn: &str,
         method: &str,
-        when_true: bool,
-    ) -> Option<phrost_ty::TypeId> {
+    ) -> Option<(phrost_ty::TypeId, bool)> {
         let table = self.members(class_fqn);
         let row = &table.find(MemberKind::Method, method)?.row;
         let phrost_sema::Contract::Receiver {
@@ -970,9 +969,9 @@ impl<'a> IndexView<'a> {
             return None;
         };
 
-        // A tag says what one return value proves. The other branch of the same `if` proves nothing
-        // -- not the negation, which names no class.
-        (*proves == when_true).then_some(*ty)
+        // What the tag says and which return value says it; the reader decides what the other
+        // branch proves.
+        Some((*ty, *proves))
     }
 
     /// A member's declaration rendered with the type *resolution* would answer, or `None` when its

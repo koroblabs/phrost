@@ -613,7 +613,21 @@ impl IndexView<'_> {
         held: Held,
         class: &str,
     ) -> Held {
-        self.narrowed_union(offset, hir, held, &|operand| {
+        // A null is not an instance of anything either, and an interned `A|B|null` keeps its null
+        // in a `?` around the union, which `union_operands` takes off -- so it never reached the
+        // filter below and the guard dropped it. `if ($t instanceof WP_Error) { return; }` on what
+        // `get_term()` declares, `WP_Term|array|WP_Error|null`, left `WP_Term|array`, and the
+        // null check had nothing to say about `$t->term_id` on the next line. A written
+        // `A|B|null` lists its null as an operand and kept it all along.
+        let nullable = match &held {
+            Held::Nullable(_) => true,
+            Held::Stored { ty, .. } => matches!(
+                self.skeleton.types().get(*ty),
+                phrost_ty::TypeRef::Nullable(_)
+            ),
+            _ => false,
+        };
+        let narrowed = self.narrowed_union(offset, hir, held, &|operand| {
             let ruled_out = operand.class.as_ref().is_some_and(|named| {
                 named.as_str().eq_ignore_ascii_case(class)
                     || self.descends_from(named.as_str(), class, crate::resolve::HIERARCHY_DEPTH)
@@ -621,7 +635,11 @@ impl IndexView<'_> {
             // An operand naming no class is not an instance of anything, so the guard did not rule
             // it out.
             (!ruled_out).then_some(operand.held)
-        })
+        });
+        match nullable {
+            true => Self::nullable(narrowed),
+            false => narrowed,
+        }
     }
 
     /// `null`, when that is the only falsy thing the value could have been.

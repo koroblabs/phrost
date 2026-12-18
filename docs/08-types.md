@@ -4647,3 +4647,46 @@ proved the _closure parameter's_ first element present. The walk outward now sto
 stops reaching -- a parameter of that name, or a closure that does not capture it -- which is the
 rule `Scope::reaches_outward` already stated for locals. It was invisible until a guard on the outer
 name could prove anything about a member of it.
+
+## The other branch of an `-if-true` tag said nothing, and a ruled-out class took its null with it
+
+`@phpstan-assert-if-true WP_Error $thing` on `is_wp_error()` is the whole of WordPress's error
+handling: `if (is_wp_error($r)) { return $r; }` and `$r` is the other half of its union below.
+phrost read the tag on the branch it names and nowhere else, on the grounds that "the negation names
+no class" -- written before `not_of_class` existed, and wrong once it did. A call that would have
+answered true for a `WP_Error` answered false, so the value is not one, and PHPStan reads it the
+same way (`Assertions::getAssertsIfTrue` takes the negated `-if-false` tags beside its own, except
+`=Type`). Both forms now do: the argument form in `asserted_argument_held`, the receiver form at
+`PathRoot::Asserted`. Only where the negation is a type -- one declared class, `null`, `true`,
+`false`, or a class-string tag -- because `non-empty-string` answered false says the string is `''`
+or not a string, and `Collection<User>` answered false says nothing about a `Collection<Post>`.
+
+Measured, and the first run showed the second bug: after `if (is_wp_error($t)) { break; }` on what
+`get_term()` declares, `WP_Term|array|WP_Error|null`, the value read `WP_Term|array` and the null
+check had nothing to say about `$t->term_id`. Not the new arm -- `instanceof` did the same, and had
+for as long as `not_of_class` existed. An interned `A|B|null` keeps its null in a `?` around the
+union, `union_operands` takes the wrapper off, and the filter that keeps "operands naming no class"
+never saw the null to keep it. A written `A|B|null` lists the null as an operand and was right all
+along -- two spellings of one union and a rule that held on one of them. A null is not an instance
+of anything, so ruling a class out keeps it now.
+
+WordPress **-136** (156 of the 159 findings gone named `WP_Error`; the other three are the same
+narrowing seen through a property and a return), +4 that are a `?string` reaching `strip_tags()`
+once the receiver above it typed. Symfony +12 and -1, every one a null a negative `instanceof` had
+dropped: `?object` from `ContainerInterface::get()`, a `?Definition` past
+`instanceof ChildDefinition`, a nullable `$urlMatcher`. Laravel, BookStack, psl and the reference
+project unchanged; `check --jobs 1` on Symfony 15.7 s either side.
+
+What found both is `member-on-part-of-union`, PHPStan's level-7 `checkUnionTypes`: a member that one
+class of a union receiver declares and another does not, which resolves -- goto lands on the class
+that has it -- and fails on every call the other class arrives at. Asked for, like
+`member-on-object`, because a union of classes is often a value an earlier line told apart in a way
+nothing here reads: 210 findings on Symfony, 139 on WordPress, 213 on Laravel (nearly all
+`Response|PromiseInterface` off the HTTP client), 58 on psl, none on BookStack or the reference
+project. Read before the negation landed, WordPress said 310, and the sample was all `is_wp_error()`
+guards the tag did not reach -- an opt-in check is still worth running once over the corpora,
+because what it reports is a list of narrowings that did not happen. What it asks is
+`MemberAccess::missing_on`, filled only for an access that resolved on a value spelled as a union at
+its top, so the walk costs nothing where there is no union. Still not read:
+`switch (get_class($x))`, `switch ($x::class)` and `switch (true) { case $x instanceof Foo: }`
+narrow nothing, which is two of the extras on the conformance suite's switch test.

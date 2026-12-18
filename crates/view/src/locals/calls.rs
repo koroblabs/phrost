@@ -718,14 +718,51 @@ impl IndexView<'_> {
             return held;
         };
         // A tag with neither suffix is unconditional and is read at the call site itself, by
-        // `passed_to_calls` in `steps.rs` -- a suffixed tag applies to exactly one branch, and the
-        // other says nothing, the same rule `PathRoot::Asserted` already follows for the receiver
-        // form.
-        if asserted.when_true != Some(when_true) {
+        // `passed_to_calls` in `steps.rs`.
+        let Some(proves) = asserted.when_true else {
             return held;
-        }
+        };
+        // A tag written for the other branch says what that branch would have proved, so this one
+        // proves its negation -- where the negation can be stated. See
+        // [`Self::negation_is_exact`].
+        let asserted = match proves == when_true {
+            true => asserted,
+            false
+                if asserted.from_class_string.is_some() || self.negation_is_exact(asserted.ty) =>
+            {
+                crate::symbols::ArgumentAssertion {
+                    negated: !asserted.negated,
+                    ..asserted
+                }
+            }
+            false => return held,
+        };
         self.asserted_held(offset, hir, held.clone(), call, &asserted)
             .unwrap_or(held)
+    }
+
+    /// Whether a tag's type, asserted for one branch of a guard, says exactly what the other
+    /// branch proves.
+    ///
+    /// `@phpstan-assert-if-true WP_Error $thing` on `is_wp_error()` is how WordPress writes its
+    /// one idiom: `if (is_wp_error($r)) { return $r; }` and `$r` is the other half of its union
+    /// below. A call that would have answered true for a `WP_Error` answered false, so the value
+    /// is not one -- PHPStan reads the opposite branch the same way (`Assertions::getAssertsIfTrue`
+    /// takes the negated `-if-false` tags beside its own). Reading only the branch the tag names
+    /// left every such `$r` its `WP_Error` and every member reached on it a report.
+    ///
+    /// Only for a type whose negation is a type: one declared class, `null`, `true` or `false`.
+    /// `non-empty-string` answered false says the string is `''` -- or not a string -- and
+    /// `Collection<User>` answered false says nothing about a `Collection<Post>`, so those keep
+    /// saying nothing about the branch they were not written for.
+    pub(crate) fn negation_is_exact(&self, ty: phrost_ty::TypeId) -> bool {
+        match self.skeleton.types().get(ty) {
+            phrost_ty::TypeRef::Builtin(BuiltinTy::Null | BuiltinTy::True | BuiltinTy::False) => {
+                true
+            }
+            phrost_ty::TypeRef::Named(fqn) => self.class_location(fqn.as_str()).is_some(),
+            _ => false,
+        }
     }
 }
 

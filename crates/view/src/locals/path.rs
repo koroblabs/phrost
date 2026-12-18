@@ -501,16 +501,27 @@ impl IndexView<'_> {
                 at,
             } => {
                 let held = self.resolve_path(*at, hir, receiver, budget)?;
-                match self.class_of_held(*at, hir, &held).and_then(|class| {
-                    self.member_assertion(class.as_str(), method.as_str(), *when_true)
-                }) {
+                match self
+                    .class_of_held(*at, hir, &held)
+                    .and_then(|class| self.member_assertion(class.as_str(), method.as_str()))
+                {
                     // The asserted class is written in the declaring file, so `self` inside it means
                     // that class rather than the one it was reached through.
-                    Some(ty) => Held::Stored { ty, scope: None },
-                    // The method carries no tag for this branch -- an `@assert-if-true` says nothing
-                    // about the else. The value is what it already was; a guard that proves nothing
-                    // must not take away what the declaration said.
-                    None => held,
+                    Some((ty, proves)) if proves == *when_true => Held::Stored { ty, scope: None },
+                    // A tag for the other branch: this one proves its negation, where that is a
+                    // type -- the rule `asserted_argument_held` reads for the argument form.
+                    Some((ty, _)) if self.negation_is_exact(ty) => {
+                        match self.skeleton.types().get(ty) {
+                            phrost_ty::TypeRef::Named(class) => {
+                                let class = class.clone();
+                                self.not_of_class(offset, hir, held, class.as_str())
+                            }
+                            _ => held,
+                        }
+                    }
+                    // No tag, or one whose negation names nothing. The value is what it already
+                    // was; a guard that proves nothing must not take away what the declaration said.
+                    _ => held,
                 }
             }
             // The mirror of `PathRoot::Asserted`: the call is on something else, and the narrowed

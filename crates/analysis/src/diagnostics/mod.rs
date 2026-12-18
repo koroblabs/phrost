@@ -61,6 +61,7 @@ pub(crate) mod template;
 pub(crate) mod twice;
 pub(crate) mod unbound;
 pub(crate) mod unimplemented;
+pub(crate) mod union_member;
 pub(crate) mod unreachable;
 pub(crate) mod unused;
 pub(crate) mod visibility;
@@ -258,6 +259,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &matches::UnhandledCase,
     &member::UndefinedMember,
     &object_member::MemberOnObject,
+    &union_member::MemberOnPartOfUnion,
     &named_arguments::MisnamedArgument,
     &name::UndefinedType,
     &nullable::NullableReceiver,

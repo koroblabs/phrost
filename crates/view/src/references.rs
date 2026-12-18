@@ -45,6 +45,14 @@ pub struct MemberAccess {
     /// with the guard. A method call inside is still a call and is evaluated, so this is properties
     /// only.
     pub asked_if_set: bool,
+    /// A class of a union receiver that does not have the member another operand declares:
+    /// `$visitor->name()` on `User|Guest` where only `User` writes `name()`. PHP fails whenever the
+    /// `Guest` arrives; PHPStan reports it from level 7.
+    ///
+    /// Only for an access that resolved, and only for an operand the index can account for whole --
+    /// complete, and answering no unknown name through `__call` or `__get` -- which is
+    /// [`MemberAccessOutcome::MissingMember`] asked of that operand alone.
+    pub missing_on: Option<Name>,
 }
 
 /// Whether a sentinel -- a value standing for *not there* -- can arrive at one access.
@@ -560,6 +568,17 @@ impl IndexView<'_> {
             _ => outcome,
         };
 
+        let missing_on = match (&outcome, &settles) {
+            (MemberAccessOutcome::Resolved { .. }, Some(held))
+                if matches!(kind, MemberKind::Method | MemberKind::Property)
+                    && !in_isset
+                    && self.may_be_a_union(hir, held) =>
+            {
+                self.operand_missing(at, hir, held, kind, site.name.as_str())
+            }
+            _ => None,
+        };
+
         MemberAccess {
             range: site.name_range,
             receiver_range: site.receiver_range,
@@ -570,7 +589,55 @@ impl IndexView<'_> {
             false_reach,
             named: site.named,
             asked_if_set: in_isset,
+            missing_on,
         }
+    }
+
+    /// Whether a value is spelled as a union at its top, which is the cheap half of asking which
+    /// classes it may be: nearly every receiver is one class, and those are answered without
+    /// resolving anything.
+    fn may_be_a_union(&self, hir: &phrost_hir::FileHir, held: &Held) -> bool {
+        match held {
+            Held::OneOf(_) => true,
+            Held::Nullable(inner) => self.may_be_a_union(hir, inner),
+            Held::Written(id) => {
+                let id = match hir.type_ref(*id) {
+                    phrost_hir::TypeRefData::Nullable(inner) => *inner,
+                    _ => *id,
+                };
+                matches!(hir.type_ref(id), phrost_hir::TypeRefData::Union(_))
+            }
+            Held::Stored { ty, .. } => {
+                let types = self.skeleton.types();
+                let ty = match types.get(*ty) {
+                    phrost_ty::TypeRef::Nullable(inner) => *inner,
+                    _ => *ty,
+                };
+                matches!(types.get(ty), phrost_ty::TypeRef::Union(_))
+            }
+            _ => false,
+        }
+    }
+
+    /// The first class of a union receiver that lacks a member another operand declares.
+    fn operand_missing(
+        &self,
+        at: TextSize,
+        hir: &phrost_hir::FileHir,
+        held: &Held,
+        kind: MemberKind,
+        name: &str,
+    ) -> Option<Name> {
+        let classes = self.union_of_held(at, hir, held);
+        if classes.len() < 2 {
+            return None;
+        }
+        classes.into_iter().find(|class| {
+            matches!(
+                self.outcome_for(class.clone(), kind, name, false),
+                MemberAccessOutcome::MissingMember { .. }
+            )
+        })
     }
 
     /// The declared visibility of a member reached where PHP would not allow it, when that is what
