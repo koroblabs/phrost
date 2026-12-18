@@ -126,6 +126,7 @@ mod a_string_that_holds_something;
 mod a_string_that_names_a_class;
 mod a_subclass_a_guard_narrows_to_keeps_its_arguments;
 mod a_subscript_an_object_answers;
+mod a_switch_arm_is_a_guard;
 mod a_table_of_class_names;
 mod a_template_a_written_mixin_supplies;
 mod a_template_filled_with_the_receivers_own;

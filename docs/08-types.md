@@ -4690,3 +4690,37 @@ because what it reports is a list of narrowings that did not happen. What it ask
 its top, so the walk costs nothing where there is no union. Still not read:
 `switch (get_class($x))`, `switch ($x::class)` and `switch (true) { case $x instanceof Foo: }`
 narrow nothing, which is two of the extras on the conformance suite's switch test.
+
+## A `switch` arm proved nothing, because there was no comparison to point at
+
+`switch (true) { case $connection instanceof \Memcached: return new MemcachedStore($connection); }`
+is how Symfony's store factories tell a connection apart, and `switch ($x::class)` /
+`switch (get_class($x))` is the older spelling of the same. None of them narrowed: the guard list
+held `if`, `while`, `for` and the operands of `&&`, `||`, `?:` and `match (true)`, and a `switch`
+was only walked into. Each arm now pushes what reaching it took -- its own `case` matched, and every
+`case` above it did not -- but only for an arm control reaches by _matching_: the first, or one
+below an arm that leaves by its own syntax. An arm the one above falls into is reached by that arm's
+match too, and proves nothing of its own; nor does an arm two labels lead into. PHP tests every
+`case` before it takes `default` wherever `default` is written (the manual says so; PHP is not on
+this machine to confirm it, and a `default` written first with a matching `case` after it is the
+four-line test to run when it is), so a `default` reached by matching has every other `case` failed.
+
+`switch (true)` reads each `case` as a condition, which is a plain `Guard`. Any other subject is
+compared with each value by `==`, and no comparison is written for the guard to point at -- so
+`Guard::against` carries the `case` value beside the subject, and the comparison arm of
+`proved_directly` became `proved_by_comparison(operator, left, right)`, which both reach. The list
+of an arm's guards is one function, `BodyFacts::switch_guards`, which the facts and the test-only
+walk the facts oracle compares them with both call -- the oracle is about where a guard holds, and a
+second spelling of the switch rule there would be a second constructor rather than a check. One rule
+for `$x::class === Foo::class` and `case Foo::class:`, rather than a second reading of class
+comparisons that would learn half of what the first knows. The memo keys a guard by its `case` value
+where there is one, because every arm of a switch shares its subject as the condition; and the two
+readers that read a guard's condition as a test of its own -- `method_exists` and the write-branch
+polarity in `locals.rs` -- skip a comparison guard rather than misread it.
+
+Symfony -9 +2, Laravel -2 +2, nothing else moved. The nine are the store factories' `object|string`
+handed to a constructor taking one class, and `getChoices()` on a `Question` under
+`case $question instanceof ChoiceQuestion:`. The four that changed are one site each in Symfony's
+and Laravel's question helpers, now saying `may be false` where they said `may be null` -- the
+`case null === $default:` above the arm rules the null out, and `getDefault()` declares a `bool`.
+`check --jobs 1` on Symfony 16.1-16.3 s either side.

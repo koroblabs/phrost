@@ -298,6 +298,10 @@ pub fn existence_checked(hir: &FileHir, site: &MemberSite) -> Vec<phrost_model::
             .if_guards_at(body, offset)
             .chain(facts.operand_guards_at(body, offset))
         {
+            // A `switch` arm's guard is a comparison with its `case` value, which names no member.
+            if guard.against.is_some() {
+                continue;
+            }
             checked_names(hir, guard.condition, receiver, guard.positive, &mut ranges);
         }
         // And a check that left when it failed: `if (!method_exists($t, 'tryFrom')) { return; }`

@@ -111,6 +111,10 @@ impl WriteSite {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Guard {
     pub(crate) condition: ExprId,
+    /// A `case` value the condition is compared with, so that the guard is `condition ==
+    /// against` -- `switch ($x::class) { case Foo::class: ... }` writes no comparison for the
+    /// guard to point at. `None` for every guard that is its own condition.
+    pub(crate) against: Option<ExprId>,
     pub(crate) over: TextRange,
     pub(crate) positive: bool,
 }
@@ -1394,6 +1398,7 @@ impl BodyFacts {
                     if let Some(over) = branch_range(hir, *then_branch) {
                         one.if_guards.push(Guard {
                             condition: *condition,
+                            against: None,
                             over,
                             positive: true,
                         });
@@ -1402,6 +1407,7 @@ impl BodyFacts {
                     if let Some(over) = branch_range(hir, *else_branch) {
                         one.if_guards.push(Guard {
                             condition: *condition,
+                            against: None,
                             over,
                             positive: false,
                         });
@@ -1417,6 +1423,7 @@ impl BodyFacts {
                     if let Some(over) = branch_range(hir, *body) {
                         one.if_guards.push(Guard {
                             condition: *condition,
+                            against: None,
                             over,
                             positive: true,
                         });
@@ -1431,6 +1438,7 @@ impl BodyFacts {
                     {
                         one.if_guards.push(Guard {
                             condition: last,
+                            against: None,
                             over,
                             positive: true,
                         });
@@ -1452,8 +1460,11 @@ impl BodyFacts {
                         Self::if_guards(hir, one, hir.catch(catch).body);
                     }
                 }
-                StmtData::Switch { cases, .. } => {
-                    for &case in hir.switch_case_list(*cases) {
+                StmtData::Switch { subject, cases, .. } => {
+                    let list = hir.switch_case_list(*cases);
+                    for (index, &case) in list.iter().enumerate() {
+                        one.if_guards
+                            .extend(Self::switch_guards(hir, *subject, list, index));
                         Self::if_guards(hir, one, hir.switch_case(case).body);
                     }
                 }
@@ -1467,6 +1478,76 @@ impl BodyFacts {
         }
     }
 
+    /// What reaching one arm of a `switch` proves: its own `case` matched, and every `case` written
+    /// above it did not.
+    ///
+    /// Only for an arm control reaches by matching -- the first, or one below an arm that leaves by
+    /// its own syntax (`break` included, which ends the switch rather than falling into the next
+    /// arm). An arm the one above falls into is reached by that arm's match too, and its own `case`
+    /// proves nothing there. PHP tests every `case` in order before it takes `default`, wherever
+    /// `default` is written, so a `default` arm reached that way has every other `case` failed.
+    ///
+    /// `switch (true)` is an `if`/`elseif` chain written as a statement, as `match (true)` is one
+    /// written as an expression: each `case` is a condition, read as one. Any other subject is
+    /// compared with each value by `==`, which the guard carries as `against` since no comparison
+    /// is written -- `switch ($x::class) { case Foo::class: }` is `$x::class == Foo::class`.
+    pub(crate) fn switch_guards(
+        hir: &FileHir,
+        subject: ExprId,
+        list: &[phrost_hir::SwitchCaseId],
+        index: usize,
+    ) -> Vec<Guard> {
+        let case = hir.switch_case(list[index]);
+        let Some(over) = branch_range(hir, case.body) else {
+            return Vec::new();
+        };
+        let reached_by_matching = index == 0
+            || leaves(hir, hir.switch_case(list[index - 1]).body, true, &|_, _| {
+                false
+            });
+        if !reached_by_matching {
+            return Vec::new();
+        }
+        let matched = literal_bool(hir, subject);
+        let guard = |condition: ExprId, positive: bool| match matched {
+            Some(matched) => Guard {
+                condition,
+                against: None,
+                over,
+                positive: positive == matched,
+            },
+            None => Guard {
+                condition: subject,
+                against: Some(condition),
+                over,
+                positive,
+            },
+        };
+        let conditions = |other: phrost_hir::SwitchCaseId| {
+            hir.expr_list(hir.switch_case(other).conditions).to_vec()
+        };
+        let mut guards: Vec<Guard> = match case.is_default {
+            true => list
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .flat_map(|(_, &other)| conditions(other))
+                .map(|condition| guard(condition, false))
+                .collect(),
+            false => list[..index]
+                .iter()
+                .flat_map(|&other| conditions(other))
+                .map(|condition| guard(condition, false))
+                .collect(),
+        };
+        // An arm two `case` labels lead into proves only that one of them matched, which no single
+        // guard says. A `default` beside labels of its own is reached either way.
+        if let ([only], false) = (hir.expr_list(case.conditions), case.is_default) {
+            guards.push(guard(*only, true));
+        }
+        guards
+    }
+
     /// The guards `walk::visit_guarding_operands` emits, in its order.
     fn operand_guards(hir: &FileHir, one: &mut OneBody, statements: IdSlice<StmtId>) {
         crate::walk::visit_statements(hir, statements, &mut |hir, expr| match hir.expr(expr) {
@@ -1477,6 +1558,7 @@ impl BodyFacts {
                 ..
             } => one.operand_guards.push(Guard {
                 condition: *left,
+                against: None,
                 over: hir.expr(*right).range(),
                 positive: matches!(operator, LogicalOp::And),
             }),
@@ -1489,12 +1571,14 @@ impl BodyFacts {
                 if let Some(then_branch) = then_branch {
                     one.operand_guards.push(Guard {
                         condition: *condition,
+                        against: None,
                         over: hir.expr(*then_branch).range(),
                         positive: true,
                     });
                 }
                 one.operand_guards.push(Guard {
                     condition: *condition,
+                    against: None,
                     over: hir.expr(*else_branch).range(),
                     positive: false,
                 });
@@ -1533,6 +1617,7 @@ impl BodyFacts {
                         for &condition in hir.expr_list(hir.match_arm(earlier).conditions) {
                             one.operand_guards.push(Guard {
                                 condition,
+                                against: None,
                                 over: reached,
                                 positive: !matched,
                             });
@@ -1541,6 +1626,7 @@ impl BodyFacts {
                     if let [only] = hir.expr_list(hir.match_arm(arm).conditions) {
                         one.operand_guards.push(Guard {
                             condition: *only,
+                            against: None,
                             over,
                             positive: matched,
                         });

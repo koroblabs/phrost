@@ -1489,8 +1489,9 @@ impl Scope {
         from: TextSize,
     ) -> bool {
         let facts = BodyFacts::of(hir);
-        let guarded_by =
-            |guard: &crate::facts::Guard| hir.expr(guard.condition).range().start() == from;
+        let guarded_by = |guard: &crate::facts::Guard| {
+            guard.against.is_none() && hir.expr(guard.condition).range().start() == from
+        };
         let Some(taken) = facts
             .if_guards_at(self.body(), write.at)
             .filter(guarded_by)

@@ -724,8 +724,14 @@ pub(crate) fn visit_guarding_ifs(
                     visit_guarding_ifs(hir, hir.catch(catch).body, offset, visit);
                 }
             }
-            StmtData::Switch { cases, .. } => {
-                for &case in hir.switch_case_list(*cases) {
+            StmtData::Switch { subject, cases, .. } => {
+                let list = hir.switch_case_list(*cases);
+                for (index, &case) in list.iter().enumerate() {
+                    for guard in crate::facts::BodyFacts::switch_guards(hir, *subject, list, index) {
+                        if guard.over.contains_inclusive(offset) {
+                            visit(hir, guard.condition, guard.over, guard.positive);
+                        }
+                    }
                     visit_guarding_ifs(hir, hir.switch_case(case).body, offset, visit);
                 }
             }
