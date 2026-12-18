@@ -83,3 +83,47 @@ function leaving(Config $c): void {
         "#]],
     );
 }
+
+#[test]
+fn a_get_hook_asserting_a_member_narrows_it_where_the_property_is_tested() {
+    check_view(
+        r#"
+//- /src/a.php
+<?php
+final class Sponsor {
+    public ?string $name = null;
+    public bool $sponsored {
+        /** @phpstan-assert-if-true !null $this->name */
+        get => $this->name !== null;
+    }
+    public bool $plain {
+        get => true;
+    }
+}
+function example(Sponsor $s): void {
+    if ($s->sponsored) {
+        $x@hooked@ = $s->name;
+    }
+    if (!$s->sponsored) {
+        $x@negated@ = $s->name;
+    }
+    if ($s->plain) {
+        $x@untagged@ = $s->name;
+    }
+}
+"#,
+        &[
+            Query::variable_type("a tested property whose hook asserts", "hooked"),
+            Query::variable_type("the branch the tag does not name", "negated"),
+            Query::variable_type("a hook with no tag", "untagged"),
+        ],
+        expect![[r#"
+            a tested property whose hook asserts
+            - string
+            the branch the tag does not name
+            - ?string
+            a hook with no tag
+            - ?string
+        "#]],
+    );
+}

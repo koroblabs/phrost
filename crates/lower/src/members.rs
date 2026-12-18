@@ -419,6 +419,7 @@ impl<'p> Lowerer<'_, 'p> {
         // After the type, because an implicit `set($value)` receives the property's own type.
         let (hooks, shape) =
             self.property_hooks(hook_list, type_ref, full_range.start(), backing.as_deref());
+        let contract = self.get_hook_contract(hook_list);
         let mut member_modifiers = member_modifiers(modifiers, shape);
         member_modifiers.set_deprecated(self.is_deprecated(attribute_lists, full_range.start()));
         // PHP 8.5 lets a property say it replaces one above it, with the method's rule.
@@ -468,8 +469,8 @@ impl<'p> Lowerer<'_, 'p> {
                 name_range: self.within_the_text(variable.span()),
                 full_range,
                 docblock,
-                // Only a method returns a boolean anything could be asserted from.
-                contract: None,
+                // What its `get` hook asserts, which is the one thing a property can promise.
+                contract: contract.clone(),
                 from_docblock: false,
                 ty_from_value: false,
             });

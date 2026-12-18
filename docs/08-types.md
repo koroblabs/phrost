@@ -4621,6 +4621,13 @@ finding rather than removing one:
 Measured against the build before: Symfony -13 +1, Laravel +1, BookStack -5 (the five above, which
 were assertions of `false` about a method's answer), psl -2, WordPress unchanged; conformance
 approximation 333/349 from 331. `check --jobs 1` on Symfony 16.13 s before and 16.27 s after,
-interleaved, within noise. The property-hook form (`@phpstan-assert-if-true` on a `get` hook, read
-where `if ($sponsor->sponsored)` tests the property) is not read yet, and neither is an
-unconditional `@phpstan-assert !null $this->currentTestCase` on a statement call.
+interleaved, within noise. An unconditional `@phpstan-assert !null $this->currentTestCase` on a
+statement call is not read yet.
+
+The property-hook form followed: PHPStan 2.4 reads `@phpstan-assert-if-true` on a `get` hook, so the
+hook's tags are stored as the property's contract and `if ($sponsor->sponsored)` builds the same
+root with `property` set. Asked of every guard that tests a property beside a member subject, the
+name prefilter showed up at once: a linear, case-insensitive scan over the several hundred names
+PHPUnit contributes cost Symfony's `check --jobs 1` 0.5-0.9 s of 16. Sorted and lowercased, it reads
+16.46 s against 16.87 s for the build before the hook arm, which had the same scan in the method arm
+alone.

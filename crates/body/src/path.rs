@@ -730,6 +730,8 @@ pub enum PathRoot {
         of: Box<ValuePath>,
         receiver: Box<ValuePath>,
         method: Name,
+        /// A property read rather than a method called -- the tag is on its `get` hook.
+        property: bool,
         /// The branch's polarity, as for [`Self::AssertedArgument`].
         when_true: bool,
         at: phrost_model::TextSize,

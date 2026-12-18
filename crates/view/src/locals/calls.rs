@@ -751,6 +751,7 @@ impl IndexView<'_> {
             of,
             receiver,
             method,
+            property,
             when_true,
             at,
         } = root
@@ -767,9 +768,13 @@ impl IndexView<'_> {
         };
         let asserted = (|| {
             let on = self.resolve_path(at, hir, receiver, budget.checked_sub(1)?)?;
-            let class = self.declaring_class(at, hir, &on, MemberKind::Method, method.as_str())?;
+            let kind = match property {
+                true => MemberKind::Property,
+                false => MemberKind::Method,
+            };
+            let class = self.declaring_class(at, hir, &on, kind, method.as_str())?;
             let table = self.members(class.as_str());
-            let row = table.find(MemberKind::Method, method.as_str())?;
+            let row = table.find(kind, method.as_str())?;
             let phrost_sema::Contract::Members(members) = row.row.contract.as_deref()? else {
                 return None;
             };

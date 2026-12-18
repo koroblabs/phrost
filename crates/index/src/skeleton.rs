@@ -324,7 +324,11 @@ pub struct ProjectSkeleton {
     /// `if ($config->hasCacheDirectory())` above `$config->cacheDirectory`. That shape is written
     /// constantly and is a tag nearly never, so a guard builds the root that looks the tag up only
     /// for a name here.
-    asserting_members: Vec<Name>,
+    ///
+    /// Lowercased and sorted, unlike the lists beside it, because it is asked of every guard that
+    /// tests a property or calls a method beside a member subject and PHPUnit alone puts several
+    /// hundred names in it: scanned, it cost Symfony's `check --jobs 1` 0.5-0.9 s of 16.
+    asserting_members: Vec<Box<str>>,
     /// The extension points each file's own calls declare.
     ///
     /// A table keyed by file rather than a field on the file's row, and that is a memory decision
@@ -2220,12 +2224,11 @@ impl ProjectSkeleton {
                 {
                     self.note_receiver_out(&member.name);
                 }
-                if member.kind == MemberKind::Method
-                    && matches!(
-                        member.contract.as_deref(),
-                        Some(phrost_sema::Contract::Members(_))
-                    )
-                {
+                // A property too: a `get` hook's tags are stored on the property it reads.
+                if matches!(
+                    member.contract.as_deref(),
+                    Some(phrost_sema::Contract::Members(_))
+                ) {
                     self.note_asserting_members(&member.name);
                 }
                 if member.modifiers.hooks == phrost_sema::Hooks::Settable && could_override {
@@ -2459,21 +2462,22 @@ impl ProjectSkeleton {
     }
 
     fn note_asserting_members(&mut self, name: &Name) {
-        if !self
+        let lower = name.as_str().to_ascii_lowercase();
+        if let Err(at) = self
             .asserting_members
-            .iter()
-            .any(|known| known.as_str().eq_ignore_ascii_case(name.as_str()))
+            .binary_search_by(|known| (**known).cmp(lower.as_str()))
         {
-            self.asserting_members.push(name.clone());
+            self.asserting_members.insert(at, lower.into_boxed_str());
         }
     }
 
     /// Whether anything in the project declares a method of this name whose `@assert` tags speak
     /// for a member of its receiver. See [`Self::asserting_members`].
     pub fn declares_member_assertion(&self, name: &str) -> bool {
+        let lowered = name.bytes().map(|byte| byte.to_ascii_lowercase());
         self.asserting_members
-            .iter()
-            .any(|known| known.as_str().eq_ignore_ascii_case(name))
+            .binary_search_by(|known| known.bytes().cmp(lowered.clone()))
+            .is_ok()
     }
 
     fn note_receiver_out(&mut self, name: &Name) {

@@ -1979,6 +1979,9 @@ pub(crate) enum Proved {
         of: ValuePath,
         receiver: ValuePath,
         method: phrost_model::Name,
+        /// The guard read a property rather than calling a method: `if ($sponsor->sponsored)`,
+        /// whose `get` hook carries the tag.
+        property: bool,
         /// The branch's polarity, compared against the tag's at resolution.
         when_true: bool,
     },
@@ -2077,6 +2080,7 @@ impl Proved {
                     of,
                     receiver,
                     method,
+                    property,
                     when_true,
                 },
             )
@@ -2085,6 +2089,7 @@ impl Proved {
                     of,
                     receiver,
                     method,
+                    property,
                     when_true,
                 },
                 under,
@@ -2092,6 +2097,7 @@ impl Proved {
                 of: ValuePath::of(under.anchored_on(of).root(at)),
                 receiver,
                 method,
+                property,
                 when_true,
             },
             // Two classes ruled out, and both hold: `!($x instanceof A || $x instanceof B)` is
@@ -2224,12 +2230,14 @@ impl Proved {
             Self::AssertedMember {
                 receiver,
                 method,
+                property,
                 when_true,
                 ..
             } => Self::AssertedMember {
                 of,
                 receiver,
                 method,
+                property,
                 when_true,
             },
         }
@@ -2364,11 +2372,13 @@ impl Proved {
                 of,
                 receiver,
                 method,
+                property,
                 when_true,
             } => PathRoot::AssertedMember {
                 of: Box::new(of),
                 receiver: Box::new(receiver),
                 method,
+                property,
                 when_true,
                 at,
             },
@@ -3143,6 +3153,7 @@ fn asserted_member_of(
     hir: &FileHir,
     receiver: ExprId,
     method: &phrost_model::Name,
+    property: bool,
     subject: Subject<'_>,
     positive: bool,
     flags: Flags<'_>,
@@ -3164,6 +3175,7 @@ fn asserted_member_of(
             of: path.clone(),
             receiver: called_on,
             method: method.clone(),
+            property,
             when_true: positive,
         }
     })
@@ -3985,7 +3997,7 @@ fn proved_directly(
             subject,
             positive,
         )
-        .or_else(|| asserted_member_of(hir, *receiver, method, subject, positive, flags)),
+        .or_else(|| asserted_member_of(hir, *receiver, method, false, subject, positive, flags)),
         // A static call has no receiver the narrowed value could be, so it is always read as the
         // argument form: `Validator::isUser($x)`.
         ExprData::StaticCall {
@@ -4016,6 +4028,14 @@ fn proved_directly(
             }
             proved_about(hir, written.value, subject, positive, flags)
         }
+        // A property tested on its own, beside the subject on the same receiver: its `get` hook
+        // may carry a tag about the subject -- `if ($sponsor->sponsored)` above
+        // `$sponsor->sponsorName`, which PHP 8.4 lets a hook promise.
+        ExprData::PropertyAccess {
+            receiver,
+            name: Some(property),
+            ..
+        } => asserted_member_of(hir, *receiver, property, true, subject, positive, flags),
         _ => None,
     }
 }

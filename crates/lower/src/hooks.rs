@@ -74,6 +74,23 @@ impl<'p> Lowerer<'_, 'p> {
         (self.builder.alloc_hook_list(&ids), shape)
     }
 
+    /// What a property's `get` hook promises about the receiver's other members, stored on the
+    /// property: reading it is what runs the hook, so a test of it is where the promise is kept.
+    ///
+    /// `@phpstan-assert-if-true !null $this->sponsorName` on `$sponsored { get => ... }` -- PHPStan
+    /// 2.4 reads the tag there, and a property has no other place to carry one.
+    pub(crate) fn get_hook_contract(
+        &mut self,
+        list: Option<&PropertyHookList<'p>>,
+    ) -> Option<phrost_hir::ContractData> {
+        let hook = list?
+            .hooks
+            .iter()
+            .find(|hook| hook_kind(hook) == HookKind::Get)?;
+        let start = self.within_the_text(hook.span()).start();
+        self.asserted_about_members(start)
+    }
+
     fn property_hook(
         &mut self,
         hook: &PropertyHook<'p>,
