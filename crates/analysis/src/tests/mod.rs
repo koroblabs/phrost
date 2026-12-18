@@ -43,6 +43,7 @@ mod a_declaration_that_should_not_be_reached_for;
 mod a_declared_non_empty_array;
 mod a_declared_non_empty_string;
 mod a_decode_the_caller_left_lenient;
+mod a_default_its_type_does_not_admit;
 mod a_docblock_a_comment_stands_under;
 mod a_docblock_naming_nothing;
 mod a_docblock_the_framework_publishes;

@@ -78,6 +78,18 @@ impl Check for RefusedDeclaration {
                         "an intersection holds classes, and `{}` is not one",
                         builtin.as_str()
                     ),
+                    Refused::DefaultOfAnotherType { literal, variable } => format!(
+                        "Cannot use {} as the {} of {}{name}, which its declared type does not admit",
+                        literal.as_str(),
+                        match variable {
+                            true => "default",
+                            false => "value",
+                        },
+                        match variable {
+                            true => "$",
+                            false => "",
+                        },
+                    ),
                     Refused::ConstantCalledClass => {
                         format!("`{name}` is the name-fetching syntax, so no constant may be called it")
                     }

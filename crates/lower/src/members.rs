@@ -272,6 +272,7 @@ impl<'p> Lowerer<'_, 'p> {
 
         let id = self.builder.add_member(MemberData {
             has_default: false,
+            default_literal: None,
             type_from_body,
             doc_type_refused,
             returned_path,
@@ -342,6 +343,7 @@ impl<'p> Lowerer<'_, 'p> {
         for (name, type_ref, doc_type_ref, name_range, full_range, promotion) in promoted {
             let id = self.builder.add_member(MemberData {
                 has_default: false,
+                default_literal: None,
                 type_from_body: false,
                 doc_type_refused: false,
                 returned_path: None,
@@ -449,6 +451,10 @@ impl<'p> Lowerer<'_, 'p> {
 
             let id = self.builder.add_member(MemberData {
                 has_default: matches!(item, PropertyItem::Concrete(_)),
+                default_literal: match item {
+                    PropertyItem::Concrete(concrete) => Self::default_literal(concrete.value),
+                    _ => None,
+                },
                 type_from_body: false,
                 doc_type_refused: false,
                 returned_path: None,
@@ -751,6 +757,7 @@ impl<'p> Lowerer<'_, 'p> {
             };
             let id = self.builder.add_member(MemberData {
                 has_default: false,
+                default_literal: Self::default_literal(item.value),
                 type_from_body: false,
                 doc_type_refused: false,
                 returned_path: None,
@@ -797,6 +804,7 @@ impl<'p> Lowerer<'_, 'p> {
             // Whether the case writes a value, which is what decides whether the enum's own
             // header agrees with it: a backed enum requires one and a plain one refuses it.
             has_default: matches!(case.item, EnumCaseItem::Backed(_)),
+            default_literal: None,
             type_from_body: false,
             doc_type_refused: false,
             returned_path: None,

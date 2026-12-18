@@ -203,6 +203,9 @@ pub struct MemberData {
     /// -- a scan for `=` inside the declaration's span, which a comment or a string holding one
     /// makes wrong. `false` for everything that is neither a property nor an enum case.
     pub has_default: bool,
+    /// What a property's default or a constant's value is, when it is a literal -- see
+    /// [`DefaultLiteral`].
+    pub default_literal: Option<DefaultLiteral>,
     pub name_range: TextRange,
     pub full_range: TextRange,
     pub docblock: Option<DocblockId>,
@@ -592,6 +595,8 @@ pub struct ParamData {
     /// Whether a default was written. The default's value is an expression and belongs with
     /// bodies; whether one exists decides whether the parameter is optional, which callers need.
     pub has_default: bool,
+    /// What the default is, when it is a literal -- see [`DefaultLiteral`].
+    pub default_literal: Option<DefaultLiteral>,
     /// The default's value, as it was written.
     ///
     /// `None` when there is none. Kept as text rather than as an expression because the one reader
@@ -1489,5 +1494,38 @@ pub fn display_class_name(path: &str) -> &str {
     match path.rfind(ANONYMOUS_CLASS_PREFIX) {
         Some(at) => &path[..at + ANONYMOUS_CLASS_PREFIX.len() - 1],
         None => path,
+    }
+}
+
+/// What kind of literal a declaration's default is: `= 30`, `= 'ten'`, `= []`.
+///
+/// Kept for one reader, the rule PHP applies when it compiles the declaration: a literal default
+/// has to be a value of the declared type -- `public int $limit = 'ten'` is `Cannot use string as
+/// default value for property ... of type int` before anything runs. Only literals, because a
+/// constant expression (`self::LIMIT`, `1 << 3`) is evaluated later and PHP checks it then. A
+/// sign in front of a number is the number.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DefaultLiteral {
+    Int,
+    Float,
+    String,
+    True,
+    False,
+    Null,
+    Array,
+}
+
+impl DefaultLiteral {
+    /// The type's name as PHP's message writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Int => "int",
+            Self::Float => "float",
+            Self::String => "string",
+            Self::True => "true",
+            Self::False => "false",
+            Self::Null => "null",
+            Self::Array => "array",
+        }
     }
 }

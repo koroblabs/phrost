@@ -33,6 +33,10 @@
 //! * a class constant called `class` -- `A class constant must not be called 'class'; it is
 //!   reserved for class name fetching`. In any case, which is the one place a constant's name is
 //!   compared case-insensitively: `const CLASS` is the same fatal.
+//! * a literal default the declared type does not admit, on a property, a parameter or a typed
+//!   constant -- `Cannot use string as default value for property C::$x of type int`. Only a
+//!   literal, since a constant expression is evaluated and checked later; an int where a float is
+//!   declared is converted, and a parameter's `= null` is the implicitly nullable type.
 //!
 //! About a parameter list, which is checked wherever one is written -- a function, a method, a
 //! closure, an arrow function -- because PHP refuses all four the same way:
@@ -133,6 +137,13 @@ pub enum Refused {
     BothTrueAndFalse,
     /// A class constant called `class`, which is the name-fetching syntax.
     ConstantCalledClass,
+    /// A literal default -- or a typed constant's literal value -- the declared type does not
+    /// admit.
+    DefaultOfAnotherType {
+        literal: phrost_hir::DefaultLiteral,
+        /// A property or a parameter, which is written with a `$`, rather than a constant.
+        variable: bool,
+    },
 }
 
 /// Where a native type was written, which decides two of the rules about it.
@@ -251,7 +262,18 @@ impl IndexView<'_> {
                                 // PHP 8.6 takes the default as the initialising write, which
                                 // `readonly_writes` then holds every later write against.
                                 refuse(Refused::ReadonlyWithDefault);
+                                continue;
                             }
+                        }
+                        // A property is never implicitly nullable: `public int $n = null` is
+                        // `Default value for property of type int may not be null`.
+                        if let Some(literal) =
+                            Self::refused_literal(hir, member.type_ref, member.default_literal)
+                        {
+                            refuse(Refused::DefaultOfAnotherType {
+                                literal,
+                                variable: true,
+                            });
                         }
                     }
                     MemberKind::Method => {
@@ -318,6 +340,17 @@ impl IndexView<'_> {
                         if member.name.as_str().eq_ignore_ascii_case("class") {
                             refuse(Refused::ConstantCalledClass);
                         }
+                        // Only a type the constant *wrote*: one read off the value agrees with it
+                        // by construction.
+                        let written = member.type_ref.filter(|_| !member.ty_from_value);
+                        if let Some(literal) =
+                            Self::refused_literal(hir, written, member.default_literal)
+                        {
+                            refuse(Refused::DefaultOfAnotherType {
+                                literal,
+                                variable: false,
+                            });
+                        }
                     }
                 }
             }
@@ -333,6 +366,68 @@ impl IndexView<'_> {
         out.sort_by_key(|found| found.range.start());
         out.dedup();
         out
+    }
+
+    /// The literal a declared type does not admit, when that is what was written.
+    ///
+    /// PHP's own rule, applied when it compiles the declaration: the literal's type is one the
+    /// declared type contains, or an int where a float is declared, which it converts. Nothing else
+    /// is coerced -- `int $n = '5'` is the fatal, `strict_types` or not.
+    fn refused_literal(
+        hir: &phrost_hir::FileHir,
+        ty: Option<phrost_hir::TypeRefId>,
+        literal: Option<phrost_hir::DefaultLiteral>,
+    ) -> Option<phrost_hir::DefaultLiteral> {
+        let (ty, literal) = (ty?, literal?);
+        (Self::admits(hir, ty, literal) == Some(false)).then_some(literal)
+    }
+
+    /// Whether a native type admits a literal of this kind: yes, no, or a type this does not judge.
+    fn admits(
+        hir: &phrost_hir::FileHir,
+        ty: phrost_hir::TypeRefId,
+        literal: phrost_hir::DefaultLiteral,
+    ) -> Option<bool> {
+        use phrost_hir::{DefaultLiteral as L, TypeRefData};
+        use phrost_model::BuiltinTy as B;
+
+        match hir.type_ref(ty) {
+            TypeRefData::Builtin(builtin) => match builtin {
+                B::Mixed => Some(true),
+                B::Int => Some(literal == L::Int),
+                B::Float => Some(matches!(literal, L::Int | L::Float)),
+                B::String => Some(literal == L::String),
+                B::Bool => Some(matches!(literal, L::True | L::False)),
+                B::True => Some(literal == L::True),
+                B::False => Some(literal == L::False),
+                B::Null => Some(literal == L::Null),
+                // `iterable` is `Traversable|array` since 8.2.
+                B::Array | B::Iterable => Some(literal == L::Array),
+                B::Object => Some(false),
+                // `callable` and the types only a return may carry are left to whoever owns them.
+                _ => None,
+            },
+            TypeRefData::Nullable(inner) => match literal {
+                L::Null => Some(true),
+                _ => Self::admits(hir, *inner, literal),
+            },
+            TypeRefData::Union(parts) => {
+                let mut judged = Some(false);
+                for &part in hir.type_ref_list(*parts) {
+                    match Self::admits(hir, part, literal) {
+                        Some(true) => return Some(true),
+                        Some(false) => {}
+                        None => judged = None,
+                    }
+                }
+                judged
+            }
+            // No literal is an object.
+            TypeRefData::Named(_) | TypeRefData::Relative(_) | TypeRefData::Intersection(_) => {
+                Some(false)
+            }
+            _ => None,
+        }
     }
 
     /// What PHP refuses about one parameter list, wherever it was written.
@@ -365,6 +460,16 @@ impl IndexView<'_> {
             }
             if param.name.as_str() == "this" {
                 refuse(Refused::ThisAsParameter);
+            }
+            // A null default is left alone: on a parameter it makes the type implicitly nullable,
+            // deprecated since 8.4 and loaded all the same.
+            if let Some(literal) = Self::refused_literal(hir, param.type_ref, param.default_literal)
+                .filter(|literal| *literal != phrost_hir::DefaultLiteral::Null)
+            {
+                refuse(Refused::DefaultOfAnotherType {
+                    literal,
+                    variable: true,
+                });
             }
             if param.is_variadic {
                 if at + 1 != ids.len() {

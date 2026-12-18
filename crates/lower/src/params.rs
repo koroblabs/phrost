@@ -216,6 +216,10 @@ impl<'p> Lowerer<'_, 'p> {
             doc_type_refused,
             out_type_ref,
             has_default: param.default_value.is_some(),
+            default_literal: param
+                .default_value
+                .as_ref()
+                .and_then(|default| Self::default_literal(default.value)),
             // Sliced from the source rather than lowered: the one reader writes it back into a
             // file, so what it wants is the characters the author typed.
             default: param

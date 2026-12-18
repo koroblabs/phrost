@@ -171,6 +171,7 @@ impl Lowerer<'_, '_> {
                     doc_type_ref: None,
                     doc_type_refused: false,
                     has_default: parameter.default.is_some(),
+                    default_literal: None,
                     is_variadic: parameter.ellipsis.is_some(),
                     by_reference: parameter.ampersand.is_some(),
                     promotion: None,
@@ -188,6 +189,7 @@ impl Lowerer<'_, '_> {
 
         Some(MemberData {
             has_default: false,
+            default_literal: None,
             type_from_body: false,
             doc_type_refused: false,
             returned_path: None,
@@ -358,6 +360,7 @@ impl Lowerer<'_, '_> {
 
         Some(MemberData {
             has_default: false,
+            default_literal: None,
             type_from_body: false,
             doc_type_refused: false,
             returned_path: None,

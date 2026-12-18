@@ -4785,3 +4785,24 @@ No corpus requires 8.6, and none moved. Conformance approximation 337/349, with 
 `public readonly int $limit = 'ten'`, is a default whose type contradicts the hint, and phrost
 checks that for no declaration at all -- not a property, a parameter or a typed constant -- because
 lowering keeps a default's existence and not its kind. That is the next rule.
+
+## A literal default the declared type does not admit
+
+That rule, now. Lowering records which literal a property's default, a parameter's default or a
+class constant's value is (`DefaultLiteral` -- int, float, string, true, false, null, array, with a
+sign kept a number), and `refused_declarations` holds it against the native type:
+`public int $limit = 'ten'`, `public ?string $label = 5`, `public int $count = null`,
+`const int MAX = 'many'`, `function f(string $glue = 1)`. PHP's rule is the declared type containing
+the literal's, with one conversion -- an int where a float is written -- and no other:
+`int $n = '5'` is the fatal whatever `strict_types` says. Three things are not judged. A constant
+expression (`self::MAX`, `1 << 3`) is evaluated when first used, and checked then. A parameter's
+`= null` is the implicitly nullable type, deprecated since 8.4 and loaded all the same, so it is the
+syntax lint's to mention, not this; a property's `= null` has no such reading and is refused. And a
+type this does not judge -- `callable`, or a union holding one -- leaves the whole union unjudged
+rather than half-read. A constant's type read off its value agrees with it by construction, so only
+a written one is held.
+
+The field is a byte in `MemberData` and `ParamData`, which padding absorbed: `index --memory` on
+Symfony reads 17.8 MB of members before and after. HIR is not cached, so the cache did not move. No
+corpus moved either -- a fatal is not code anybody publishes -- and conformance approximation is
+338/349, `properties_readonly_default_value` passing whole.

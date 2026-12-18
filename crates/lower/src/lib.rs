@@ -32,6 +32,7 @@ mod body;
 mod conditional;
 mod constant_values;
 mod constructions;
+mod default_literal;
 mod defined_constants;
 mod docblock;
 mod docblock_members;
