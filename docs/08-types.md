@@ -4631,3 +4631,19 @@ name prefilter showed up at once: a linear, case-insensitive scan over the sever
 PHPUnit contributes cost Symfony's `check --jobs 1` 0.5-0.9 s of 16. Sorted and lowercased, it reads
 16.46 s against 16.87 s for the build before the hook arm, which had the same scan in the method arm
 alone.
+
+Then the templates: Laravel writes `@phpstan-assert-if-true TValue $this->first()` on
+`isNotEmpty()`, and a bare `TValue` names no class, so the tag answered nothing and
+`if ($this->isNotEmpty()) { $this->first()->getKeyName(); }` kept the `?Model` that `first()`
+declares. The asserted type now goes through `declared_through`, the ladder a declared return is
+read by, with the receiver's arguments -- one rule for both, rather than a second substitution that
+would learn half the cases. Twelve `possibly-null-receiver` gone from Laravel's Eloquent collection
+and factory, none added anywhere.
+
+Fourteen went at first, and two of them were wrong in a way older than any of this:
+`narrowed_with_position` walked every enclosing scope for a path rooted at a local, so
+`if ($models->isEmpty()) throw ...;` above `->each(function ($models) { ... $models->first() })`
+proved the _closure parameter's_ first element present. The walk outward now stops where the name
+stops reaching -- a parameter of that name, or a closure that does not capture it -- which is the
+rule `Scope::reaches_outward` already stated for locals. It was invisible until a guard on the outer
+name could prove anything about a member of it.

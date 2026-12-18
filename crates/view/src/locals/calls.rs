@@ -778,7 +778,12 @@ impl IndexView<'_> {
             let phrost_sema::Contract::Members(members) = row.row.contract.as_deref()? else {
                 return None;
             };
-            members
+            let owner = row
+                .provenance
+                .declarer()
+                .cloned()
+                .unwrap_or_else(|| class.clone());
+            let found = members
                 .iter()
                 .find(|asserted| {
                     asserted.called == called
@@ -791,10 +796,41 @@ impl IndexView<'_> {
                             false => asserted.member == *member,
                         }
                 })
-                .cloned()
+                .cloned()?;
+            Some((found, class, owner, on))
         })();
-        let Some(asserted) = asserted else {
+        let Some((asserted, class, owner, on)) = asserted else {
             return held;
+        };
+        // A tag naming the declaring class's template -- `@phpstan-assert-if-true TValue
+        // $this->first()` on Laravel's `isNotEmpty()` -- means what the receiver supplied for it,
+        // by the ladder a declared return is read through, so `if ($users->isNotEmpty())` makes
+        // `$users->first()` the `User` that `first()` itself answers with `?User`.
+        let ty = match self.mentions_template(owner.as_str(), asserted.ty) {
+            false => asserted.ty,
+            true => {
+                let scope = crate::resolve::RelativeScope {
+                    called: class.clone(),
+                    declaring: class.clone(),
+                };
+                let arguments = self.arguments_of_held(hir, &on);
+                match self.declared_through(
+                    class.as_str(),
+                    owner.as_str(),
+                    asserted.ty,
+                    &arguments,
+                    &scope,
+                ) {
+                    crate::symbols::Declared::Held(supplied) if !asserted.negated => {
+                        return supplied;
+                    }
+                    crate::symbols::Declared::Type {
+                        ty,
+                        nullable: false,
+                    } => ty,
+                    _ => return held,
+                }
+            }
         };
         let call = phrost_body::PassedTo {
             at,
@@ -808,7 +844,7 @@ impl IndexView<'_> {
             source: phrost_body::CallSource::unread(),
         };
         let assertion = crate::symbols::ArgumentAssertion {
-            ty: asserted.ty,
+            ty,
             negated: asserted.negated,
             when_true: asserted.when_true,
             from_class_string: None,

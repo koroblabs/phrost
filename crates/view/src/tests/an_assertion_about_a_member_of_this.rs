@@ -127,3 +127,72 @@ function example(Sponsor $s): void {
         "#]],
     );
 }
+
+#[test]
+fn a_tag_naming_a_template_means_what_the_receiver_supplied() {
+    check_view(
+        r#"
+//- /src/a.php
+<?php
+class User {}
+/**
+ * @template TKey of array-key
+ * @template TValue
+ */
+class Items {
+    /** @return TValue|null */
+    public function first(): mixed { return null; }
+    /**
+     * @phpstan-assert-if-true TValue $this->first()
+     * @phpstan-assert-if-false null $this->first()
+     */
+    public function isNotEmpty(): bool { return true; }
+}
+/** @param Items<int, User> $users */
+function example(Items $users): void {
+    if ($users->isNotEmpty()) {
+        $x@supplied@ = $users->first();
+    }
+    if (!$users->isNotEmpty()) {
+        $x@empty@ = $users->first();
+    }
+    $x@unguarded@ = $users->first();
+}
+class Box {
+    public ?User $item = null;
+    /** @phpstan-assert-if-true !null $this->item */
+    public function has(): bool { return true; }
+}
+function shadowed(Box $box): void {
+    if (!$box->has()) {
+        return;
+    }
+    $f = function (Box $box) {
+        $x@shadowed@ = $box->item;
+    };
+    $g = function () use ($box) {
+        $x@captured@ = $box->item;
+    };
+}
+"#,
+        &[
+            Query::variable_type("the template the receiver supplied", "supplied"),
+            Query::variable_type("the other branch", "empty"),
+            Query::variable_type("no guard", "unguarded"),
+            Query::variable_type("a closure parameter of the same name", "shadowed"),
+            Query::variable_type("a closure capturing the guarded value", "captured"),
+        ],
+        expect![[r#"
+            the template the receiver supplied
+            - User
+            the other branch
+            - null
+            no guard
+            - ?User
+            a closure parameter of the same name
+            - ?User
+            a closure capturing the guarded value
+            - User
+        "#]],
+    );
+}

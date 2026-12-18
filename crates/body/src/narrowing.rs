@@ -957,11 +957,25 @@ pub(crate) fn narrowed_with_position(
     never: NeverReturns<'_>,
     asserts: AssertsArguments<'_>,
 ) -> Option<(TextSize, ValuePath)> {
+    // A path rooted at a local is about the local of the scope that binds it, so the walk outward
+    // stops where the name stops reaching: at a closure parameter or a closure that does not
+    // capture it. `if ($models->isEmpty()) throw ...;` above `->each(function ($models) { ...
+    // $models->first() ... })` is about a different `$models`, and reading it there proved the
+    // inner group's first element present.
+    let root = match &subject.root {
+        PathRoot::Local(name) => Some(name.as_str()),
+        _ => None,
+    };
     for scope in Scope::chain_at(hir, offset).iter().rev() {
         if let Some(found) =
             scope.narrowing_at(hir, offset, Subject::Expression(subject), never, asserts)
         {
             return Some(found);
+        }
+        if let Some(name) = root
+            && (scope.declares_parameter(hir, name) || !scope.reaches_outward(hir, name))
+        {
+            return None;
         }
     }
     None
