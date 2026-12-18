@@ -4881,3 +4881,28 @@ used to find a member and wrong where the claim is "never":
 
 Conformance: `assertions_switch_get_class_gettype_narrowing` line 72 now reported; the test still
 needs the `gettype()` arms, which need a string literal's text in the HIR. Approximation 340/349.
+
+## A `catch` variable is a write, inside its clause and after its `try`
+
+The first of the three imprecisions `impossible-instanceof` named, and it was two bugs. **Inside the
+clause**, `catch_binding` was consulted only when no other write was found, so
+`$e = null; try { ... } catch (\RuntimeException $e) { $e-> }` read the caught exception as the
+`null` above the `try` -- ranked _below_ every write instead of where its variable is written. It is
+now one more candidate in `local_binding`'s ranking, at the variable's position. **After the `try`**
+it answered nothing at all, so the write before the `try` was the whole answer. `crate::caught`
+finds the latest `try` on the way to the position -- by the statement lists that enclose it, so a
+`try` in the other arm of an `if` is not one -- and joins what the name held just before its clauses
+with what it holds at the end of each clause that falls through. At the end, not the caught type:
+`catch (\Throwable $th) { $this->assertInstanceOf(Partial::class, $th); }` hands on a `Partial`, and
+reading the written `Throwable` instead made nine `undefined-method` findings on Symfony's
+serializer tests in the first build. And where the `try` body itself always leaves
+(`...; $this->fail();`), the path that threw nothing does not exist and only the clauses join.
+
+Measured: Symfony 4 findings gone, all false (`Cannot call method getMessage() on null` on an
+exception caught above, and a `null` passed where the caught `\Throwable` was), nothing new on six
+projects; 112 answers in Symfony's coverage dump changed, every one a member access on a caught
+exception that now resolves. `check --jobs 1` on Symfony 16.4-17.1 s against 16.8-17.6 before.
+
+Still as found: a name with no value before the `try` joins nothing for the path that threw nothing,
+so `try {} catch (E $i) {}` then `$i` reads as `E` rather than `E|null` -- the "unknown operand
+dropped from a join" form, which is the third of the three and a separate change.

@@ -242,12 +242,50 @@ pub fn local_binding(
             scope
                 .annotation_before(hir, offset, name)
                 .map(|(at, value)| (at, value, BindingKind::Annotated)),
+            // Inside the clause, ranked where its variable is written like any other write: a
+            // `$e = null;` above the `try` is earlier and replaced, which ranking the clause below
+            // every write got backwards -- the caught exception read as the null inside its own
+            // handler.
+            scope.catch_binding(hir, offset, name).and_then(|(at, ty)| {
+                Some((
+                    at,
+                    ValuePath::of(PathRoot::Written(ty?)),
+                    BindingKind::Catch,
+                ))
+            }),
         ];
         let mut best: Option<(TextSize, ValuePath, BindingKind)> = None;
         for candidate in ranked.into_iter().flatten() {
             if best.as_ref().is_none_or(|(at, ..)| *at <= candidate.0) {
                 best = Some(candidate);
             }
+        }
+        // A `catch` that binds the name and falls through is a write the code after its `try` may
+        // have come by -- unless something gave the name a value since. See `crate::caught`.
+        if let Some(caught) = scope.caught_before(hir, offset, name, never)
+            && best.as_ref().is_none_or(|(at, ..)| *at < caught.start)
+        {
+            let writes = caught
+                .ends
+                .iter()
+                .map(|&at| crate::path::WriteSite {
+                    value: ValuePath::of(PathRoot::Local(caught.name.clone())),
+                    at,
+                })
+                .collect();
+            return Some(LocalBinding {
+                value: ValuePath::of(PathRoot::MaybeWritten {
+                    writes,
+                    otherwise: match caught.body_leaves {
+                        true => crate::path::Otherwise::Impossible,
+                        false => crate::path::Otherwise::Unproved,
+                    },
+                    read: Box::new(ValuePath::of(PathRoot::Local(caught.name))),
+                    before: caught.before,
+                }),
+                kind: BindingKind::Catch,
+                written_at: Some(caught.start),
+            });
         }
         if let Some((at, value, kind)) = best {
             return Some(LocalBinding {
@@ -257,7 +295,7 @@ pub fn local_binding(
             });
         }
 
-        if let Some(bound) = scope.catch_binding(hir, offset, name) {
+        if let Some((_, bound)) = scope.catch_binding(hir, offset, name) {
             return bound
                 .map(PathRoot::Written)
                 .map(ValuePath::of)
@@ -601,7 +639,7 @@ impl Scope {
         hir: &FileHir,
         offset: TextSize,
         name: &str,
-    ) -> Option<Option<phrost_hir::TypeRefId>> {
+    ) -> Option<(TextSize, Option<phrost_hir::TypeRefId>)> {
         let mut found = None;
         visit_catches(hir, hir.body(self.body()).statements, &mut |hir, catch| {
             let data = hir.catch(catch);
@@ -614,7 +652,10 @@ impl Scope {
                 .is_some_and(|bound| bound.as_str() == name)
             {
                 let _ = hir;
-                found = Some(data.type_ref);
+                let at = data
+                    .variable_range
+                    .map_or(data.range.start(), |range| range.start());
+                found = Some((at, data.type_ref));
             }
         });
         found

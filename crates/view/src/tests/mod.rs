@@ -25,6 +25,7 @@ mod a_callable_written_as_a_string;
 mod a_callback_a_trait_template_describes;
 mod a_callback_parameter_where_it_is_declared;
 mod a_callback_that_is_not_a_closure;
+mod a_caught_value_reaches_past_the_try;
 mod a_chain_judged_by_what_its_links_left;
 mod a_chain_of_string_tests;
 mod a_chain_off_a_union;

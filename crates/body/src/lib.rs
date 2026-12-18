@@ -23,6 +23,7 @@ mod assignment_sites;
 mod binding;
 mod bound_closures;
 mod calls;
+mod caught;
 mod clone_with;
 mod discarded_calls;
 mod early_reads;
