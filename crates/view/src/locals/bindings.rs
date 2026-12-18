@@ -186,6 +186,32 @@ impl IndexView<'_> {
     /// rendering it bound (see `resolve::rendered`). One place, because the card on a variable and a
     /// path through it both ask, and a rule taught to one of them only is a card that disagrees with
     /// the member access beside it.
+    /// Whether `read` is a bare local nothing has bound at `offset` -- so a join's skipped path
+    /// holds no value of it, rather than a value of unknown type.
+    ///
+    /// Any other path that resolves to nothing is the second kind: a property whose type is not
+    /// known, a local bound to a call nothing describes. Asked only once a resolution has already
+    /// failed, so it costs a lookup on the path that answers nothing anyway.
+    pub(crate) fn nothing_bound(
+        &self,
+        hir: &phrost_hir::FileHir,
+        offset: TextSize,
+        read: &phrost_body::ValuePath,
+    ) -> bool {
+        let (phrost_body::PathRoot::Local(name), []) = (&read.root, read.steps.as_slice()) else {
+            return false;
+        };
+        phrost_body::local_binding(
+            hir,
+            offset,
+            name.as_str(),
+            &|hir, expr| self.call_never_returns(offset, hir, expr),
+            &self.asserting(),
+        )
+        .is_none()
+            && self.unbound_held(name.as_str(), 1).is_none()
+    }
+
     pub(crate) fn unbound_held(&self, name: &str, budget: u8) -> Option<Held> {
         self.engine_variable(name)
             .or_else(|| self.template_variable(name, budget))

@@ -4906,3 +4906,28 @@ exception that now resolves. `check --jobs 1` on Symfony 16.4-17.1 s against 16.
 Still as found: a name with no value before the `try` joins nothing for the path that threw nothing,
 so `try {} catch (E $i) {}` then `$i` reads as `E` rather than `E|null` -- the "unknown operand
 dropped from a join" form, which is the third of the three and a separate change.
+
+## A join with an operand nobody knows is not its written operand alone
+
+The third imprecision `impossible-instanceof` named, and the one with the widest reach. A
+conditional write joins with what the name held before the construct -- `PathRoot::MaybeWritten`
+resolves that `read` and adds it -- and a `read` that resolved to nothing was simply left out. So
+`$r = $make(); if ($c) { $r = new A(); }` read as exactly `A`, and four checks on by default took it
+at its word: `undefined-method` for `B`'s methods, `incompatible-argument` passing it as a `B`, a
+_certain_ `null-receiver` where the branch wrote `null`, and the opt-in `impossible-instanceof`.
+Exactly the form `CLAUDE.md` names: a reduction that makes an answer look more specific.
+
+A `read` that resolves to nothing is two things, and they are told apart now. A bare local nothing
+bound before the construct (`nothing_bound`) has no value on the skipped path, and stays out -- the
+name is undefined there, and `if ($c) { $y = new A(); } $y->b()` still answers `A`. Anything else is
+a value of unknown type, and joins as `mixed`, through the skipped path's own guard. `mixed` absorbs
+the rest of the union, which is the claim PHPStan makes too: `mixed|null` is `mixed`, and level 8
+reports no possible null on it.
+
+Measured: Symfony -14 +2, WordPress -22 +1, Laravel -6, the reference project +2. The 42 gone are
+answers made of the written operand alone -- `possibly-null-argument` on `preg_replace()` written in
+one branch over an untyped parameter, `?WP_Term` over a `foreach` element nothing types. The five
+new are the same contract read honestly: `str_replace()` and `preg_replace()` over a subject that is
+now `mixed` return `string|array` by their conditional return, and passing that where a `string` is
+declared is the partially-wrong union PHPStan reports at level 7. Symfony's coverage: 10 of 334 604
+member accesses no longer resolve (96.3 % either way).

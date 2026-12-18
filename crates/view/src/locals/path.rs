@@ -483,12 +483,36 @@ impl IndexView<'_> {
                 // is the more specific claim, and the one a reader is asking about. Left out
                 // entirely where there is no path that skipped the writes -- see
                 // [`Otherwise::Impossible`], which is the claim that the construct's every arm wrote.
-                if !matches!(otherwise, phrost_body::Otherwise::Impossible)
-                    && let Some(held) = self
-                        .resolve_path(*before, hir, read, budget)
-                        .and_then(|held| self.otherwise(offset, hir, held, otherwise, budget))
-                {
-                    resolved.push(held);
+                //
+                // A read that resolves to nothing is two different things. A name nothing bound
+                // before the construct has no value on the skipped path to join, and leaving it out
+                // is what it always was. A name that *was* bound to something not known is an
+                // operand of unknown type, and leaving that out made the join look surer than the
+                // code: `$r = $make(); if ($c) { $r = new A(); }` read as exactly `A`, and every
+                // check below took it at its word -- `undefined-method` for `B`'s methods, a
+                // certain `null-receiver` where the branch wrote `null`. So it joins as `mixed`:
+                // what the other operands say still holds of *some* runs -- a `null` written in one
+                // branch is still a possible null -- and nothing is claimed of every run.
+                if !matches!(otherwise, phrost_body::Otherwise::Impossible) {
+                    match self.resolve_path(*before, hir, read, budget) {
+                        Some(held) => {
+                            if let Some(held) = self.otherwise(offset, hir, held, otherwise, budget)
+                            {
+                                resolved.push(held);
+                            }
+                        }
+                        None if self.nothing_bound(hir, *before, read) => {}
+                        // Through the skipped path's own guard, as a known value would go: a
+                        // `! is_object($term)` the writes sit behind leaves an `object` there.
+                        None => {
+                            let unknown = Held::Builtin(BuiltinTy::Mixed);
+                            if let Some(held) =
+                                self.otherwise(offset, hir, unknown, otherwise, budget)
+                            {
+                                resolved.push(held);
+                            }
+                        }
+                    }
                 }
                 self.union_of(offset, hir, resolved, phrost_body::Unless::Nothing)?
             }
