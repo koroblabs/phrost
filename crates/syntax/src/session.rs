@@ -233,7 +233,7 @@ impl<'a> ParsedFile<'a> {
         self.program
             .errors
             .iter()
-            .map(SyntaxError::from_parse_error)
+            .map(|error| SyntaxError::from_parse_error(error, self.source))
             .collect()
     }
 

@@ -36,3 +36,32 @@ class Refined {}
         "#]],
     );
 }
+
+#[test]
+fn every_kind_of_float_is_a_float() {
+    // mago 1.66 made five more, for the floats PHP computes: `finite-float`, `infinite-float`, both
+    // signed infinities and `nan-float`. Left out of lowering they were no type at all -- a
+    // property written `finite-float` held nothing a check could read.
+    check_hir(
+        r#"
+//- /src/Floats.php
+<?php
+/**
+ * @property finite-float $finite
+ * @property infinite-float $infinite
+ * @property positive-infinite-float $up
+ * @property negative-infinite-float $down
+ * @property nan-float $nan
+ */
+class Floats {}
+"#,
+        expect![[r#"
+            class Floats @ 9:7-9:13  [doc]
+              property $finite: float  public @ 3:27-3:34
+              property $infinite: float  public @ 4:29-4:38
+              property $up: float  public @ 5:38-5:41
+              property $down: float  public @ 6:38-6:43
+              property $nan: float  public @ 7:24-7:28
+        "#]],
+    );
+}

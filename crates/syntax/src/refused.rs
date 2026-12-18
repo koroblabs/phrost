@@ -281,7 +281,28 @@ mod tests {
         check(
             "<?php\n$x = <<<EOF\n  \tline\n  \tEOF;\n$y = <<<EOF\n\t\tline\n\t\tEOF;\n",
             expect![[r#"
-                26..32 Invalid indentation - tabs and spaces cannot be mixed
+                20..21 Invalid indentation - tabs and spaces cannot be mixed
+                28..29 Invalid indentation - tabs and spaces cannot be mixed
+                29..32 Unexpected token `DocumentEnd`
+            "#]],
+        );
+    }
+
+    /// A body line indented unlike its closing marker, in each of the two ways PHP words: tabs
+    /// where the marker has spaces, and fewer columns than the marker. mago refuses both in its
+    /// lexer and calls each byte unexpected; these are PHP 8.4.25's words for the same files.
+    #[test]
+    fn a_heredoc_body_indented_unlike_its_marker_is_refused_in_php_s_words() {
+        check(
+            "<?php\n$x = <<<EOF\n\t\tline\n    EOF;\n",
+            expect![[r#"
+                18..19 Invalid indentation - tabs and spaces cannot be mixed
+            "#]],
+        );
+        check(
+            "<?php\n$x = <<<EOF\n  line\n    EOF;\n",
+            expect![[r#"
+                20..21 Invalid body indentation level
             "#]],
         );
     }

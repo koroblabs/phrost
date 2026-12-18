@@ -228,6 +228,8 @@ fn from_tag(found: &mut Vec<SemanticToken>, base: TextSize, tag: &Tag<'_>) {
         TagValue::Throws(value) => ty(found, base, value.r#type),
         TagValue::Mixin(value) => ty(found, base, value.r#type),
         TagValue::SelfOut(value) => ty(found, base, value.r#type),
+        // `@psalm-yield T`, a tag of its own since mago 1.67 and a generic one before it.
+        TagValue::Yield(value) => ty(found, base, value.r#type),
         TagValue::Extends(value) => ty(found, base, value.r#type),
         TagValue::Implements(value) => ty(found, base, value.r#type),
         TagValue::Use(value) => ty(found, base, value.r#type),

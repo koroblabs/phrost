@@ -291,9 +291,16 @@ impl Lowerer<'_, '_> {
             Type::True(_) => TypeRefData::Builtin(BuiltinTy::True),
             Type::False(_) => TypeRefData::Builtin(BuiltinTy::False),
             Type::Bool(_) => TypeRefData::Builtin(BuiltinTy::Bool),
-            Type::Float(_) | Type::LiteralFloat(_) | Type::UnspecifiedLiteralFloat(_) => {
-                TypeRefData::Builtin(BuiltinTy::Float)
-            }
+            // And the kinds of float mago 1.66 gave words to -- `finite-float`, `nan-float` and the
+            // infinities -- which refine a float the way `positive-int` refines an int.
+            Type::Float(_)
+            | Type::LiteralFloat(_)
+            | Type::UnspecifiedLiteralFloat(_)
+            | Type::FiniteFloat(_)
+            | Type::InfiniteFloat(_)
+            | Type::PositiveInfiniteFloat(_)
+            | Type::NegativeInfiniteFloat(_)
+            | Type::NanFloat(_) => TypeRefData::Builtin(BuiltinTy::Float),
             // Every way the docblock language has of narrowing an int. All of them are `int` in
             // written PHP, and the narrowing is a constraint rather than a different type.
             Type::Int(_)
