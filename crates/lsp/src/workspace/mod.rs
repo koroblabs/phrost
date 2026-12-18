@@ -976,10 +976,16 @@ impl Workspace {
                 .as_ref()
                 .map_or(SourceOrigin::User, |layout| layout.source_origin(path))
         };
+        // The rules this session ingests under: installed by `set_root`, before this runs. An index
+        // stored under any others holds rows a file would not produce now, however unchanged its
+        // bytes are.
+        let rules = self.skeleton.rules_fingerprint();
         let vfs = &mut self.vfs;
-        let Some(loaded) = ProjectSkeleton::decode(&mut source, len, build_stamp(), |path| {
-            vfs.register(path, origin(path))
-        }) else {
+        let Some(loaded) =
+            ProjectSkeleton::decode(&mut source, len, build_stamp(), rules, |path| {
+                vfs.register(path, origin(path))
+            })
+        else {
             return;
         };
 

@@ -163,13 +163,20 @@ fn a_fingerprint_survives_the_cache_and_a_row_from_a_buffer_has_none() {
     const BUILD: u64 = 0x5150_5f70_6872_7374;
     let bytes = skeleton.encode(BUILD);
     let mut next = 0_u32;
-    let decoded = ProjectSkeleton::decode(&mut bytes.as_slice(), bytes.len() as u64, BUILD, |_| {
-        let id = FileId::from_raw(next);
-        next += 1;
-        id
-    })
-    .expect("what this build wrote, this build reads");
     let mut restored = super::configured(&fixture.root().display().to_string());
+    let rules = restored.rules_fingerprint();
+    let decoded = ProjectSkeleton::decode(
+        &mut bytes.as_slice(),
+        bytes.len() as u64,
+        BUILD,
+        rules,
+        |_| {
+            let id = FileId::from_raw(next);
+            next += 1;
+            id
+        },
+    )
+    .expect("what this build wrote, this build reads");
     restored.adopt(decoded);
 
     let warm = restored.ingest_batch(&batch(&paths), true);

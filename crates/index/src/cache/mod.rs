@@ -46,7 +46,7 @@ use self::bytes::{Reader, Writer};
 /// Bumping the version is what a change to any stored *shape* requires. Nothing negotiates: an
 /// index that does not match is rebuilt, which costs the two seconds it would have cost anyway.
 const MAGIC: &[u8; 4] = b"phrs";
-const VERSION: u32 = 80;
+const VERSION: u32 = 81;
 
 impl ProjectSkeleton {
     /// Writes the skeleton as bytes, stamped with the build that derived them.
@@ -76,6 +76,7 @@ impl ProjectSkeleton {
         out.bytes(MAGIC);
         out.u32(VERSION);
         out.u64(build);
+        out.u64(self.rules_fingerprint());
         out.option(self.root().as_ref(), |out, root| {
             out.str(&root.to_string_lossy());
         });
@@ -90,18 +91,41 @@ impl ProjectSkeleton {
         out.finish()
     }
 
+    /// The rules this skeleton ingests under, as one number: every rule a framework or the
+    /// project's configuration installed, and the attributes lowering keeps arguments for.
+    ///
+    /// Asked of the skeleton holding the contracts, which in a server is the one a stored index is
+    /// adopted into -- installed by `set_root` before anything is read, and not changed again until
+    /// a reconfiguration resets them.
+    pub fn rules_fingerprint(&self) -> u64 {
+        let mut out = crate::returns::fingerprint::Fingerprint::new();
+        self.returns().add_rules_to(&mut out);
+        out.add(&self.keyed_attributes);
+        out.finish()
+    }
+
     /// Reads one back, asking `assign` for the id of each path as it goes.
     ///
     /// `None` for anything that is not a skeleton *this* build wrote, or that is truncated. A partly
     /// decoded index is worse than none: it would answer, and wrongly.
+    ///
+    /// `rules` is [`Self::rules_fingerprint`] of the skeleton the result is about to be adopted
+    /// into: a row is only what a file says under the rules it was ingested with, so an index
+    /// written under other rules is refused whole -- see the fingerprint for the checkout that
+    /// taught it.
     pub fn decode(
         source: &mut dyn io::Read,
         len: u64,
         build: u64,
+        rules: u64,
         mut assign: impl FnMut(&Path) -> FileId,
     ) -> Option<Self> {
         let mut input = Reader::new(source, len);
-        if input.array::<4>()? != *MAGIC || input.u32()? != VERSION || input.u64()? != build {
+        if input.array::<4>()? != *MAGIC
+            || input.u32()? != VERSION
+            || input.u64()? != build
+            || input.u64()? != rules
+        {
             return None;
         }
 
@@ -242,7 +266,8 @@ impl Header {
     }
 }
 
-/// Reads the prefix every entry starts with: magic, version, build, and the root it was built for.
+/// Reads the prefix every entry starts with: magic, version, build, rules, and the root it was built
+/// for.
 fn header_of(path: &Path) -> Option<Header> {
     // Enough for the fixed prefix and a path of any length anyone has.
     let mut prefix = vec![0_u8; 8 * 1024];
@@ -260,6 +285,9 @@ fn header_of(path: &Path) -> Option<Header> {
         return None;
     }
     let build = input.u64()?;
+    // The rules it was ingested under, which say nothing about whether to keep it: a project whose
+    // rules changed overwrites its own entry on the next start.
+    let _rules = input.u64()?;
     let root = input.option(|input| Some(PathBuf::from(input.str()?)))?;
 
     Some(Header { build, root })

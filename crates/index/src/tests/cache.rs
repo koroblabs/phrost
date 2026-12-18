@@ -29,7 +29,13 @@ const BUILD: u64 = 0x5150_5f70_6872_7374;
 /// slice is a perfectly good `io::Read`.
 fn decode(bytes: &[u8], assign: impl FnMut(&std::path::Path) -> FileId) -> Option<ProjectSkeleton> {
     let mut source = bytes;
-    ProjectSkeleton::decode(&mut source, bytes.len() as u64, BUILD, assign)
+    ProjectSkeleton::decode(&mut source, bytes.len() as u64, BUILD, rules(), assign)
+}
+
+/// The rules every skeleton `build` makes ingests under, which is what a reader adopting into one
+/// of them expects a stored index to name.
+fn rules() -> u64 {
+    super::configured(super::FIXTURE_ROOT).rules_fingerprint()
 }
 
 pub(super) fn check_round_trip(fixture: &str) {
@@ -477,7 +483,58 @@ class Repo {}
 
     assert!(decode(&bytes, assign).is_some());
     let mut source = bytes.as_slice();
-    assert!(ProjectSkeleton::decode(&mut source, bytes.len() as u64, BUILD + 1, assign).is_none());
+    assert!(
+        ProjectSkeleton::decode(&mut source, bytes.len() as u64, BUILD + 1, rules(), assign)
+            .is_none()
+    );
+}
+
+#[test]
+fn an_index_stored_under_other_rules_is_refused() {
+    // A row is what a file says under the rules it was ingested with. One written before a
+    // framework named its dispatching methods holds no dispatch, and keeping it because the file's
+    // bytes have not moved is how a real project's own hooks came to implement nothing.
+    let files = fixture_files(
+        r#"
+//- /src/Repo.php
+<?php
+class Repo {}
+"#,
+    );
+    let built = build(&files, Order::ByPath);
+    let bytes = built.skeleton.encode(BUILD);
+    let assign = |_: &std::path::Path| FileId::from_raw(0);
+
+    let mut framework = super::configured(super::FIXTURE_ROOT);
+    framework.returns_mut().add_dispatcher(
+        "invokeAll",
+        crate::DispatchRule {
+            class: "Hooks".into(),
+            argument: 0,
+            several: false,
+            names: "hook_".into(),
+            suffix: "".into(),
+            catalog: "dispatched".into(),
+        },
+    );
+    assert_ne!(framework.rules_fingerprint(), rules());
+
+    assert!(
+        decode(&bytes, assign).is_some(),
+        "the rules it was written under"
+    );
+    let mut source = bytes.as_slice();
+    assert!(
+        ProjectSkeleton::decode(
+            &mut source,
+            bytes.len() as u64,
+            BUILD,
+            framework.rules_fingerprint(),
+            assign
+        )
+        .is_none(),
+        "rules a framework added since"
+    );
 }
 
 #[test]

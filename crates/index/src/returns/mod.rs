@@ -21,6 +21,7 @@ mod annotations;
 mod catalogs;
 mod container;
 mod documentation;
+pub(crate) mod fingerprint;
 mod language;
 
 use self::catalogs::{CatalogValue, Claim};
