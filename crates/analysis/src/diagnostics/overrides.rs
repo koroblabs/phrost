@@ -8,7 +8,7 @@
 //! relation this does not have, and half of one reports correct code.
 
 use phrost_model::Visibility;
-use phrost_view::{Incompatible, IndexView};
+use phrost_view::{Incompatible, IndexView, MemberKind};
 
 use super::{Check, Diagnostic, Severity};
 
@@ -33,10 +33,16 @@ impl Check for NothingToOverride {
                 severity: Severity::Error,
                 code: NOTHING_TO_OVERRIDE,
                 message: match empty.is_constructor {
-                    _ if empty.is_property => format!(
+                    _ if empty.kind == MemberKind::Property => format!(
                         "${} is #[\\Override] and nothing above it declares that property",
                         empty.method
                     ),
+                    _ if matches!(empty.kind, MemberKind::ClassConstant | MemberKind::EnumCase) => {
+                        format!(
+                            "{} is #[\\Override] and nothing above it declares that constant",
+                            empty.method
+                        )
+                    }
                     true => format!(
                         "{}() is #[\\Override] and a constructor, which PHP never counts as overriding",
                         empty.method

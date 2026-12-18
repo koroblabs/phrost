@@ -4757,3 +4757,31 @@ purpose. The comparison arm can now take any `left`/`right` pair, but a string l
 not in the HIR -- `ExprData::Literal` keeps a kind and a range -- and keeping it for the sake of
 this would put every string literal of every lowered body in the interner. Measured first: eight
 such sites in all five corpora and none on the reference project.
+
+## Two rules PHP 8.6 changed, read against the oldest PHP the project runs on
+
+PHP 8.6 lets a `readonly` property declare a default, which then counts as the initialising write,
+and lets `#[\Override]` sit on a class constant or an enum case under the method's rule. phrost said
+`readonly $x cannot have a default value` and read no override on a constant at all -- right for
+every project that still loads on 8.5, and wrong for one written for 8.6. So the semantic checks now
+know the version: composer's `require.php` (or `php-64bit`, which is the same platform package and
+what the conformance suite writes), stored on the skeleton beside `is_an_application` and never
+cached. It was already read -- the syntax lints were gated on it -- and nothing above the syntax
+layer could see it. The rule is the oldest runtime the code has to load on: a project requiring
+`^8.3` runs on 8.3, and a readonly default is the fatal there whatever the newest release allows.
+Where composer names no version, every rule says what it always said.
+
+On 8.6: the old refusal is not reported, and a write to a readonly property with a default is
+refused everywhere, the constructor included (`readonly_writes`, beside the promoted case, which is
+the same rule -- something already wrote it). Whether the property has a default is read off the
+file's own tree rather than stored, because the only writes the scope check lets through are in the
+class's own body, which is the file in hand. `#[\Override]` on a constant or case without a constant
+of that name above it is `nothing-to-override`, and an enum case replaces an interface's constant.
+Lowering now records the attribute on both, which is why the cache is 88. Before 8.6 the attribute
+on a constant is a different sentence -- an attribute target -- which is not said here.
+
+No corpus requires 8.6, and none moved. Conformance approximation 337/349, with the suite's
+`composer.json` now copied into the workspace the checker runs in. The readonly test's last line,
+`public readonly int $limit = 'ten'`, is a default whose type contradicts the hint, and phrost
+checks that for no declaration at all -- not a property, a parameter or a typed constant -- because
+lowering keeps a default's existence and not its kind. That is the next rule.

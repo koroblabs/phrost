@@ -260,6 +260,11 @@ impl World {
             });
     }
 
+    /// The oldest PHP the project runs on, as composer's `require.php` would say.
+    pub fn set_php_floor(&mut self, floor: phrost_model::PhpVersion) {
+        self.skeleton.set_php_floor(Some(floor));
+    }
+
     /// The namespace each source directory stands for, as composer's generated map would say.
     ///
     /// Stated rather than read, because a fixture has no `vendor/composer/autoload_psr4.php` -- the

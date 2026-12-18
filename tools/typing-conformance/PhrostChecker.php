@@ -66,6 +66,12 @@ final class PhrostChecker implements Checker
         foreach (glob($this->testsDir . '/*.php') ?: [] as $file) {
             copy($file, $workspace . '/' . basename($file));
         }
+        // The suite's own composer.json, which says the tests are written for PHP 8.6 -- the
+        // version phrost holds the rules that changed in it to.
+        $composer = dirname($this->testsDir, 2) . '/composer.json';
+        if (is_file($composer)) {
+            copy($composer, $workspace . '/composer.json');
+        }
         file_put_contents(
             $workspace . '/phrost.toml',
             "[lint]\non = [\"possibly-absent-key\", \"extra-argument\", \"member-on-part-of-union\", \"narrowed-doc-property\"]\n",

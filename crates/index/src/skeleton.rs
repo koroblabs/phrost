@@ -148,6 +148,12 @@ pub struct ProjectSkeleton {
     /// inverts on it: what nothing here calls is dead code in an application and the public API
     /// in a library.
     is_an_application: bool,
+    /// The oldest PHP the project says it runs on, from composer's `require`.
+    ///
+    /// Set with `is_an_application` and never cached. Asked by the rules PHP changed between
+    /// versions, which speak on the oldest runtime the code has to load on -- and say what they
+    /// always said where nothing names one.
+    php_floor: Option<phrost_model::PhpVersion>,
     discovered_namespaces: Vec<Box<str>>,
     /// Supertypes whose subclasses a framework instantiates -- see `discovered_supertypes`.
     discovered_supertypes: Vec<Box<str>>,
@@ -471,6 +477,7 @@ impl Default for ProjectSkeleton {
             template_words: std::collections::HashSet::new(),
             twig_includes: Vec::new(),
             is_an_application: false,
+            php_floor: None,
             discovered_namespaces: Vec::new(),
             discovered_supertypes: Vec::new(),
             run_supertypes: Vec::new(),
@@ -666,6 +673,7 @@ impl ProjectSkeleton {
             template_words: std::collections::HashSet::new(),
             twig_includes: Vec::new(),
             is_an_application: false,
+            php_floor: None,
             discovered_namespaces: Vec::new(),
             discovered_supertypes: Vec::new(),
             run_supertypes: Vec::new(),
@@ -949,6 +957,7 @@ impl ProjectSkeleton {
             template_words: _,
             twig_includes: _,
             is_an_application: _,
+            php_floor: _,
             discovered_namespaces: _,
             discovered_supertypes: _,
             run_supertypes: _,
@@ -1357,6 +1366,15 @@ impl ProjectSkeleton {
     /// Whether composer calls this package an application rather than a library.
     pub fn is_an_application(&self) -> bool {
         self.is_an_application
+    }
+
+    pub fn set_php_floor(&mut self, floor: Option<phrost_model::PhpVersion>) {
+        self.php_floor = floor;
+    }
+
+    /// Whether the oldest PHP the project runs on is at least `version`. No when it names none.
+    pub fn php_at_least(&self, version: phrost_model::PhpVersion) -> bool {
+        self.php_floor.is_some_and(|floor| floor.at_least(version))
     }
 
     /// Adds to the list rather than replacing it: `install` runs once per detected provider, and

@@ -257,6 +257,7 @@ impl Workspace {
             self.is_an_application = composer.is_an_application();
             self.skeleton.set_is_an_application(self.is_an_application);
         }
+        self.skeleton.set_php_floor(self.php_floor);
         phrost_project::load_generated_autoload(&mut interner, &mut self.autoload, &layout);
 
         // Composer is not the only thing that decides where PHP lives, and the generic layer must

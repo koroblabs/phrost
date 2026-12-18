@@ -17,6 +17,7 @@ impl PhpVersion {
     pub const PHP_8_3: Self = Self::new(8, 3);
     pub const PHP_8_4: Self = Self::new(8, 4);
     pub const PHP_8_5: Self = Self::new(8, 5);
+    pub const PHP_8_6: Self = Self::new(8, 6);
 
     pub const fn new(major: u8, minor: u8) -> Self {
         Self { major, minor }

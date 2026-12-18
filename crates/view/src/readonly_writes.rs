@@ -50,6 +50,8 @@ pub enum RefusedBecause {
     ReadonlyFromOutside,
     /// `readonly` and promoted, so the constructor already wrote it.
     ReadonlyAlreadyPromoted,
+    /// `readonly` with a default, which PHP 8.6 takes as the initialising write.
+    ReadonlyAlreadyDefaulted,
     /// `private(set)` or `protected(set)`, written from a scope the set half excludes.
     SetScope(Visibility),
     /// Hooked with a virtual `get` and no `set`, which PHP calls read-only.
@@ -156,6 +158,22 @@ impl IndexView<'_> {
                     reason: RefusedBecause::ReadonlyAlreadyPromoted,
                 });
             }
+            // A default is the same: PHP 8.6 lets a readonly property declare one, and the default
+            // is then the initialising write -- so even the constructor's is the second. Only
+            // asked where the class is declared in this file, which is the only place a write the
+            // scope check above let through can be: the class's own body.
+            if self
+                .skeleton
+                .php_at_least(phrost_model::PhpVersion::PHP_8_6)
+                && self.declares_a_default_here(hir, owner.as_str(), found.row.name_range)
+            {
+                return Some(RefusedWrite {
+                    range: site.target_range,
+                    class: owner,
+                    property,
+                    reason: RefusedBecause::ReadonlyAlreadyDefaulted,
+                });
+            }
             return None;
         }
 
@@ -189,6 +207,36 @@ impl IndexView<'_> {
                 false => RefusedBecause::SetScope(set),
             },
         })
+    }
+
+    /// Whether the property declared at `name_range` by `class_fqn` is written with a default,
+    /// when the declaration is in this file.
+    ///
+    /// Read off the file's own tree, which has the default; the stored row does not, and needs
+    /// not, because the question is only asked of a class whose body is in hand.
+    fn declares_a_default_here(
+        &self,
+        hir: &phrost_hir::FileHir,
+        class_fqn: &str,
+        name_range: phrost_model::TextRange,
+    ) -> bool {
+        let declared_here = self
+            .current_file()
+            .and_then(|file| self.skeleton.file(file))
+            .is_some_and(|file| {
+                file.classes()
+                    .iter()
+                    .any(|class| class.fqn().as_str().eq_ignore_ascii_case(class_fqn))
+            });
+        declared_here
+            && hir.classes().any(|(_, class)| {
+                hir.member_list(class.members).iter().any(|&member| {
+                    let member = hir.member(member);
+                    member.kind == phrost_hir::MemberKind::Property
+                        && member.name_range == name_range
+                        && member.has_default
+                })
+            })
     }
 
     /// Whether the class declares this property by promoting a constructor parameter.

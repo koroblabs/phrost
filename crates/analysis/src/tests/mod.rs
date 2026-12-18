@@ -325,6 +325,7 @@ mod variable_hover;
 mod variables;
 mod visibility;
 mod visibility_errors;
+mod what_php_8_6_allows;
 mod widened_param_docs;
 mod written_casts;
 

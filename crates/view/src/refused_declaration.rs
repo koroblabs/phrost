@@ -14,7 +14,8 @@
 //! About a declaration:
 //!
 //! * `public readonly $x` -- `Readonly property C::$x must have type`.
-//! * `public readonly int $x = 1` -- `Readonly property C::$x cannot have default value`.
+//! * `public readonly int $x = 1` -- `Readonly property C::$x cannot have default value`, on a
+//!   project whose oldest PHP is before 8.6, which made the default the initialising write.
 //! * `public static readonly int $x` -- `Static property C::$x cannot be readonly`.
 //! * `abstract public function m(): void {}` -- `Abstract function C::m() cannot contain body`.
 //! * `abstract private function m(): void;` in a **class** -- `Abstract function C::m() cannot be
@@ -194,6 +195,9 @@ impl IndexView<'_> {
         // `out`, and a parameter list is checked by a function that appends to it too.
         let mut params_of = Vec::new();
         let mut types_of = Vec::new();
+        let php_8_6 = self
+            .skeleton
+            .php_at_least(phrost_model::PhpVersion::PHP_8_6);
         for (id, class) in hir.classes() {
             let is_enum = class.kind == phrost_hir::ClassKind::Enum;
             // An interface's method is abstract whether the word is written or not, which is what
@@ -243,7 +247,9 @@ impl IndexView<'_> {
                                 // other, and `@var int` above an untyped readonly is still the
                                 // fatal.
                                 refuse(Refused::ReadonlyWithoutType);
-                            } else if member.has_default {
+                            } else if member.has_default && !php_8_6 {
+                                // PHP 8.6 takes the default as the initialising write, which
+                                // `readonly_writes` then holds every later write against.
                                 refuse(Refused::ReadonlyWithDefault);
                             }
                         }

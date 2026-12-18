@@ -69,8 +69,9 @@ pub struct EmptyOverride {
     pub method: Name,
     /// Whether it is a constructor, which PHP refuses whatever the parent declares.
     pub is_constructor: bool,
-    /// Whether it is a property, which PHP 8.5 lets carry the attribute under the method's rule.
-    pub is_property: bool,
+    /// What carries the attribute: a method, a property (PHP 8.5), or a constant or enum case
+    /// (PHP 8.6) -- each under the method's rule, against declarations of its own kind.
+    pub kind: MemberKind,
 }
 
 impl IndexView<'_> {
@@ -109,21 +110,37 @@ impl IndexView<'_> {
                 if !member.modifiers.is_override() {
                     continue;
                 }
-                let is_property = match member.kind {
-                    MemberKind::Method => false,
-                    MemberKind::Property => true,
-                    _ => continue,
-                };
-                if is_property {
-                    if !self.property_to_override(class.fqn().as_str(), member.name.as_str()) {
-                        out.push(EmptyOverride {
-                            range: member.name_range,
-                            method: member.name.clone(),
-                            is_constructor: false,
-                            is_property,
-                        });
+                match member.kind {
+                    MemberKind::Method => {}
+                    MemberKind::Property => {
+                        if !self.property_to_override(class.fqn().as_str(), member.name.as_str()) {
+                            out.push(EmptyOverride {
+                                range: member.name_range,
+                                method: member.name.clone(),
+                                is_constructor: false,
+                                kind: member.kind,
+                            });
+                        }
+                        continue;
                     }
-                    continue;
+                    // Before 8.6 the attribute cannot target a constant at all, which is a
+                    // different sentence this does not say.
+                    MemberKind::ClassConstant | MemberKind::EnumCase => {
+                        if self
+                            .skeleton
+                            .php_at_least(phrost_model::PhpVersion::PHP_8_6)
+                            && !self
+                                .constant_to_override(class.fqn().as_str(), member.name.as_str())
+                        {
+                            out.push(EmptyOverride {
+                                range: member.name_range,
+                                method: member.name.clone(),
+                                is_constructor: false,
+                                kind: member.kind,
+                            });
+                        }
+                        continue;
+                    }
                 }
                 let is_constructor = member.name.as_str().eq_ignore_ascii_case("__construct");
                 let matched = !is_constructor
@@ -138,7 +155,7 @@ impl IndexView<'_> {
                         range: member.name_range,
                         method: member.name.clone(),
                         is_constructor,
-                        is_property,
+                        kind: member.kind,
                     });
                 }
             }
@@ -305,6 +322,28 @@ impl IndexView<'_> {
                 .find(MemberKind::Method, name)
                 .is_some_and(|found| found.row.modifiers.is_abstract())
         })
+    }
+
+    /// Whether a parent or an interface declares a constant `name` a child may replace.
+    ///
+    /// An enum case counts as the constant it is: `enum E implements HasCode { #[\Override] case
+    /// FLAG; }` replaces the interface's `const FLAG`, which is the PHP 8.6 release's own example.
+    /// A private constant above is not inherited, so it is not one.
+    fn constant_to_override(&self, class_fqn: &str, name: &str) -> bool {
+        let Some(header) = self.class_header(class_fqn) else {
+            return false;
+        };
+        header
+            .extends
+            .iter()
+            .chain(header.implements.iter())
+            .any(|above| {
+                let table = self.members(above.as_str());
+                [MemberKind::ClassConstant, MemberKind::EnumCase]
+                    .into_iter()
+                    .filter_map(|kind| table.find(kind, name))
+                    .any(|found| !found.forwarded && found.row.visibility != Visibility::Private)
+            })
     }
 
     /// Whether a parent or an interface declares a property `name` a child may replace.

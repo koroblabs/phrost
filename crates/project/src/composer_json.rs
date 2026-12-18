@@ -91,7 +91,9 @@ impl ComposerJson {
             psr0,
             classmap_roots,
             files,
-            php_requirement: raw.require.php,
+            // `php-64bit` is the same platform package with a word about the build, and a
+            // project that requires only it requires that PHP.
+            php_requirement: raw.require.php.or(raw.require.php_64bit),
             package_type: raw.package_type,
         }
     }
@@ -202,6 +204,8 @@ struct RawAutoload {
 #[derive(Debug, Default, Deserialize)]
 struct RawRequire {
     php: Option<String>,
+    #[serde(rename = "php-64bit")]
+    php_64bit: Option<String>,
 }
 
 /// A composer.json autoload value: either one directory, or several.
@@ -312,6 +316,15 @@ mod tests {
                 .expect("valid composer.json should parse");
 
         assert_eq!(composer_json.php_version(), Some(PhpVersion::new(8, 3)));
+    }
+
+    #[test]
+    fn require_php_64bit_is_a_php_requirement_too() {
+        let composer_json =
+            ComposerJson::parse(br#"{"require": {"php-64bit": "^8.6"}}"#, Path::new("/proj"))
+                .expect("valid composer.json should parse");
+
+        assert_eq!(composer_json.php_version(), Some(PhpVersion::new(8, 6)));
     }
 
     #[test]

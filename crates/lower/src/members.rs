@@ -712,6 +712,11 @@ impl<'p> Lowerer<'_, 'p> {
             constant.r#const.span(),
         );
         modifiers.set_deprecated(self.is_deprecated(&constant.attribute_lists, constant_start));
+        // PHP 8.6 lets a constant say it replaces one above it, with the method's rule.
+        modifiers.set_override(crate::lowerer::names_an_attribute(
+            &constant.attribute_lists,
+            OVERRIDE,
+        ));
         let full_range = self.within_the_text(constant.span());
         let docblock = self.docblock(constant_start);
         // Whether `static::X` or `$object::X` can reach a declaration other than this one. An enum
@@ -807,6 +812,11 @@ impl<'p> Lowerer<'_, 'p> {
             modifiers: {
                 let mut modifiers = MemberModifiers::default();
                 modifiers.set_deprecated(deprecated);
+                // And a case, which replaces an interface's constant of its name.
+                modifiers.set_override(crate::lowerer::names_an_attribute(
+                    &case.attribute_lists,
+                    OVERRIDE,
+                ));
                 modifiers
             },
             type_ref: None,

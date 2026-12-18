@@ -34,6 +34,10 @@ impl Check for ReadonlyWrite {
                         "Cannot write readonly {}::${} again -- the constructor promoted it",
                         write.class, write.property
                     ),
+                    RefusedBecause::ReadonlyAlreadyDefaulted => format!(
+                        "Cannot write readonly {}::${} again -- its default already initialised it",
+                        write.class, write.property
+                    ),
                     RefusedBecause::SetScope(set) => format!(
                         "Cannot write {}::${}, which declares {}(set)",
                         write.class,
