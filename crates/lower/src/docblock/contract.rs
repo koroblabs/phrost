@@ -1057,6 +1057,12 @@ impl Lowerer<'_, '_> {
         {
             return Some(agreed);
         }
+        // A container keyed like an argument and holding what the declaration names --
+        // `preg_replace()`'s `array<K, string>`. Before the bound below, which would answer the
+        // same container with any key at all.
+        if let Some(keyed) = self.keyed_branch(document, text, params, branch, base, templates) {
+            return Some(keyed);
+        }
         if names_a_template(slice(text, branch.span()), templates) {
             return self
                 .bounded_branch(document, text, params, branch, base, templates)
@@ -1104,6 +1110,46 @@ impl Lowerer<'_, '_> {
         let otherwise = self.branch_type(conditional.r#else, base, text)?;
         let parts = self.builder.alloc_type_ref_list(&[then, otherwise]);
         Some(self.builder.add_type_ref(TypeRefData::Union(parts)))
+    }
+
+    /// `array<K, V>` where `K` is bound by the keys of a container parameter and `V` names no
+    /// template: the key half of [`Self::elements_branch`]. See
+    /// [`phrost_hir::ReturnBranchData::ArgumentKeyed`].
+    fn keyed_branch(
+        &mut self,
+        document: &mago_phpdoc_syntax::cst::Document<'_>,
+        text: &str,
+        params: lspkit_arena::IdSlice<phrost_hir::ParamId>,
+        branch: &Type<'_>,
+        base: phrost_model::TextSize,
+        templates: &[std::borrow::Cow<'_, str>],
+    ) -> Option<phrost_hir::ReturnBranchData> {
+        // The sentinel beside the container travels with the branch, as it does for an element:
+        // `preg_replace()` is `array<K, string>|null`.
+        let mut named = Vec::new();
+        let mut absent = None;
+        collect_branch(branch, &mut named, &mut absent);
+        let [branch] = named.as_slice() else {
+            return None;
+        };
+        let branch = *branch;
+        let parameters = match branch {
+            Type::Array(array) => array.parameters.as_ref(),
+            Type::NonEmptyArray(array) => array.parameters.as_ref(),
+            Type::AssociativeArray(array) => array.parameters.as_ref(),
+            _ => return None,
+        }?;
+        let key = super::argument_binding::keyed_by_a_template(branch, text, templates)?;
+        let parameter = self.bound_by_the_keys(document, text, params, key)?;
+        let value = parameters.entries.iter().nth(1)?;
+        if names_a_template(slice(text, value.inner.span()), templates) {
+            return None;
+        }
+        Some(phrost_hir::ReturnBranchData::ArgumentKeyed {
+            parameter,
+            value: self.branch_type(&value.inner, base, text)?,
+            absent,
+        })
     }
 
     /// A branch with a template inside it that no argument binds, lowered with each template

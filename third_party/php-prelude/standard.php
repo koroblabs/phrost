@@ -1954,7 +1954,9 @@ function rtrim(string $string, string $characters = " \n\r\t\v\0"): string {}
  * @param string|array<scalar|Stringable|null> $replace
  * @param string|array<K, scalar|Stringable|null> $subject
  *
- * @return ($subject is string ? string : array<string>)
+ * @return ($subject is string ? string : (
+ *   $subject is array ? array<K, string> : string|array<K, string>
+ * ))
  *
  * @param-out non-negative-int $count
  *
@@ -1976,7 +1978,9 @@ function str_replace(
  * @param string|array<scalar|Stringable|null> $replace
  * @param string|array<K, scalar|Stringable|null> $subject
  *
- * @return ($subject is string ? string : array<string>)
+ * @return ($subject is string ? string : (
+ *   $subject is array ? array<K, string> : string|array<K, string>
+ * ))
  *
  * @param-out non-negative-int $count
  *

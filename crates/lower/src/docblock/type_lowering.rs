@@ -612,6 +612,19 @@ impl Lowerer<'_, '_> {
         if args.is_empty() || args.iter().all(|&arg| mixed(self, arg)) {
             return base;
         }
+        // And an array keyed by `mixed` is an array whose keys nothing said, for the same reason: a
+        // key is an int or a string, never anything else. `array<K, string>` arrives this way from
+        // a conditional return whose templates stand for `mixed`, and as `array<mixed, string>` it
+        // was judged unlike the `string[]` it means.
+        if args.len() == 2
+            && mixed(self, args[0])
+            && matches!(
+                self.builder.type_ref(base),
+                TypeRefData::Builtin(BuiltinTy::Array)
+            )
+        {
+            args.remove(0);
+        }
 
         let args = self.builder.alloc_type_ref_list(&args);
         self.builder.add_type_ref(TypeRefData::Generic {

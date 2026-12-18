@@ -46,6 +46,7 @@ mod a_constructor_keyed_by_its_argument;
 mod a_constructor_union_binds_a_template;
 mod a_container_beside_a_sentinel;
 mod a_container_keyed_by_another;
+mod a_container_keyed_like_its_argument;
 mod a_container_of_a_template_nothing_supplied;
 mod a_container_of_the_value_passed;
 mod a_container_written_through_a_reference;

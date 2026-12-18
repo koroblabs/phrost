@@ -2,11 +2,13 @@
 //!
 //! `substr_replace` is `($string is string ? string : array<K, string>)` beside `@template K as
 //! array-key`, and a branch mentioning a template was refused whole -- so the conditional went, and a
-//! call on a string read as the declared `array|string`. The template stands for its bound now. A
-//! bare template and an unbounded one are still refused: the first is a value of the template's type,
-//! which the bound does not describe, and the second has nothing to stand for. So is one a
-//! `class-string<T>` binds, because refusing is what hands it to the call-site substitution, which
-//! answers the class the call names rather than the bound.
+//! call on a string read as the declared `array|string`. The template stands for its bound now --
+//! and where it is bound by an argument's keys, as `K` is here, the branch is a container keyed like
+//! that argument, which says more than the bound and needs none: a key is an int or a string
+//! whatever the template was declared as. A bare template is still refused, being a value of the
+//! template's type, which the bound does not describe. So is one a `class-string<T>` binds, because
+//! refusing is what hands it to the call-site substitution, which answers the class the call names
+//! rather than the bound.
 
 use expect_test::expect;
 
@@ -56,10 +58,10 @@ class Strings
             file src/Strings.php [User]
               class App\Strings @ 4:7-4:14
               App\Strings is class
-              App\Strings::method replace(array|string $string): string|array<mixed, string>  public static returns, if argument 0 is a string, string and otherwise array<int|string, string>  @ 11:28-11:35 (full 11:5-11:74)
+              App\Strings::method replace(array|string $string): string|string[]  public static returns, if argument 0 is a string, string and otherwise a container keyed like argument 0, of string  @ 11:28-11:35 (full 11:5-11:74)
               App\Strings::method bare(mixed $value): mixed  public static  @ 18:28-18:32 (full 18:5-18:56)
               App\Strings::method named(?string $class): array<int, object>|array<int, mixed>  public static  @ 25:28-25:33 (full 25:5-25:59)
-              App\Strings::method unbounded(array|string $string): string|array<mixed, string>  public static returns, if argument 0 is a string, string and otherwise array  @ 32:28-32:37 (full 32:5-32:76)
+              App\Strings::method unbounded(array|string $string): string|string[]  public static returns, if argument 0 is a string, string and otherwise a container keyed like argument 0, of string  @ 32:28-32:37 (full 32:5-32:76)
             catalog
               [class] app\strings -> src/Strings.php (App\Strings)
             namespaces

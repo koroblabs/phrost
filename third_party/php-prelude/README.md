@@ -127,7 +127,9 @@ Five hunks are declined, each measured against taking it:
   stub said every chunk was a string whatever the flags; the guard is the thing phrost does not
   connect to the call. The one gone was a false `incompatible-argument` in SimplePie.
 - `str_replace()`'s return still nests a second conditional in its else branch, which is the shape
-  the flattened edit below exists for.
+  the flattened edit below existed for. **Taken later**, with `preg_replace`'s keys, once phrost
+  read a container keyed like an argument -- see the entry under Local edits that records why
+  `preg_replace` waited.
 - `DateTimeInterface::getTimezone()` is `DateTimeZone|false` with `@ignore-falsable-return`.
 - `DOMXPath::query()` holds `DOMNode|DOMNameSpaceNode`.
 
@@ -366,21 +368,21 @@ like a stub that does not work, and only a sentence can say which.
   union. Kept, for the reason above: the reference project hands a `query()` result to
   `appendChild()` and was reported for it, and its CI's PHPStan says nothing there.
 
-- **`preg_replace` keeps 1.48.0's unkeyed `@param`/`@return`** (`pcre.php`), the first place this
-  set is deliberately *behind* upstream rather than ahead of it. 1.50.0 added
+- **`preg_replace` kept 1.48.0's unkeyed `@param`/`@return`** (`pcre.php`) from 1.50.0 to 1.67.0,
+  the first place this set was deliberately *behind* upstream. 1.50.0 added
   `@template K of array-key` so that `preg_replace($p, $r, $subject)` hands back an array keyed the
-  way `$subject` was -- a real improvement, and one phrost cannot read: a free function whose return
-  names its own template answers **nothing at all**, so the declaration's native `string|array|null`
-  stands and every `trim(preg_replace(...) ?? '')` in sight is reported. Measured: WordPress **+13**,
-  Symfony **+9**, Laravel **+1**, the reference project **+10**, all of the shape
+  way `$subject` was, and phrost read it as **nothing at all**: `K` is bound by the subject's keys,
+  a branch naming it was a name nothing declares, and the native `string|array|null` stood.
+  Measured then: WordPress +13, Symfony +9, Laravel +1, the reference project +10, all of the shape
   `$string takes string, and this is array|string`.
 
-  The `@param-out non-negative-int $count` from the same hunk **is** taken, and the two other
-  declarations 1.50.0 changed -- `array_unshift` narrowing its variadic to the array's own value
-  type, `array_splice` defaulting two templates to `never` -- moved no count on any of the five
-  corpora. So this is one hunk of three, declined with a number beside it. Take it the moment the
-  key half of `ReturnBranch::ArgumentElement` exists; `docs/08-types.md` holds the four-arm probe
-  that names the gap.
+  **Taken in 1.67.0**, upstream's spelling exactly, with `str_replace()` and `str_ireplace()`'s
+  nested conditional beside it, once a branch could say "a container keyed like that argument, of
+  this type" (`ReturnBranch::ArgumentKeyed`, the key half `docs/08-types.md` named). Measured over
+  six projects against the build before: no finding gone or added but one -- Laravel's
+  `Str::remove()`, which passes a `string|iterable<string>` subject and declares `@return string`,
+  and is right to be reported -- and about 170 messages that now name the parameter as the
+  declaration writes it rather than as a template-free copy of it.
 
 - **Three of 1.60.0's declarations are declined for the same reason as `preg_replace`**: each is
   more precise than what it replaces and is spelled in a shape phrost does not read yet, so taking
@@ -401,8 +403,9 @@ like a stub that does not work, and only a sentence can say which.
     project rather than `PromiseInterface[][]`. Kept at `list<array<K, V>>`, which loses only the
     emptiness of a chunk.
 
-  Take each the moment phrost reads its shape -- the template in a free function's return is the
-  one `preg_replace` is waiting on too.
+  Take each the moment phrost reads its shape. `preg_replace`, which waited on a different one --
+  a template bound by an argument's keys -- was taken in 1.67.0; `get_class()`'s is a template
+  bound by the argument itself, which the keyed branch does not reach.
 
 - **`hash()`, `sha1()`, `md5()` and their `_file` forms stay `non-falsy-string`** (`hash.php`,
   `standard.php`), where 1.60.0 added `non-empty-string`. Both are true; this set's is the stronger
@@ -508,12 +511,6 @@ like a stub that does not work, and only a sentence can say which.
   report every plain `json_encode($value)` as throwing -- measured at 16 on the reference project,
   and four of the four sampled were calls with no flags at all. A missing answer where the
   alternative is a wrong one, which is the rule the rest of this section follows.
-
-- `standard.php`, `str_replace` and `str_ireplace`: the `@return` conditional's else branch was a
-  second conditional. `phrost-lower` has no type to lower out of a branch that is itself a test, so
-  it drops the whole contract and both functions answered with their bare `array|string` signature.
-  Flattened to `($subject is string ? string : array<string>)`, which says the same thing about the
-  two cases a caller can be in.
 
 - `core.php` and `standard.php`: **33 constants the engine fills in carry a `@var`**, the type
   PHP 8.5.10 reports for each (`get_debug_type(constant(...))`). The set writes them as

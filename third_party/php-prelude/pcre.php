@@ -80,13 +80,15 @@ function preg_match_all(string $pattern, string $subject, &$matches = null, int 
  * $subject to apply several replacements at once. Returns null if a regular-expression error
  * occurs.
  *
+ * @template K of array-key
+ *
  * @param string|array<string> $pattern
  * @param string|array<string> $replacement
- * @param string|array<scalar|Stringable|null> $subject
+ * @param string|array<K, scalar|Stringable|null> $subject
  *
  * @param-out non-negative-int $count
  *
- * @return ($subject is string ? string|null : array<string>|null)
+ * @return ($subject is string ? string|null : array<K, string>|null)
  *
  * @pure
  */

@@ -2389,6 +2389,28 @@ impl IndexView<'_> {
                 let key = self.iteration_key_of_held(at.offset, at.hir, &passed)?;
                 Some(Held::ListOf(Box::new(key)))
             }
+            // Keyed the way the argument was, holding what the declaration says. A key nothing
+            // reads off the argument is any key, which is what `K of array-key` promises.
+            phrost_sema::ReturnBranch::ArgumentKeyed {
+                parameter,
+                value,
+                absent,
+            } => {
+                let key = self
+                    .argument_held(at, params, parameter)
+                    .and_then(|passed| self.iteration_key_of_held(at.offset, at.hir, &passed))
+                    .unwrap_or_else(|| {
+                        Self::one_of(vec![
+                            Held::Builtin(phrost_model::BuiltinTy::Int),
+                            Held::Builtin(phrost_model::BuiltinTy::String),
+                        ])
+                    });
+                let keyed = Held::MapOf {
+                    key: Box::new(key),
+                    value: Box::new(Held::Stored { ty: value, scope }),
+                };
+                Some(beside_the_sentinel(keyed, absent))
+            }
             phrost_sema::ReturnBranch::ArgumentColumn { parameter, column } => Some(Held::ListOf(
                 Box::new(self.column_of(at, params, parameter, column)?),
             )),

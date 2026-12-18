@@ -617,6 +617,18 @@ fn write_branch(out: &mut Writer<'_>, branch: ReturnBranch) {
             out.u8(7);
             out.u32(u32::from(parameter));
         }
+        ReturnBranch::ArgumentKeyed {
+            parameter,
+            value,
+            absent,
+        } => {
+            out.u8(15);
+            out.u32(u32::from(parameter));
+            write_ty(out, Some(value));
+            out.option(absent.as_ref(), |out, absent| {
+                out.u8(super::types::absence_tag(*absent));
+            });
+        }
         ReturnBranch::ArgumentTypes { parameter } => {
             out.u8(14);
             out.u32(u32::from(parameter));
@@ -720,6 +732,11 @@ fn read_branch(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Return
             )))
         }
         13 => Some(ReturnBranch::Unfilled),
+        15 => Some(ReturnBranch::ArgumentKeyed {
+            parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+            value: read_ty(input)??,
+            absent: input.option(|input| super::types::absence_of(input.u8()?))?,
+        }),
         12 => {
             let class = read_ty(input)??;
             let count = input.u32()?;

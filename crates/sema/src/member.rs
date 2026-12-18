@@ -330,6 +330,13 @@ pub enum ReturnBranch {
     ArgumentKeys {
         parameter: u16,
     },
+    /// A container keyed like a container parameter, holding a type the declaration names --
+    /// `preg_replace`. See `phrost_hir::ReturnBranchData::ArgumentKeyed`.
+    ArgumentKeyed {
+        parameter: u16,
+        value: TypeId,
+        absent: Option<phrost_model::Absence>,
+    },
     /// A container of one column of a container of rows -- `array_column`. See
     /// `phrost_hir::ReturnBranchData::ArgumentColumn`.
     ArgumentColumn {

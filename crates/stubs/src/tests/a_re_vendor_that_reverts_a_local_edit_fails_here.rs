@@ -104,7 +104,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         libxml.php +33 -0
         mbstring.php +304 -0
         parle.php +3 -5
-        pcre.php +57 -3
+        pcre.php +56 -0
         pdo.php +245 -0
         phar.php +680 -0
         reflection.php +971 -3
@@ -112,7 +112,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         simple-xml.php +172 -0
         spl.php +1388 -1
         sqlite3.php +121 -0
-        standard.php +2374 -13
+        standard.php +2372 -7
         tokenizer.php +42 -0
         xml.php +91 -0
         xmlreader.php +143 -3
@@ -121,7 +121,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         zlib.php +138 -0
         swoole.php is in upstream and not in the vendored set
 
-        29 files differ, 9752 lines ours
+        29 files differ, 9749 lines ours
     "#]]
     .assert_eq(&rendered);
 }

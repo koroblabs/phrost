@@ -1176,6 +1176,18 @@ pub enum ReturnBranchData {
     ArgumentKeys {
         parameter: u16,
     },
+    /// A container keyed the way a container parameter was, holding a type the declaration names:
+    /// `@param string|array<K, string> $subject` with `@return array<K, string>`.
+    ///
+    /// The key half of [`Self::ArgumentElements`]. `preg_replace()` and `str_replace()` hand back
+    /// an array keyed like the subject and holding strings whatever the subject held, and lowered as
+    /// written, `K` was a name nothing declares, so the branch answered nothing.
+    ArgumentKeyed {
+        parameter: u16,
+        value: TypeRefId,
+        /// `array<K, string>|null`. See [`Self::ArgumentElement::absent`].
+        absent: Option<phrost_model::Absence>,
+    },
     /// A container of one column of a container of rows: `@param array<array-key, array<K, V>>
     /// $array` beside `@param K $column_key`, with `@return array<array-key, V>`.
     ///

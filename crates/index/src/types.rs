@@ -349,6 +349,15 @@ impl TypeLowerer<'_> {
                     parameter: *parameter,
                 }
             }
+            phrost_hir::ReturnBranchData::ArgumentKeyed {
+                parameter,
+                value,
+                absent,
+            } => phrost_sema::ReturnBranch::ArgumentKeyed {
+                parameter: *parameter,
+                value: self.lower(*value),
+                absent: *absent,
+            },
             phrost_hir::ReturnBranchData::ArgumentColumn { parameter, column } => {
                 phrost_sema::ReturnBranch::ArgumentColumn {
                     parameter: *parameter,

@@ -2121,6 +2121,18 @@ spelling, recorded in the stub set's README as the one place this project is beh
 than ahead. It is worth taking the moment the key half exists, and the four rows above are the test
 to write first.
 
+**Closed in 1.67.0.** `ReturnBranchData::ArgumentKeyed { parameter, value, absent }` is the key
+half: a branch spelled `array<K, V>` whose `K` a parameter's keys bind and whose `V` names no
+template. The reader asks the argument what `foreach ($x as $k)` would, and an argument nothing
+describes is keyed by `int|string`, which is all `K of array-key` promises. The four rows are
+`crates/view/src/tests/a_container_keyed_like_its_argument.rs`, with `str_replace()`'s nested chain
+beside them. Taking upstream's `preg_replace` and `str_replace` together then moved one finding on
+six projects, a true one. What also had to change is the half that answers when the call does not
+settle the test: the declaration's return, lowered with each template standing for `mixed`, came out
+`array<mixed, string>` -- a third spelling of `string[]`, unlike it to every reader -- so an array
+keyed by `mixed` now drops the key the way an array of all-`mixed` arguments already dropped them
+both.
+
 ## A disclosure fired where a contract applied, not where it decided anything
 
 `assumed-non-null` is the check that says out loud which sentinels a framework contract took off a
