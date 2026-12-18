@@ -92,7 +92,8 @@ impl ProjectSkeleton {
     }
 
     /// The rules this skeleton ingests under, as one number: every rule a framework or the
-    /// project's configuration installed, and the attributes lowering keeps arguments for.
+    /// project's configuration installed, the attributes lowering keeps arguments for, and the
+    /// template dialects lowering reads templates through.
     ///
     /// Asked of the skeleton holding the contracts, which in a server is the one a stored index is
     /// adopted into -- installed by `set_root` before anything is read, and not changed again until
@@ -101,6 +102,10 @@ impl ProjectSkeleton {
         let mut out = crate::returns::fingerprint::Fingerprint::new();
         self.returns().add_rules_to(&mut out);
         out.add(&self.keyed_attributes);
+        // What turns a template file into the PHP it is lowered as: configuration from the
+        // frameworks present, like the rules, and a row derived without one is a template read as
+        // text.
+        out.add(&self.template_dialects);
         out.finish()
     }
 

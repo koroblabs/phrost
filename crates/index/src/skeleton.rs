@@ -197,7 +197,7 @@ pub struct ProjectSkeleton {
     /// Template languages read as the PHP they hold: a file-name ending, and what turns the
     /// template into PHP of the same length. Configuration, so kept across `adopt`. See
     /// [`Self::as_php`].
-    template_dialects: Vec<TemplateDialect>,
+    pub(crate) template_dialects: Vec<TemplateDialect>,
     /// Which attributes lowering keeps a positional string literal for.
     ///
     /// Configuration for the same reason as the contracts above -- it is derived from which

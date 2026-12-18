@@ -26,27 +26,82 @@ use super::ReturnContracts;
 ///
 /// `Debug` already spells out every rule's whole content, and hashing that spelling as it is
 /// produced keeps a few hundred rules from becoming a string nobody reads.
-pub(crate) struct Fingerprint(rustc_hash::FxHasher);
+///
+/// Except for one thing it spells that is not content: a function pointer, which several rules
+/// carry -- how a framework names a migration's table, how it reads a console signature -- and
+/// which `Debug` writes as its address. The binary is position-independent and loaded somewhere new
+/// on every launch, so an address hashed here would refuse every stored index on every start of a
+/// project whose framework installs one, Laravel's among them, while every test passed: both halves
+/// of a test run in one process. Which function a rule holds is fixed by the build, and the build
+/// stamp beside this already says that, so the digits after a `0x` that starts a token are left out.
+pub(crate) struct Fingerprint {
+    hasher: rustc_hash::FxHasher,
+    /// The previous character seen, to tell a `0x` that starts a token from one inside a word.
+    last: char,
+    /// A `0` that starts a token, held back until the next character says whether it begins `0x`.
+    held_zero: bool,
+    /// Inside the hex digits of a `0x`, which are skipped.
+    in_hex: bool,
+    /// What one `write_str` keeps, reused so the filter does not allocate per call.
+    kept: String,
+}
 
 impl Fingerprint {
     pub(crate) fn new() -> Self {
-        Self(rustc_hash::FxHasher::default())
+        Self {
+            hasher: rustc_hash::FxHasher::default(),
+            last: ' ',
+            held_zero: false,
+            in_hex: false,
+            kept: String::new(),
+        }
     }
 
     /// Adds one value's whole content, by its `Debug` spelling.
     pub(crate) fn add(&mut self, value: &dyn fmt::Debug) {
-        // A separator per value, so two neighbours that trade a character cannot collide.
+        // A separator per value, so two neighbours that trade a character cannot collide -- and so
+        // a `0` held back at the end of one value is settled inside it.
         let _ = write!(self, "{value:?}\u{0}");
     }
 
     pub(crate) fn finish(&self) -> u64 {
-        self.0.finish()
+        self.hasher.finish()
+    }
+
+    fn keep(&mut self, character: char) {
+        let starts_token = !(self.last.is_alphanumeric() || self.last == '_');
+        if self.in_hex {
+            if character.is_ascii_hexdigit() {
+                return;
+            }
+            self.in_hex = false;
+        }
+        if self.held_zero {
+            self.held_zero = false;
+            if character == 'x' {
+                self.kept.push_str("0x");
+                self.in_hex = true;
+                self.last = character;
+                return;
+            }
+            self.kept.push('0');
+        } else if character == '0' && starts_token {
+            self.held_zero = true;
+            self.last = character;
+            return;
+        }
+        self.kept.push(character);
+        self.last = character;
     }
 }
 
 impl Write for Fingerprint {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0.write(text.as_bytes());
+        self.kept.clear();
+        for character in text.chars() {
+            self.keep(character);
+        }
+        self.hasher.write(self.kept.as_bytes());
         Ok(())
     }
 }

@@ -46,6 +46,7 @@ mod parallel_ingest;
 mod positional_attribute_keys;
 mod receiver_out;
 mod row_sizes;
+mod rules_fingerprint;
 mod scaling;
 mod state;
 mod stored_notes;
