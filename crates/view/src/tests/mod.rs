@@ -69,6 +69,7 @@ mod a_generator_the_body_yields;
 mod a_generic_class_with_no_constructor;
 mod a_global_constant;
 mod a_guard_comparing_the_class_by_name;
+mod a_guard_for_an_older_php;
 mod a_guard_naming_a_subtype;
 mod a_join_of_one_kind_settles_a_kind_test;
 mod a_key_a_catalog_does_not_list;

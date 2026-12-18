@@ -377,6 +377,17 @@ impl IndexView<'_> {
             // claim is wrong either way and was inert only while a kind nothing held could not be
             // an answer. Widening this arm is worth revisiting once it is right.
             None => match self.kind_of_held(hir, &held) {
+                // Except an object tested for a resource, where the declaration is the one to
+                // believe and the branch never runs. Every class that stands where a resource used
+                // to -- `CurlHandle`, `GdImage`, `Socket` -- replaced it in the version whose
+                // functions stopped returning one, so `if (is_resource($h)) { curl_close($h); }` is
+                // a guard for an older PHP, not a sign that the class was misdeclared. Answered
+                // with `resource`, every such close was reported as handing a resource to a
+                // function that takes the class. `mixed` for the reason the `!holds` arm above
+                // gives: this layer does not decide which branches run.
+                Some(BuiltinTy::Object) if kind == BuiltinTy::Resource => {
+                    Held::Builtin(BuiltinTy::Mixed)
+                }
                 Some(already) if Self::kinds_exclude(already, kind) => Held::Builtin(kind),
                 _ => held,
             },
