@@ -560,7 +560,10 @@ impl IndexView<'_> {
         let types = self.skeleton.types();
         let mut out = Vec::new();
 
-        for call in self.file_calls().iter() {
+        // And every `$object[$key] = $value`, which is the `offsetSet` call PHP makes of it: a
+        // `WeakMap<stdClass, int>` takes an int there for the reason a `set(int $value)` does.
+        let offset_writes = phrost_body::offset_write_calls(hir);
+        for call in self.file_calls().iter().chain(offset_writes.iter()) {
             let Some((params, templates)) = self.parameters_and_templates_of(hir, call) else {
                 continue;
             };

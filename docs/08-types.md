@@ -4825,3 +4825,29 @@ taken: every refinement of `int` lowers to `int`, so the contradiction is not re
 adding ranges is a new type vocabulary rather than a rule. PHPStan's check of a constant's `@var`
 against its value (`classConstant.phpDocType`) is otherwise only reachable at the level of kinds,
 and phrost does not read a constant's `@var` at all where a value or a hint says what it is.
+
+## A subscript write on an object is a call to `offsetSet`, and a template the file wrote binds
+
+`$map[$key] = $value` on an `ArrayAccess` is `$map->offsetSet($key, $value)`, and nothing judged it:
+assignment sites name a variable, a property or a static property, and the call walk sees no call.
+`phrost_body::offset_write_calls` reads each `$object[$key] = $value` as that call, and only
+`incompatible_arguments` asks for them -- not `call_sites`, because an editor shows nothing of a
+call there, and inlay hints, signature help and references to `offsetSet` would all have started
+answering at every subscript. An array receiver finds no method and answers nothing; an append names
+a null key this cannot spell, so it is left out rather than paired with the wrong parameter. On
+WordPress, which writes array elements everywhere, `check --jobs 1` measured 5.35-5.70 s before and
+5.47-5.65 after.
+
+It found nothing at first, and the reason was older than it: **`$box->put($row, 'x')` on a `/**
+@param Box<Row, int> $box
+\*/`was silent too.** A receiver typed in the file being read supplies its type arguments as written types -- indices into the file's arena -- and`substituted*expectation` declined them because a reading view cannot intern. The decline was right in general (`list<V>`
+would have to be built) and wrong where the expectation \_is* the template: the written argument is
+then the whole expectation and needs no building, and `Expectation::Written` already judges against
+one, as it does for `@var` on a local. That is the fix in `bound_expectation`, and it is the half of
+this that reaches ordinary calls: every generic receiver a file annotates for itself, which is how
+Drupal and WordPress code types most of them. No corpus moved. Conformance approximation 340/349.
+
+Left as found, and not the same question: in weak mode a `string` variable reaching `@param V` bound
+to `int` is silent, because the judgement reads weak-mode conversion -- correct for a native `int`,
+and not obviously for a native `mixed` that only a docblock narrows, where PHP converts nothing. A
+string _literal_ that is not numeric is reported either way.

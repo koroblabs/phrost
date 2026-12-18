@@ -65,7 +65,7 @@ pub use self::{
     bound_closures::{ClosureThis, bound_closure_scope, bound_scope_names, closure_this_at},
     calls::{
         ArgumentSite, CallSite, CallTarget, a_call_is_named_at, call_site_at, call_sites,
-        call_sites_in, enclosing_call,
+        call_sites_in, enclosing_call, offset_write_calls,
     },
     discarded_calls::discarded_calls,
     early_reads::{EarlyRead, locals_read_before_bound},

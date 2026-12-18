@@ -473,9 +473,27 @@ impl<'a> IndexView<'a> {
         expected: crate::compat::Expectation,
     ) -> Option<crate::compat::Expectation> {
         match expected {
-            crate::compat::Expectation::Stored(ty) => self
-                .substituted_expectation(templates, ty)
-                .map(crate::compat::Expectation::Stored),
+            crate::compat::Expectation::Stored(ty) => {
+                // A receiver typed in this file -- `/** @var WeakMap<stdClass, int> $map */`, a
+                // `@param Box<Row>` -- supplies its arguments as written types, which cannot be
+                // interned from here. Where the expectation *is* the template, the written argument
+                // is the whole of it and needs no interning: it is judged as written, the way an
+                // annotation on a local is. Inside something -- `list<V>` -- it would have to be
+                // built into a type, and that still declines.
+                if let Some(templates) = templates
+                    && self.mentions_template(templates.owner.as_str(), ty)
+                    && let Some(crate::resolve::Held::Written(written)) = self.supplied_argument_at(
+                        templates.called.as_str(),
+                        templates.owner.as_str(),
+                        ty,
+                        &templates.supplied,
+                    )
+                {
+                    return Some(crate::compat::Expectation::Written(written));
+                }
+                self.substituted_expectation(templates, ty)
+                    .map(crate::compat::Expectation::Stored)
+            }
             written => Some(written),
         }
     }

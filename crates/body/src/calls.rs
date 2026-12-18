@@ -98,6 +98,61 @@ pub fn call_sites(hir: &FileHir) -> Vec<CallSite> {
     sites
 }
 
+/// Every `$object[$key] = $value` in the file, as the `offsetSet($key, $value)` call PHP runs for it
+/// when the receiver is an `ArrayAccess`.
+///
+/// Apart from [`call_sites`] on purpose: an editor shows nothing of a call here -- no parameter
+/// name beside `$key`, no signature help inside the brackets, no reference to `offsetSet` a person
+/// would recognise -- so only the readers that judge what is passed ask for these. Whether the
+/// receiver is an object at all is theirs to settle: on an array the method is found nowhere and
+/// the call answers nothing. An append, `$object[] = $value`, passes a null key this cannot name,
+/// so it is left out rather than paired with the wrong parameter.
+pub fn offset_write_calls(hir: &FileHir) -> Vec<CallSite> {
+    let mut sites = Vec::new();
+
+    Scope::visit_every_expression(hir, &mut |hir, expr| {
+        let ExprData::Assign {
+            operator: phrost_hir::body::AssignOp::Plain,
+            target,
+            value,
+            range,
+            ..
+        } = hir.expr(expr)
+        else {
+            return;
+        };
+        let ExprData::Index {
+            base,
+            index: Some(index),
+            range: target_range,
+            ..
+        } = hir.expr(*target)
+        else {
+            return;
+        };
+        let Some(receiver) = crate::value_path_of(hir, *base) else {
+            return;
+        };
+        let argument = |value: ExprId| ArgumentSite {
+            range: hir.expr(value).range(),
+            name: None,
+            spread: false,
+            value,
+        };
+        sites.push(CallSite {
+            range: *range,
+            callee_range: *target_range,
+            target: CallTarget::Member {
+                receiver,
+                name: phrost_model::offset_set_name(),
+            },
+            arguments: vec![argument(*index), argument(*value)],
+        });
+    });
+
+    sites
+}
+
 /// Every call under `statements`, not counting one inside a closure written there.
 ///
 /// The same scope [`throw_sites`](crate::throw_sites) reads, and for the same reason: a rule about

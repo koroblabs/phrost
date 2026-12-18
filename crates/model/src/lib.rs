@@ -44,7 +44,8 @@ mod symbol;
 mod visibility;
 
 pub use phrost_intern::{
-    Interner, InternerStats, Name, NameKey, display_name, is_an_integer_key, slot_name,
+    Interner, InternerStats, Name, NameKey, display_name, is_an_integer_key, offset_set_name,
+    slot_name,
 };
 pub use text_size::{TextRange, TextSize};
 

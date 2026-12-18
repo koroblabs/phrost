@@ -70,6 +70,17 @@ pub fn slot_name(index: usize) -> Option<Name> {
         .cloned()
 }
 
+/// `offsetSet`, the method PHP runs for `$object[$key] = $value` on an `ArrayAccess`.
+///
+/// Held here for the reason [`slot_name`] is: the write is read as a call to it on a path that has
+/// no [`Interner`], and a name compares by its text.
+pub fn offset_set_name() -> Name {
+    static OFFSET_SET: std::sync::OnceLock<Name> = std::sync::OnceLock::new();
+    OFFSET_SET
+        .get_or_init(|| Name(Arc::from("offsetSet")))
+        .clone()
+}
+
 /// Whether PHP keys an array by this text as an integer rather than as a string.
 ///
 /// PHP's own canonicalisation, which is narrower than "parses as a number": a decimal integer in
