@@ -484,6 +484,10 @@ fn write_test(out: &mut Writer<'_>, test: &ConditionTest) {
             out.u8(7);
             out.u64(written.cast_unsigned());
         }
+        ConditionTest::Mask(operands) => {
+            out.u8(15);
+            out.str(operands.as_str());
+        }
         ConditionTest::OfKindOrInstance { kind, class } => {
             out.u8(8);
             out.u8(super::types::builtin_tag(*kind));
@@ -541,6 +545,7 @@ fn read_test(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Conditio
         },
         13 => ConditionTest::Instance(read_ty(input)??),
         14 => ConditionTest::Scalar,
+        15 => ConditionTest::Mask(interner.name(input.str()?)),
         10 => {
             let key = interner.name(input.str()?);
             let count = input.u32()?;

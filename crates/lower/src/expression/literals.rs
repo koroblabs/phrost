@@ -203,8 +203,10 @@ fn interpolation_skeleton<'a>(parts: impl Iterator<Item = &'a StringPart<'a>>) -
 /// Only the small ones, and the reason is a measurement rather than a taste: recording *every*
 /// integer argument cost `phrost check` 4 % on a real project -- one string allocation and one
 /// interner lookup for the second argument of every `substr`, `round` and `str_pad` in it -- and
-/// what reads them is a conditional return type testing a flag. A flag is a small number; a
-/// declaration that turns on `4096` is not something anybody writes.
+/// what reads them is a conditional return type testing a flag. Declarations do test large flags --
+/// `preg_match()`'s `256` and `768`, `json_encode()`'s mask -- but a call writes those as the
+/// constant that names them, or as a `|` of constants, and both are read whatever their value. A
+/// call writing `4194304` in digits is the one that is missed, and it answers with every branch.
 fn small_number(value: u64) -> Option<&'static str> {
     const WRITTEN: [&str; 16] = [
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",

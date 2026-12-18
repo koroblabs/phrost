@@ -496,10 +496,13 @@ like a stub that does not work, and only a sentence can say which.
   and never returns `false` when `JSON_THROW_ON_ERROR` is in the flags -- it throws a
   `JsonException` instead, which was run against 8.5.10 along with the one combination that keeps a
   string alive beside it (`THROW|PARTIAL_OUTPUT` returns `'[null]'`). Written as
-  `@return ($flags is 4194304 ? string : string|false)`, the number being the flag's value, because
-  a conditional tests what the call wrote and a call writes the constant's *name*. 18 findings
-  across five projects, every one a `md5(json_encode($x, JSON_THROW_ON_ERROR))` or its shape.
-  **Worth reporting upstream.**
+  `@return ($flags is int-mask<...every other encoding flag...> ? non-empty-string|false :
+  non-empty-string)`: a call whose flags are all among the rest may fail, and one that sets
+  `JSON_THROW_ON_ERROR` beside anything cannot. It was `($flags is 4194304 ? ...)` until phrost read
+  a mask, and that asks for the flag *alone* -- so `JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT`, which
+  is how Symfony writes it, read as a call that may fail: 13 findings on Symfony, all gone with the
+  mask and nothing new. 18 findings across five projects before either, every one a
+  `md5(json_encode($x, JSON_THROW_ON_ERROR))` or its shape. **Worth reporting upstream.**
 
   No `@throws` beside it, deliberately: the tag has no conditional form, so declaring it would
   report every plain `json_encode($value)` as throwing -- measured at 16 on the reference project,

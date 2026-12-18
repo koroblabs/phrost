@@ -989,6 +989,7 @@ fn test_note(skeleton: &ProjectSkeleton, test: &phrost_sema::ConditionTest) -> S
         phrost_sema::ConditionTest::NonEmptyString => "a non-empty string".to_owned(),
         phrost_sema::ConditionTest::NonFalsyString => "a non-falsy string".to_owned(),
         phrost_sema::ConditionTest::Number(written) => written.to_string(),
+        phrost_sema::ConditionTest::Mask(operands) => format!("int-mask<{operands}>"),
         phrost_sema::ConditionTest::OfKindOrInstance { kind, class } => format!(
             "a {} or a {}",
             kind.as_str(),

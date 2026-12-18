@@ -20,6 +20,7 @@ mod a_parameter_written_back_by_a_chain;
 mod a_return_naming_its_own_template;
 mod a_table_a_declaration_states;
 mod a_table_migrations_write;
+mod a_test_against_a_mask;
 mod a_trait_followed_to_its_users;
 mod adopting;
 mod an_array_rendering_a_template;

@@ -228,6 +228,9 @@ pub enum ConditionTest {
     OfKind(phrost_model::BuiltinTy),
     /// `4`, compared against the number a call wrote. See [`phrost_hir::ConditionTestData::Number`].
     Number(i64),
+    /// `int-mask<A, B>` -- every bit the call set is one of these. See
+    /// [`phrost_hir::ConditionTestData::Mask`].
+    Mask(Name),
     /// `non-empty-array`, `non-empty-list`. See [`phrost_hir::ConditionTestData::NonEmpty`].
     NonEmpty,
     /// `list{}`, `array{}`. See [`phrost_hir::ConditionTestData::Empty`].

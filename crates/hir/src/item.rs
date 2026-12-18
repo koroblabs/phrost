@@ -978,6 +978,19 @@ pub enum ConditionTestData {
     /// `4`, compared against the number the call wrote -- or against the value of the constant it
     /// wrote, which is how a flag is written and never as the number it stands for.
     Number(i64),
+    /// `int-mask<JSON_HEX_TAG, JSON_PRETTY_PRINT, 512>` -- true when every bit the argument sets is
+    /// one of these.
+    ///
+    /// The only spelling the docblock vocabulary has for asking whether a flag is in a set.
+    /// `json_encode()` cannot fail once `JSON_THROW_ON_ERROR` is passed, whatever is passed beside
+    /// it, and `$flags is 4194304` asks for that flag *alone*. So the stub asks the other way round:
+    /// a call whose flags are all among the rest may fail. [`Self::Number`] stays equality, because
+    /// `preg_match()` writes `768` as a branch of its own beside `256` and `512`.
+    ///
+    /// The operands as written, digits or constant names, joined by `|` -- the spelling and the
+    /// reason of [`crate::body::ArgumentLiteral::Flags`]: what a constant stands for is in the file
+    /// that declares it.
+    Mask(Name),
     /// `non-empty-array`, `non-empty-list` -- true when the argument is known to hold something.
     ///
     /// Bare only, for [`Self::OfKind`]'s reason. Settled from what a *guard* proved rather than

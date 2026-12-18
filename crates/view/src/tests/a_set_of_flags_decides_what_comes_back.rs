@@ -71,3 +71,69 @@ class Runner
         "#]],
     );
 }
+
+/// `int-mask<...>` as a test: true when every bit the call set is one the mask names.
+///
+/// `json_encode()` cannot fail once `JSON_THROW_ON_ERROR` is among its flags, whatever is beside it,
+/// and a test against a number asks for that flag alone -- so `JSON_THROW_ON_ERROR |
+/// JSON_PRETTY_PRINT`, which is how Symfony writes it, read as a call that may fail. The stub asks
+/// the other way round: flags that are all among the rest may fail.
+#[test]
+fn a_mask_asks_whether_every_flag_a_call_set_is_among_its_own() {
+    check_view(
+        r#"
+//- /stubs/json.php  stub
+<?php
+const JSON_HEX_TAG = 1;
+const JSON_PRETTY_PRINT = 128;
+const JSON_UNESCAPED_SLASHES = 64;
+const JSON_THROW_ON_ERROR = 4194304;
+/**
+ * @return ($flags is int-mask<JSON_HEX_TAG, JSON_PRETTY_PRINT, JSON_UNESCAPED_SLASHES> ? non-empty-string|false : non-empty-string)
+ */
+function json_encode(mixed $value, int $flags = 0, int $depth = 512): string|false {}
+
+//- /src/Runner.php
+<?php
+namespace App;
+
+class Runner
+{
+    public function go(array $data, int $flags): void
+    {
+        $p@plain@lain = json_encode($data);
+        $t@throws@hrows = json_encode($data, JSON_THROW_ON_ERROR);
+        $b@beside@eside = json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        $r@rest@est = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $n@number@umber = json_encode($data, 4194305);
+        $u@unknown@nknown = json_encode($data, $flags);
+    }
+}
+"#,
+        &[
+            Query::variable_type("no flags: 0 sets no bit, so it is in the mask", "plain"),
+            Query::variable_type("the one flag outside the mask", "throws"),
+            Query::variable_type("that flag beside one inside it", "beside"),
+            Query::variable_type("flags all inside the mask", "rest"),
+            Query::variable_type(
+                "digits past 15 are not kept, so nothing is settled",
+                "number",
+            ),
+            Query::variable_type("a variable settles nothing", "unknown"),
+        ],
+        expect![[r#"
+            no flags: 0 sets no bit, so it is in the mask
+            - non-empty-string|false
+            the one flag outside the mask
+            - non-empty-string
+            that flag beside one inside it
+            - non-empty-string
+            flags all inside the mask
+            - non-empty-string|false
+            digits past 15 are not kept, so nothing is settled
+            - non-empty-string|false
+            a variable settles nothing
+            - non-empty-string|false
+        "#]],
+    );
+}

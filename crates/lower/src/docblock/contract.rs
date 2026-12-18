@@ -603,6 +603,21 @@ impl Lowerer<'_, '_> {
                 }
                 _ => return None,
             },
+            // `int-mask<A, B, 4>` -- every bit the argument sets is one of these. The operands travel as
+            // written and the reader resolves them, as for a set of flags a call writes.
+            Type::IntMask(mask) => {
+                let mut operands = Vec::new();
+                for entry in mask.parameters.entries.iter() {
+                    operands.push(match &entry.inner {
+                        Type::LiteralInt(literal) => literal.value.to_string(),
+                        Type::Reference(reference) if reference.parameters.is_none() => {
+                            super::slice(text, reference.kind.span()).to_owned()
+                        }
+                        _ => return None,
+                    });
+                }
+                Test::Mask(self.interner.name(&operands.join("|")))
+            }
             // What sort of value the argument is, which the reader settles by resolving it. Bare
             // only: `array<Foo>` is a claim about what the array *contains*, and reading it as "an
             // array" would take the then-branch for every array there is.
@@ -1449,6 +1464,19 @@ pub(super) fn default_satisfies(
     if let Test::Number(wanted) = test {
         return Some(written_integer(value)? == *wanted);
     }
+    // No bits set is in every mask, and `$flags = 0` is the default anybody writes. Any other
+    // default is read only against a mask written in digits: a constant's value is elsewhere.
+    if let Test::Mask(operands) = test {
+        let written = written_integer(value)?;
+        if written == 0 {
+            return Some(true);
+        }
+        let mut mask = 0_i64;
+        for operand in operands.as_str().split('|') {
+            mask |= operand.parse::<i64>().ok()?;
+        }
+        return Some(written & !mask == 0);
+    }
     let number = written_number_kind(value);
     let (keyword, string) = match value {
         Expression::Literal(literal) => (
@@ -1499,7 +1527,7 @@ pub(super) fn default_satisfies(
             .as_deref()
             .is_some_and(|written| !written.is_empty() && written != "0"),
         // Answered above, before the literal was required.
-        Test::Number(_) => return None,
+        Test::Number(_) | Test::Mask(_) => return None,
     })
 }
 

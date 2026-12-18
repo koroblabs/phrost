@@ -254,6 +254,9 @@ impl TypeLowerer<'_> {
             phrost_hir::ConditionTestData::Number(written) => {
                 phrost_sema::ConditionTest::Number(*written)
             }
+            phrost_hir::ConditionTestData::Mask(operands) => {
+                phrost_sema::ConditionTest::Mask(operands.clone())
+            }
             phrost_hir::ConditionTestData::NonEmpty => phrost_sema::ConditionTest::NonEmpty,
             phrost_hir::ConditionTestData::Empty => phrost_sema::ConditionTest::Empty,
             phrost_hir::ConditionTestData::NonEmptyString => {

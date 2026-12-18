@@ -1834,6 +1834,21 @@ impl IndexView<'_> {
             .ok()
     }
 
+    /// The number a `|` of operands stands for: digits as written, and each constant looked up where
+    /// it is declared. A set of flags a call writes and the mask a docblock tests it against are
+    /// both spelled this way. `None` when any operand reads as nothing, because the bit it stands
+    /// for may be the one that matters.
+    fn flags_value(&self, offset: phrost_model::TextSize, operands: &str) -> Option<i64> {
+        let mut combined = 0_i64;
+        for operand in operands.split('|') {
+            combined |= match operand.parse::<i64>() {
+                Ok(number) => number,
+                Err(_) => self.constant_number(offset, operand)?,
+            };
+        }
+        Some(combined)
+    }
+
     /// Whether the literal a call wrote satisfies a test.
     fn literal_satisfies(
         &self,
@@ -1862,17 +1877,25 @@ impl IndexView<'_> {
                 // `A | B`, each operand read as one of the two above. One that reads as nothing
                 // leaves the whole unknown rather than false: the flag may be set in it.
                 phrost_hir::body::ArgumentLiteral::Flags => {
-                    let mut combined = 0_i64;
-                    for operand in literal.value.as_str().split('|') {
-                        combined |= match operand.parse::<i64>() {
-                            Ok(number) => number,
-                            Err(_) => self.constant_number(offset, operand)?,
-                        };
-                    }
-                    combined == *wanted
+                    self.flags_value(offset, literal.value.as_str())? == *wanted
                 }
                 _ => false,
             },
+            // Every bit the call set is one the mask names. A number, a constant or a set of flags
+            // the call wrote; anything else is no int, and so in no mask.
+            phrost_sema::ConditionTest::Mask(operands) => {
+                let written = match literal.kind {
+                    phrost_hir::body::ArgumentLiteral::Number
+                    | phrost_hir::body::ArgumentLiteral::Flags => {
+                        self.flags_value(offset, literal.value.as_str())?
+                    }
+                    phrost_hir::body::ArgumentLiteral::Constant => {
+                        self.constant_number(offset, literal.value.as_str())?
+                    }
+                    _ => return Some(false),
+                };
+                written & !self.flags_value(offset, operands.as_str())? == 0
+            }
             // A string and `Foo::class` share one slot, because both are strings at runtime -- so
             // the only thing that tells them apart is whether the project declares a class by that
             // name.

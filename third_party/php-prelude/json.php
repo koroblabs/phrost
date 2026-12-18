@@ -24,7 +24,7 @@ class JsonException extends Exception {}
  * json_last_error() for the reason -- unless JSON_THROW_ON_ERROR was passed, which makes it throw
  * a JsonException instead and so never return false.
  *
- * @return ($flags is 4194304 ? non-empty-string : non-empty-string|false)
+ * @return ($flags is int-mask<JSON_HEX_TAG, JSON_HEX_AMP, JSON_HEX_APOS, JSON_HEX_QUOT, JSON_FORCE_OBJECT, JSON_NUMERIC_CHECK, JSON_UNESCAPED_SLASHES, JSON_PRETTY_PRINT, JSON_UNESCAPED_UNICODE, JSON_PARTIAL_OUTPUT_ON_ERROR, JSON_PRESERVE_ZERO_FRACTION, JSON_UNESCAPED_LINE_TERMINATORS, JSON_INVALID_UTF8_IGNORE, JSON_INVALID_UTF8_SUBSTITUTE> ? non-empty-string|false : non-empty-string)
  */
 function json_encode(mixed $value, int $flags = 0, int $depth = 512): string|false {}
 
