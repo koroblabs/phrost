@@ -42,6 +42,7 @@ mod receiver_out;
 pub(crate) mod template;
 pub(crate) mod type_alias;
 mod type_lowering;
+mod written_back;
 
 use lspkit_arena::IdSlice;
 use mago_allocator::{Arena as _, LocalArena};

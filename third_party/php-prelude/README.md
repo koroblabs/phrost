@@ -21,7 +21,7 @@ found the normal state.
 that what this project changed is an artifact rather than a memory:
 
 ```
-just stubs-diff     the whole local delta -- 9 755 lines across 29 files
+just stubs-diff     the whole local delta -- 9 752 lines across 29 files
 just stubs-accept   re-record it after a deliberate edit
 ```
 
@@ -116,6 +116,16 @@ Five hunks are declined, each measured against taking it:
   once, so `preg_match($p, $s, $m); $m[1]` read as `array{string, int}|string|null`. Taken whole,
   the step put **29** new findings on the reference project, 544 on Symfony and 571 on WordPress,
   most of them that shape.
+
+  **Taken in the next commit**, once phrost read all three. A union of numbers is now a link per
+  number, a `|` of constants and digits travels as its operands and the reader does the `|`, and a
+  conditional `@param-out` is a contract settled against the call like a return chain. Measured
+  against this step: the reference project, BookStack, Laravel and psl unchanged, Symfony +1 and
+  WordPress -1, and about a hundred messages that name a narrower type than before. The one new
+  finding is Symfony's `AbstractString::split()`, which passes a `$flags` nobody can read and
+  reads `$chunk` as a string in the branch where `PREG_SPLIT_OFFSET_CAPTURE` is not set. The old
+  stub said every chunk was a string whatever the flags; the guard is the thing phrost does not
+  connect to the call. The one gone was a false `incompatible-argument` in SimplePie.
 - `str_replace()`'s return still nests a second conditional in its else branch, which is the shape
   the flattened edit below exists for.
 - `DateTimeInterface::getTimezone()` is `DateTimeZone|false` with `@ignore-falsable-return`.
@@ -407,7 +417,8 @@ like a stub that does not work, and only a sentence can say which.
   as one no run can hold -- in Symfony's `DomCrawler` and in WordPress's SimplePie. Unkeyed covers
   both orders and claims nothing either one breaks. 1.67.0 writes a conditional on `$flags` naming
   every combination of the two orders with `PREG_OFFSET_CAPTURE` and `PREG_UNMATCHED_AS_NULL`,
-  which is right and which phrost cannot settle yet -- see the 1.67.0 step above.
+  whose pattern-order branches are unkeyed too. **Taken once phrost settled it**, so this is no
+  longer part of the delta.
 - **Three of `openssl.php`'s `$certificate` parameters take `OpenSSLCertificate|false`**, where
   PHP 8.5's own reflection says `OpenSSLCertificate|string` -- `openssl_x509_read()`,
   `openssl_x509_fingerprint()` and `openssl_pkcs7_sign()`, beside the dozen siblings the set

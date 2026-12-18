@@ -200,23 +200,37 @@ impl TypeLowerer<'_> {
             },
             phrost_hir::ContractData::TestChain { cases, otherwise } => {
                 phrost_sema::Contract::TestChain {
-                    cases: cases
-                        .iter()
-                        .map(|case| phrost_sema::TestCase {
-                            argument: case.argument,
-                            test: self.condition_test(&case.test),
-                            negated: case.negated,
-                            then: self.branch(&case.then),
-                            by_default: case.by_default,
-                        })
-                        .collect(),
+                    cases: self.test_cases(cases),
                     otherwise: self.branch(otherwise),
                 }
             }
+            phrost_hir::ContractData::WrittenBack {
+                parameter,
+                cases,
+                otherwise,
+            } => phrost_sema::Contract::WrittenBack {
+                parameter: *parameter,
+                cases: self.test_cases(cases),
+                otherwise: self.branch(otherwise),
+            },
             phrost_hir::ContractData::AgreedReturn(branch) => {
                 phrost_sema::Contract::AgreedReturn(self.branch(branch))
             }
         })
+    }
+
+    /// The links of a chain, each test and branch interned.
+    fn test_cases(&mut self, cases: &[phrost_hir::TestCaseData]) -> Box<[phrost_sema::TestCase]> {
+        cases
+            .iter()
+            .map(|case| phrost_sema::TestCase {
+                argument: case.argument,
+                test: self.condition_test(&case.test),
+                negated: case.negated,
+                then: self.branch(&case.then),
+                by_default: case.by_default,
+            })
+            .collect()
     }
 
     /// One condition test, with the class an instance test names interned.

@@ -1112,6 +1112,33 @@ impl IndexView<'_> {
         })
     }
 
+    /// What a conditional `@param-out` leaves in the parameter at `parameter` once this call
+    /// returns, when the call settles it.
+    ///
+    /// The chain is settled exactly as a returned one is, so `preg_match($p, $s, $m,
+    /// PREG_OFFSET_CAPTURE)` picks its branch by the same reading `preg_split(..., A | B)` does.
+    /// `None` where the contract is about another parameter or a link is left unsettled: the
+    /// parameter's out type is then the union of the branches, which is what the declaration says.
+    pub(crate) fn written_back_by_contract(
+        &self,
+        contract: &phrost_sema::Contract,
+        params: &[phrost_sema::ParamRow],
+        parameter: usize,
+        at: &CallFacts<'_>,
+    ) -> Option<Held> {
+        let phrost_sema::Contract::WrittenBack {
+            parameter: written,
+            cases,
+            otherwise,
+        } = contract
+        else {
+            return None;
+        };
+        (usize::from(*written) == parameter).then_some(())?;
+        let branches = self.chain_settled(at, params, cases, otherwise, None)?;
+        self.held_of_settled(at, Settled::of(branches), params, None)
+    }
+
     /// What a settled -- or unsettled -- conditional answers with.
     fn held_of_settled(
         &self,
@@ -1832,6 +1859,18 @@ impl IndexView<'_> {
                 phrost_hir::body::ArgumentLiteral::Constant => {
                     self.constant_number(offset, literal.value.as_str()) == Some(*wanted)
                 }
+                // `A | B`, each operand read as one of the two above. One that reads as nothing
+                // leaves the whole unknown rather than false: the flag may be set in it.
+                phrost_hir::body::ArgumentLiteral::Flags => {
+                    let mut combined = 0_i64;
+                    for operand in literal.value.as_str().split('|') {
+                        combined |= match operand.parse::<i64>() {
+                            Ok(number) => number,
+                            Err(_) => self.constant_number(offset, operand)?,
+                        };
+                    }
+                    combined == *wanted
+                }
                 _ => false,
             },
             // A string and `Foo::class` share one slot, because both are strings at runtime -- so
@@ -1870,7 +1909,8 @@ impl IndexView<'_> {
                         }
                     }
                     phrost_hir::body::ArgumentLiteral::Keyword
-                    | phrost_hir::body::ArgumentLiteral::Number => false,
+                    | phrost_hir::body::ArgumentLiteral::Number
+                    | phrost_hir::body::ArgumentLiteral::Flags => false,
                     phrost_hir::body::ArgumentLiteral::Constant => return None,
                 }
             }

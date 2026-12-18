@@ -109,6 +109,24 @@ impl<'p> Lowerer<'_, 'p> {
                 self.interner.name(&identifier_text(access.name.value())),
                 phrost_hir::body::ArgumentLiteral::Constant,
             )),
+            // Parentheses change nothing about the value, and a set of flags is often written in
+            // them: `preg_split($p, $s, -1, (A | B))`.
+            Expression::Parenthesized(inner) => self.literal_value(inner.expression),
+            // `A | B | 4` -- a set of flags. Each operand travels as written and the reader does the
+            // `|`, for the reason a single constant above gives.
+            Expression::Binary(binary)
+                if matches!(
+                    binary.operator,
+                    mago_syntax::cst::BinaryOperator::BitwiseOr(_)
+                ) =>
+            {
+                let mut operands = Vec::new();
+                flag_operands(value, &mut operands)?;
+                Some((
+                    self.interner.name(&operands.join("|")),
+                    phrost_hir::body::ArgumentLiteral::Flags,
+                ))
+            }
             // `"-$i months"` -- kept as a skeleton, because the text *around* the holes is a fact
             // about the call that nothing else carries: `strtotime()` cannot fail for any integer
             // `$i` there, and only the string says so. The holes are left where every other nested
@@ -127,6 +145,33 @@ impl<'p> Lowerer<'_, 'p> {
             }
             _ => None,
         }
+    }
+}
+
+/// The operands of a `|` of flags, as written: digits for a number and the name for a global
+/// constant. `None` when any operand is something else -- a variable, a class constant, a call --
+/// because one operand the reader cannot read makes the whole value unknown.
+fn flag_operands(value: &Expression<'_>, into: &mut Vec<String>) -> Option<()> {
+    match value {
+        Expression::Binary(binary)
+            if matches!(
+                binary.operator,
+                mago_syntax::cst::BinaryOperator::BitwiseOr(_)
+            ) =>
+        {
+            flag_operands(binary.lhs, into)?;
+            flag_operands(binary.rhs, into)
+        }
+        Expression::Parenthesized(inner) => flag_operands(inner.expression, into),
+        Expression::Literal(mago_syntax::cst::Literal::Integer(literal)) => {
+            into.push(literal.value?.to_string());
+            Some(())
+        }
+        Expression::ConstantAccess(access) => {
+            into.push(identifier_text(access.name.value()).into_owned());
+            Some(())
+        }
+        _ => None,
     }
 }
 

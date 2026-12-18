@@ -320,6 +320,7 @@ pub fn dump_skeleton(
             if function.is_deprecated() {
                 notes.push("deprecated".to_owned());
             }
+            contract_notes(skeleton, function.contract(), &mut notes);
             let _ = writeln!(
                 out,
                 "  function {}{}",
@@ -495,181 +496,7 @@ pub fn dump_skeleton(
                     &member.params,
                     member.reads_own_arguments,
                 ));
-                // Rendered so both invariants can see it. Without this, dropping the field from the
-                // codec passes every test -- which is the exact failure this project has already
-                // had once, with `@template`.
-                match member.contract.as_deref() {
-                    None => {}
-                    Some(phrost_sema::Contract::Receiver { ty, when_true }) => {
-                        notes.push(format!(
-                            "asserts {} if {}",
-                            skeleton.types().render_qualified(*ty),
-                            if *when_true { "true" } else { "false" }
-                        ));
-                    }
-                    Some(phrost_sema::Contract::Argument {
-                        parameter,
-                        ty,
-                        negated,
-                        when_true,
-                        from_class_string,
-                    }) => {
-                        notes.push(format!(
-                            "asserts ${parameter} is {}{}{}",
-                            if *negated { "not " } else { "" },
-                            skeleton.types().render_qualified(*ty),
-                            match when_true {
-                                None => String::new(),
-                                Some(true) => " if true".to_owned(),
-                                Some(false) => " if false".to_owned(),
-                            }
-                        ));
-                        if let Some(position) = from_class_string {
-                            notes.push(format!("named by argument {position}"));
-                        }
-                    }
-                    Some(phrost_sema::Contract::ReturnsArgumentClass {
-                        parameter,
-                        absent,
-                        many,
-                        beside,
-                    }) => {
-                        notes.push(format!(
-                            "returns {}{} argument {parameter} names{}",
-                            match absent {
-                                Some(absence) => format!("{} or ", sentinel(*absence)),
-                                None => String::new(),
-                            },
-                            if *many {
-                                "a container of the class"
-                            } else {
-                                "the class"
-                            },
-                            // The dump shows every stored field, or a warm start can lose one with
-                            // nothing failing.
-                            match beside {
-                                true => ", beside what it declares",
-                                false => "",
-                            }
-                        ));
-                    }
-                    Some(phrost_sema::Contract::ReturnsOneOf(operands)) => {
-                        let branch = branch_note(skeleton);
-                        notes.push(format!(
-                            "returns one of {}",
-                            operands.iter().map(branch).collect::<Vec<_>>().join(" | ")
-                        ));
-                    }
-                    Some(phrost_sema::Contract::ReturnsApplied {
-                        class,
-                        arguments,
-                        many,
-                        alternatives,
-                    }) => {
-                        let branch = branch_note(skeleton);
-                        notes.push(format!(
-                            "returns {}{} of {}",
-                            if *many { "a list of " } else { "" },
-                            std::iter::once(class)
-                                .chain(alternatives.iter())
-                                .map(|class| skeleton.types().render_qualified(*class))
-                                .collect::<Vec<_>>()
-                                .join(" or "),
-                            arguments.iter().map(branch).collect::<Vec<_>>().join(", ")
-                        ));
-                    }
-                    Some(phrost_sema::Contract::ConstantEntry { table, parameter }) => {
-                        notes.push(format!(
-                            "returns the entry of {} at the key argument {parameter} is",
-                            match table {
-                                phrost_sema::ConstantTable::Global(names) => names
-                                    .iter()
-                                    .map(|name| name.as_str())
-                                    .collect::<Vec<_>>()
-                                    .join(" or "),
-                                phrost_sema::ConstantTable::Member { class, name } => format!(
-                                    "{}::{name}",
-                                    skeleton.types().render_qualified(*class)
-                                ),
-                            }
-                        ));
-                    }
-                    Some(phrost_sema::Contract::ReceiverOut { class, arguments }) => {
-                        let branch = branch_note(skeleton);
-                        notes.push(format!(
-                            "leaves its receiver {}{}",
-                            skeleton.types().render_qualified(*class),
-                            match arguments.is_empty() {
-                                true => String::new(),
-                                false => format!(
-                                    " of {}",
-                                    arguments.iter().map(branch).collect::<Vec<_>>().join(", ")
-                                ),
-                            }
-                        ));
-                    }
-                    Some(phrost_sema::Contract::ConditionalReturn {
-                        argument,
-                        test,
-                        then,
-                        otherwise,
-                        by_default,
-                    }) => {
-                        let branch = branch_note(skeleton);
-                        notes.push(format!(
-                            "returns, if argument {argument} is {}, {} and otherwise {}",
-                            test_note(skeleton, test),
-                            branch(then),
-                            branch(otherwise)
-                        ));
-                        if let Some(holds) = by_default {
-                            notes.push(format!("by default {holds}"));
-                        }
-                    }
-                    Some(phrost_sema::Contract::TestChain { cases, otherwise }) => {
-                        let branch = branch_note(skeleton);
-                        let links: Vec<String> = cases
-                            .iter()
-                            .map(|case| {
-                                format!(
-                                    "if argument {} is {}{}, {}{}",
-                                    case.argument,
-                                    if case.negated { "not " } else { "" },
-                                    test_note(skeleton, &case.test),
-                                    branch(&case.then),
-                                    match case.by_default {
-                                        Some(holds) => format!(" (by default {holds})"),
-                                        None => String::new(),
-                                    }
-                                )
-                            })
-                            .collect();
-                        notes.push(format!(
-                            "returns, {}, and otherwise {}",
-                            links.join("; "),
-                            branch(otherwise)
-                        ));
-                    }
-                    Some(phrost_sema::Contract::LiteralCases {
-                        argument,
-                        cases,
-                        otherwise,
-                    }) => {
-                        let branch = branch_note(skeleton);
-                        let cases = cases
-                            .iter()
-                            .map(|(literal, then)| format!("'{literal}' -> {}", branch(then)))
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        notes.push(format!(
-                            "returns by argument {argument}: {cases}, otherwise {}",
-                            branch(otherwise)
-                        ));
-                    }
-                    Some(phrost_sema::Contract::AgreedReturn(branch)) => {
-                        notes.push(format!("returns {}", branch_note(skeleton)(branch)));
-                    }
-                }
+                contract_notes(skeleton, member.contract.as_deref(), &mut notes);
                 let _ = writeln!(
                     out,
                     "  {}::{} {}  {}{}  @ {} (full {})",
@@ -945,6 +772,206 @@ fn sentinel(absence: phrost_model::Absence) -> &'static str {
 }
 
 /// A condition test as the dump prints it, for a conditional and for every link of a chain.
+/// A contract as notes, for a member and a free function alike.
+///
+/// Rendered so both invariants can see it. Without this, dropping the field from the codec passes
+/// every test -- which is the exact failure this project has already had once, with `@template`.
+/// A free function's went unrendered until a conditional `@param-out` was stored on one.
+fn contract_notes(
+    skeleton: &ProjectSkeleton,
+    contract: Option<&phrost_sema::Contract>,
+    notes: &mut Vec<String>,
+) {
+    match contract {
+        None => {}
+        Some(phrost_sema::Contract::Receiver { ty, when_true }) => {
+            notes.push(format!(
+                "asserts {} if {}",
+                skeleton.types().render_qualified(*ty),
+                if *when_true { "true" } else { "false" }
+            ));
+        }
+        Some(phrost_sema::Contract::Argument {
+            parameter,
+            ty,
+            negated,
+            when_true,
+            from_class_string,
+        }) => {
+            notes.push(format!(
+                "asserts ${parameter} is {}{}{}",
+                if *negated { "not " } else { "" },
+                skeleton.types().render_qualified(*ty),
+                match when_true {
+                    None => String::new(),
+                    Some(true) => " if true".to_owned(),
+                    Some(false) => " if false".to_owned(),
+                }
+            ));
+            if let Some(position) = from_class_string {
+                notes.push(format!("named by argument {position}"));
+            }
+        }
+        Some(phrost_sema::Contract::ReturnsArgumentClass {
+            parameter,
+            absent,
+            many,
+            beside,
+        }) => {
+            notes.push(format!(
+                "returns {}{} argument {parameter} names{}",
+                match absent {
+                    Some(absence) => format!("{} or ", sentinel(*absence)),
+                    None => String::new(),
+                },
+                if *many {
+                    "a container of the class"
+                } else {
+                    "the class"
+                },
+                // The dump shows every stored field, or a warm start can lose one with
+                // nothing failing.
+                match beside {
+                    true => ", beside what it declares",
+                    false => "",
+                }
+            ));
+        }
+        Some(phrost_sema::Contract::ReturnsOneOf(operands)) => {
+            let branch = branch_note(skeleton);
+            notes.push(format!(
+                "returns one of {}",
+                operands.iter().map(branch).collect::<Vec<_>>().join(" | ")
+            ));
+        }
+        Some(phrost_sema::Contract::ReturnsApplied {
+            class,
+            arguments,
+            many,
+            alternatives,
+        }) => {
+            let branch = branch_note(skeleton);
+            notes.push(format!(
+                "returns {}{} of {}",
+                if *many { "a list of " } else { "" },
+                std::iter::once(class)
+                    .chain(alternatives.iter())
+                    .map(|class| skeleton.types().render_qualified(*class))
+                    .collect::<Vec<_>>()
+                    .join(" or "),
+                arguments.iter().map(branch).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        Some(phrost_sema::Contract::ConstantEntry { table, parameter }) => {
+            notes.push(format!(
+                "returns the entry of {} at the key argument {parameter} is",
+                match table {
+                    phrost_sema::ConstantTable::Global(names) => names
+                        .iter()
+                        .map(|name| name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" or "),
+                    phrost_sema::ConstantTable::Member { class, name } =>
+                        format!("{}::{name}", skeleton.types().render_qualified(*class)),
+                }
+            ));
+        }
+        Some(phrost_sema::Contract::ReceiverOut { class, arguments }) => {
+            let branch = branch_note(skeleton);
+            notes.push(format!(
+                "leaves its receiver {}{}",
+                skeleton.types().render_qualified(*class),
+                match arguments.is_empty() {
+                    true => String::new(),
+                    false => format!(
+                        " of {}",
+                        arguments.iter().map(branch).collect::<Vec<_>>().join(", ")
+                    ),
+                }
+            ));
+        }
+        Some(phrost_sema::Contract::ConditionalReturn {
+            argument,
+            test,
+            then,
+            otherwise,
+            by_default,
+        }) => {
+            let branch = branch_note(skeleton);
+            notes.push(format!(
+                "returns, if argument {argument} is {}, {} and otherwise {}",
+                test_note(skeleton, test),
+                branch(then),
+                branch(otherwise)
+            ));
+            if let Some(holds) = by_default {
+                notes.push(format!("by default {holds}"));
+            }
+        }
+        Some(phrost_sema::Contract::TestChain { cases, otherwise }) => {
+            let branch = branch_note(skeleton);
+            notes.push(format!(
+                "returns, {}, and otherwise {}",
+                chain_note(skeleton, cases),
+                branch(otherwise)
+            ));
+        }
+        Some(phrost_sema::Contract::WrittenBack {
+            parameter,
+            cases,
+            otherwise,
+        }) => {
+            let branch = branch_note(skeleton);
+            notes.push(format!(
+                "leaves in argument {parameter}, {}, and otherwise {}",
+                chain_note(skeleton, cases),
+                branch(otherwise)
+            ));
+        }
+        Some(phrost_sema::Contract::LiteralCases {
+            argument,
+            cases,
+            otherwise,
+        }) => {
+            let branch = branch_note(skeleton);
+            let cases = cases
+                .iter()
+                .map(|(literal, then)| format!("'{literal}' -> {}", branch(then)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            notes.push(format!(
+                "returns by argument {argument}: {cases}, otherwise {}",
+                branch(otherwise)
+            ));
+        }
+        Some(phrost_sema::Contract::AgreedReturn(branch)) => {
+            notes.push(format!("returns {}", branch_note(skeleton)(branch)));
+        }
+    }
+}
+
+/// The links of a chain, one clause each.
+fn chain_note(skeleton: &ProjectSkeleton, cases: &[phrost_sema::TestCase]) -> String {
+    let branch = branch_note(skeleton);
+    cases
+        .iter()
+        .map(|case| {
+            format!(
+                "if argument {} is {}{}, {}{}",
+                case.argument,
+                if case.negated { "not " } else { "" },
+                test_note(skeleton, &case.test),
+                branch(&case.then),
+                match case.by_default {
+                    Some(holds) => format!(" (by default {holds})"),
+                    None => String::new(),
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 fn test_note(skeleton: &ProjectSkeleton, test: &phrost_sema::ConditionTest) -> String {
     match test {
         phrost_sema::ConditionTest::Null => "null".to_owned(),

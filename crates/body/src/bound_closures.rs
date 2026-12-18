@@ -137,6 +137,7 @@ pub fn closure_this_at(hir: &FileHir, offset: TextSize) -> Vec<ClosureThis> {
             passed_as: crate::PassedAs::Argument(position),
             name,
             class_arguments: Vec::new(),
+            source: crate::CallSource::unread(),
         }));
     }
     found

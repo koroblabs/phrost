@@ -391,14 +391,17 @@ pub(super) fn write_contract(out: &mut Writer<'_>, contract: &Contract) {
         }
         Contract::TestChain { cases, otherwise } => {
             out.u8(8);
-            out.u32(u32::try_from(cases.len()).unwrap_or(u32::MAX));
-            for case in cases {
-                out.u32(u32::from(case.argument));
-                write_test(out, &case.test);
-                out.bool(case.negated);
-                write_branch(out, case.then.clone());
-                out.option(case.by_default.as_ref(), |out, holds| out.bool(*holds));
-            }
+            write_cases(out, cases);
+            write_branch(out, otherwise.clone());
+        }
+        Contract::WrittenBack {
+            parameter,
+            cases,
+            otherwise,
+        } => {
+            out.u8(11);
+            out.u32(u32::from(*parameter));
+            write_cases(out, cases);
             write_branch(out, otherwise.clone());
         }
         Contract::ReceiverOut { class, arguments } => {
@@ -425,6 +428,33 @@ pub(super) fn write_contract(out: &mut Writer<'_>, contract: &Contract) {
             }
         }
     }
+}
+
+/// The links of a chain. Shared by a return chain and a written-back one.
+fn write_cases(out: &mut Writer<'_>, cases: &[TestCase]) {
+    out.u32(u32::try_from(cases.len()).unwrap_or(u32::MAX));
+    for case in cases {
+        out.u32(u32::from(case.argument));
+        write_test(out, &case.test);
+        out.bool(case.negated);
+        write_branch(out, case.then.clone());
+        out.option(case.by_default.as_ref(), |out, holds| out.bool(*holds));
+    }
+}
+
+fn read_cases(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Box<[TestCase]>> {
+    let count = input.u32()?;
+    let mut cases = Vec::with_capacity(count.min(64) as usize);
+    for _ in 0..count {
+        cases.push(TestCase {
+            argument: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+            test: read_test(input, interner)?,
+            negated: input.bool()?,
+            then: read_branch(input, interner)?,
+            by_default: input.option(Reader::bool)?,
+        });
+    }
+    Some(cases.into_boxed_slice())
 }
 
 /// One condition test. Shared by a conditional and by every link of a chain, so the two cannot
@@ -729,23 +759,15 @@ pub(super) fn read_contract(input: &mut Reader<'_>, interner: &mut Interner) -> 
             beside: input.bool()?,
         }),
         4 => Some(Contract::AgreedReturn(read_branch(input, interner)?)),
-        8 => {
-            let count = input.u32()?;
-            let mut cases = Vec::with_capacity(count.min(64) as usize);
-            for _ in 0..count {
-                cases.push(TestCase {
-                    argument: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
-                    test: read_test(input, interner)?,
-                    negated: input.bool()?,
-                    then: read_branch(input, interner)?,
-                    by_default: input.option(Reader::bool)?,
-                });
-            }
-            Some(Contract::TestChain {
-                cases: cases.into_boxed_slice(),
-                otherwise: read_branch(input, interner)?,
-            })
-        }
+        8 => Some(Contract::TestChain {
+            cases: read_cases(input, interner)?,
+            otherwise: read_branch(input, interner)?,
+        }),
+        11 => Some(Contract::WrittenBack {
+            parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+            cases: read_cases(input, interner)?,
+            otherwise: read_branch(input, interner)?,
+        }),
         7 => {
             let argument = u16::try_from(input.u32()?).unwrap_or(u16::MAX);
             let count = input.u32()?;

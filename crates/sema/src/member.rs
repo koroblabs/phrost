@@ -171,6 +171,13 @@ pub enum Contract {
         cases: Box<[TestCase]>,
         otherwise: ReturnBranch,
     },
+    /// What a by-reference parameter holds once the call returns, picked by a chain of tests. See
+    /// [`phrost_hir::ContractData::WrittenBack`].
+    WrittenBack {
+        parameter: u16,
+        cases: Box<[TestCase]>,
+        otherwise: ReturnBranch,
+    },
     /// `@return ($array is non-empty-array ? V : V|null)` -- a conditional whose test nothing settles
     /// but whose branches agree. See [`phrost_hir::ContractData::AgreedReturn`].
     AgreedReturn(ReturnBranch),

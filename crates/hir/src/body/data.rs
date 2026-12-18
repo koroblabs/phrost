@@ -860,7 +860,7 @@ impl LiteralArgument {
     pub fn wrote_its_value(&self) -> bool {
         !matches!(
             self.kind,
-            ArgumentLiteral::Keyword | ArgumentLiteral::Interpolated
+            ArgumentLiteral::Keyword | ArgumentLiteral::Interpolated | ArgumentLiteral::Flags
         )
     }
 
@@ -898,6 +898,14 @@ pub enum ArgumentLiteral {
     /// reads one file. What a conditional return type tests is the value, so the reader is the one
     /// that resolves it -- the same division a `Foo::class` argument already follows.
     Constant,
+    /// `PREG_SPLIT_NO_EMPTY | PREG_SPLIT_DELIM_CAPTURE` -- integers and global constants joined by
+    /// `|`, which is how a set of flags is written. [`LiteralArgument::value`] is the operands as
+    /// written, digits or names, joined by `|` with no spaces.
+    ///
+    /// Operands and not the number, for [`Self::Constant`]'s reason: what a constant stands for is in
+    /// the file that declares it. The reader looks each one up and does the `|` itself. Not a value
+    /// a catalog or a string test can match, so [`LiteralArgument::wrote_its_value`] says no.
+    Flags,
     /// `"-$i months"` -- a double-quoted string with expressions in it, kept as a skeleton.
     ///
     /// [`LiteralArgument::value`] is the literal text with one [`INTERPOLATION_HOLE`] written where
@@ -921,6 +929,22 @@ pub enum ArgumentLiteral {
 pub const INTERPOLATION_HOLE: char = '\u{1}';
 
 impl ExprData {
+    /// The literal arguments of a call, for the three kinds of call that keep them.
+    pub fn literal_arguments(&self) -> Option<&[LiteralArgument]> {
+        match self {
+            Self::MethodCall {
+                literal_arguments, ..
+            }
+            | Self::StaticCall {
+                literal_arguments, ..
+            }
+            | Self::FunctionCall {
+                literal_arguments, ..
+            } => Some(literal_arguments),
+            _ => None,
+        }
+    }
+
     pub fn range(&self) -> TextRange {
         match self {
             Self::Variable { range, .. }

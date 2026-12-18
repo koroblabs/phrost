@@ -225,3 +225,26 @@ class Caller
         expect![[r#"$this->$db->query(@0 "SELECT name FROM ${} LIMIT 1")"#]],
     );
 }
+
+/// A set of flags travels as its operands, and the reader does the `|`: what a constant stands for
+/// is in the file that declares it. Parentheses around it change nothing, and an operand that is
+/// neither a number nor a global constant leaves nothing to carry.
+#[test]
+fn a_set_of_flags_carries_its_operands() {
+    check(
+        r#"<?php
+class Caller
+{
+    public function run(string $s, int $more): void
+    {
+        $parts = $this->splitter->split('/,/', $s, (PREG_SPLIT_NO_EMPTY | \PREG_SPLIT_DELIM_CAPTURE) | 256, $more | 1);
+        $0
+    }
+}
+"#,
+        "parts",
+        expect![[
+            r#"$this->$splitter->split(@0 '/,/', @2 'PREG_SPLIT_NO_EMPTY|\PREG_SPLIT_DELIM_CAPTURE|256')"#
+        ]],
+    );
+}

@@ -727,7 +727,7 @@ impl IndexView<'_> {
         if vague {
             for (call, declared) in calls.iter().rev() {
                 if let Some(written) =
-                    self.written_through_reference(offset, hir, declared, call, Some(&held))
+                    self.written_through_reference(offset, hir, declared, call, Some(&held), budget)
                 {
                     return written;
                 }

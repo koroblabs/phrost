@@ -75,6 +75,7 @@ impl Lowerer<'_, '_> {
             .or_else(|| self.element_return(declaration_start, params))
             .or_else(|| self.constant_entry(declaration_start, params))
             .or_else(|| self.receiver_out(declaration_start, params))
+            .or_else(|| self.written_back(declaration_start, params, written))
     }
 
     /// A plain `@return V` naming what an array parameter holds.
@@ -230,7 +231,6 @@ impl Lowerer<'_, '_> {
             conditional,
             base,
             &templates,
-            argument,
         ) {
             return Some(chain);
         }
@@ -721,9 +721,38 @@ impl Lowerer<'_, '_> {
         conditional: &ConditionalType<'_>,
         base: phrost_model::TextSize,
         templates: &[std::borrow::Cow<'_, str>],
-        argument: u16,
     ) -> Option<phrost_hir::ContractData> {
-        let _ = argument;
+        let chain = self.chain_links(
+            document,
+            text,
+            params,
+            written,
+            conditional,
+            base,
+            templates,
+        )?;
+        // One link with an ordinary else is an ordinary conditional, and left to that reader. One
+        // link and an unreadable rest is worth keeping as a chain: the test it does settle is the
+        // one that matters, and the rest is their union.
+        (chain.cases.len() >= 2 || chain.unread).then_some(phrost_hir::ContractData::TestChain {
+            cases: chain.cases,
+            otherwise: chain.otherwise,
+        })
+    }
+
+    /// The links [`Self::test_chain`] reads out of a conditional, however many there are: at least
+    /// one, or `None`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn chain_links(
+        &mut self,
+        document: &mago_phpdoc_syntax::cst::Document<'_>,
+        text: &str,
+        params: lspkit_arena::IdSlice<phrost_hir::ParamId>,
+        written: &FunctionLikeParameterList<'_>,
+        conditional: &ConditionalType<'_>,
+        base: phrost_model::TextSize,
+        templates: &[std::borrow::Cow<'_, str>],
+    ) -> Option<ChainLinks> {
         let mut cases = Vec::new();
         let mut current = conditional;
         let mut unread = false;
@@ -740,13 +769,12 @@ impl Lowerer<'_, '_> {
             // A union of literals is a link per literal, all picking one branch. Not when negated:
             // failing every one of them is not a thing separate links can say.
             let literals = match (negated, current.target) {
-                (false, Type::Union(_)) => self.literal_strings(current.target),
+                (false, Type::Union(_)) => self.literal_tests(current.target),
                 _ => None,
             };
             if let Some(literals) = literals {
                 let then = self.return_branch(document, text, params, picked, base, templates)?;
-                for literal in literals {
-                    let test = phrost_hir::ConditionTestData::Literal(literal);
+                for test in literals {
                     cases.push(phrost_hir::TestCaseData {
                         argument,
                         by_default: default_satisfies(written, argument, &test),
@@ -822,11 +850,11 @@ impl Lowerer<'_, '_> {
                 }
             }
         };
-        // One link with an ordinary else is an ordinary conditional, and left to that reader. One
-        // link and an unreadable rest is worth keeping as a chain: the test it does settle is the
-        // one that matters, and the rest is their union.
-        (cases.len() >= 2 || unread)
-            .then_some(phrost_hir::ContractData::TestChain { cases, otherwise })
+        Some(ChainLinks {
+            cases,
+            otherwise,
+            unread,
+        })
     }
 
     /// A chain of string tests on one argument, when there are at least two -- see
@@ -876,6 +904,37 @@ impl Lowerer<'_, '_> {
             cases,
             otherwise,
         })
+    }
+
+    /// The literals a union test names, each as the test of its own link: strings, numbers, or
+    /// both.
+    ///
+    /// Numbers are how PHP writes a set of flags. `preg_split()` is `($flags is 1|3 ? A : ...)`,
+    /// where `1` is `PREG_SPLIT_NO_EMPTY` alone and `3` is the same flag with
+    /// `PREG_SPLIT_DELIM_CAPTURE` beside it. Either one picks the branch, which is what a link per
+    /// literal says.
+    fn literal_tests(&mut self, target: &Type<'_>) -> Option<Vec<phrost_hir::ConditionTestData>> {
+        match target {
+            Type::LiteralString(literal) => Some(vec![phrost_hir::ConditionTestData::Literal(
+                self.interner.name(&String::from_utf8_lossy(literal.value)),
+            )]),
+            Type::LiteralInt(literal) => Some(vec![phrost_hir::ConditionTestData::Number(
+                i64::try_from(literal.value).ok()?,
+            )]),
+            Type::Negated(negated) => match negated.operand {
+                Type::LiteralInt(literal) => Some(vec![phrost_hir::ConditionTestData::Number(
+                    i64::try_from(literal.value).ok()?.checked_neg()?,
+                )]),
+                _ => None,
+            },
+            Type::Parenthesized(inner) => self.literal_tests(inner.inner),
+            Type::Union(union) => {
+                let mut literals = self.literal_tests(union.left)?;
+                literals.extend(self.literal_tests(union.right)?);
+                Some(literals)
+            }
+            _ => None,
+        }
     }
 
     /// The strings a test names: one literal, or a union of them.
@@ -1264,6 +1323,14 @@ impl Lowerer<'_, '_> {
             false => ty,
         }
     }
+}
+
+/// What [`Lowerer::chain_links`] read: the links, the branch for a call none of them picks, and
+/// whether that branch is the union of a rest nothing here could test.
+pub(super) struct ChainLinks {
+    pub(super) cases: Vec<phrost_hir::TestCaseData>,
+    pub(super) otherwise: phrost_hir::ReturnBranchData,
+    pub(super) unread: bool,
 }
 
 /// The builtin a written container is, whatever it was written to hold.

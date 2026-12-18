@@ -43,7 +43,12 @@ const PCRE_JIT_SUPPORT = true;
  * Searches $subject for a match to $pattern, filling $matches with the captured groups. Returns 1
  * if it matches, 0 if it does not, or false on a regex error.
  *
- * @param-out array<string> $matches
+ * @param-out (
+ *     $flags is 256 ? array<array{string, int<-1, max>}> : (
+ *     $flags is 512 ? array<null|string> : (
+ *     $flags is 768 ? array<array{null|string, int<-1, max>}> :
+ *     array<string>
+ * ))) $matches
  *
  * @return 0|1|false
  */
@@ -54,7 +59,17 @@ function preg_match(string $pattern, string $subject, &$matches = [], int $flags
  * groups results by pattern (PREG_PATTERN_ORDER); PREG_SET_ORDER groups them by each full match
  * instead.
  *
- * @param-out array<array<string>> $matches
+ * @param-out (
+ *     $flags is 0|1 ? array<list<string>> : (
+ *     $flags is 2 ? list<array<string>> : (
+ *     $flags is 256|257 ? array<list<array{string, int<-1, max>}>> : (
+ *     $flags is 258 ? list<array<array{string, int<-1, max>}>> : (
+ *     $flags is 512|513 ? array<list<null|string>> : (
+ *     $flags is 514 ? list<array<null|string>> : (
+ *     $flags is 768|769 ? array<list<array{null|string, int<-1, max>}>> : (
+ *     $flags is 770 ? list<array<array{null|string, int<-1, max>}>> :
+ *     array<array<mixed>>
+ * )))))))) $matches
  *
  * @return non-negative-int|false
  */
@@ -158,7 +173,12 @@ function preg_filter(
 /**
  * Splits $subject wherever it matches $pattern, returning an array of the pieces in between.
  *
- * @return ($subject is non-empty-string ? list<non-empty-string>|false : list<string>|false)
+ * @return (
+ *     $flags is 5|7 ? list<array{non-empty-string, int<0, max>}>|false : (
+ *     $flags is 4|6 ? non-empty-list<array{string, int<0, max>}>|false : (
+ *     $flags is 1|3 ? list<non-empty-string>|false :
+ *     non-empty-list<string>|false
+ * )))
  *
  * @pure
  */

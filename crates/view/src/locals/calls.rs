@@ -73,10 +73,35 @@ impl IndexView<'_> {
         declared: &CalledDeclaration,
         call: &phrost_body::PassedTo,
         prior: Option<&Held>,
+        budget: u8,
     ) -> Option<Held> {
-        let param = declared.params.get(declared.parameter(call)?)?;
+        let position = declared.parameter(call)?;
+        let param = declared.params.get(position)?;
         if !param.by_reference {
             return None;
+        }
+        // A conditional `@param-out` the call settles, before the tag's union: `preg_match($p, $s,
+        // $m, PREG_OFFSET_CAPTURE)` leaves offset pairs in `$m`, and the union of every branch says
+        // only that it may.
+        if let Some(contract) = declared.contract.as_ref()
+            && let Some(source) = call.source.expr()
+            && let Some(literals) = hir.expr(source).literal_arguments()
+            && let Some(settled) = self.written_back_by_contract(
+                contract,
+                &declared.params,
+                position,
+                &crate::symbols::CallFacts {
+                    offset: call.at,
+                    hir,
+                    literals,
+                    call: call.source,
+                    budget,
+                    receiver: &declared.arguments,
+                    written: None,
+                },
+            )
+        {
+            return Some(settled);
         }
         // `@param-out` first, and it wins outright rather than refining: it is the one claim written
         // about this exact moment. `preg_match`'s third parameter takes `array` and leaves

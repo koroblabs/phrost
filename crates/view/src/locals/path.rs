@@ -532,6 +532,7 @@ impl IndexView<'_> {
                     passed_as: phrost_body::PassedAs::Argument(*argument),
                     name: name.clone(),
                     class_arguments: Vec::new(),
+                    source: phrost_body::CallSource::unread(),
                 };
                 self.asserted_argument_held(offset, hir, held, &call, *when_true, budget)
             }
@@ -723,7 +724,7 @@ impl IndexView<'_> {
                         continue;
                     };
                     if let Some(found) =
-                        self.written_through_reference(offset, hir, &declared, &call, None)
+                        self.written_through_reference(offset, hir, &declared, &call, None, budget)
                     {
                         written = Some(found);
                         break;
@@ -770,6 +771,7 @@ impl IndexView<'_> {
                     passed_as: phrost_body::PassedAs::Argument(*argument),
                     name: argument_name.clone(),
                     class_arguments: Vec::new(),
+                    source: phrost_body::CallSource::unread(),
                 };
                 let found = self.declaration_called(offset, hir, &call, budget);
                 let declared = found

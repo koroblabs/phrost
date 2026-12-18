@@ -1049,6 +1049,10 @@ pub struct PassedTo {
     /// `assertInstanceOf(Foo::class, $actual)` puts the class at the call and the declaration only
     /// says where to look. One entry per argument, so a position lines up with what the tag names.
     pub class_arguments: Vec<Option<ClassTarget>>,
+    /// The call itself, for a reader that needs what its other arguments were written with: a
+    /// conditional `@param-out` is settled by the flags passed beside the out-parameter.
+    /// [`CallSource::unread`] where the reader built this from a root that kept no expression.
+    pub source: CallSource,
 }
 
 /// Which part of a call a value was handed over as.
@@ -1399,6 +1403,7 @@ fn collect_passed(
             passed_as: PassedAs::Receiver(CallSource::of(*expr)),
             name: None,
             class_arguments: class_arguments.clone(),
+            source: CallSource::of(*expr),
         });
     }
 
@@ -1424,6 +1429,7 @@ fn collect_passed(
                 passed_as: PassedAs::Argument(argument),
                 name: name.clone(),
                 class_arguments: class_arguments.clone(),
+                source: CallSource::of(*expr),
             });
         }
     }

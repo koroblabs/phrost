@@ -864,6 +864,24 @@ pub enum ContractData {
         cases: Vec<TestCaseData>,
         otherwise: ReturnBranchData,
     },
+    /// `@param-out ($flags is 256 ? A : ($flags is 512 ? B : C)) $matches` -- what a by-reference
+    /// parameter holds once the call returns, picked by a chain of tests on the arguments exactly as
+    /// [`Self::TestChain`] picks a return.
+    ///
+    /// `preg_match()` and `preg_match_all()` are the shape: which flags the call passed decides
+    /// whether `$matches` holds strings, offset pairs or nulls. Unsettled, the parameter's out type
+    /// is the union of the branches, which is what [`ParamData::out_type_ref`] already holds; this
+    /// is the half a call can settle.
+    ///
+    /// In the contract slot because a function has one, and none in the stubs that writes a
+    /// conditional `@param-out` writes a return contract too. Where one does, the return contract
+    /// wins and the parameter keeps the union.
+    WrittenBack {
+        /// Which parameter is written, counted from zero.
+        parameter: u16,
+        cases: Vec<TestCaseData>,
+        otherwise: ReturnBranchData,
+    },
     /// `@return ($array is non-empty-array ? V : V|null)` -- a conditional whose test nothing here
     /// settles, but whose branches name one thing once null is set aside.
     ///

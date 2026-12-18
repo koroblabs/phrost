@@ -16,6 +16,7 @@ mod a_class_a_framework_runs;
 mod a_constant_table_read_by_key;
 mod a_container_of_the_value_passed;
 mod a_left_out_argument;
+mod a_parameter_written_back_by_a_chain;
 mod a_return_naming_its_own_template;
 mod a_table_a_declaration_states;
 mod a_table_migrations_write;
