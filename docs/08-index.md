@@ -357,6 +357,24 @@ filled and ranked, discovery, and what a warm start does differently from a cold
   test is the guard for the day it moves to a file-keyed side table beside `dispatches`, where
   withdrawal is a line somebody has to remember to write.
 
+- **A stored row is a function of the file _and_ the rules, and the cache was keyed on the file
+  alone.** A reference project's own hooks -- `invokeAll('<name>')` in one module, the
+  implementation in another -- read as `undeclared-implementation` in the editor while `check`,
+  `check --warm` and a fresh `serve` all said nothing. The user's stored index held **no dispatch
+  row at all**, found by grepping the cache bytes against a fresh one. Ingest asks the framework
+  rules which calls dispatch, which properties state a table, which classes render a template; a
+  cold start with no framework detected stores all of that empty, and every start after it confirms
+  each file's bytes and keeps the empty rows. Reproduced on an APFS clone by one cold start with
+  `core/lib/Drupal.php` moved away -- how a checkout looks while composer replaces core -- and one
+  with it back. The cache header now carries `ProjectSkeleton::rules_fingerprint`, every installed
+  rule plus the keyed attributes, and a mismatch refuses the index whole; the fingerprint
+  destructures `ReturnContracts` so a new field has to be placed on a side. 41-104 µs per start, and
+  a warm start still reuses all 29 003 rows. Two lessons. A reconfiguration never surfaced it,
+  because a warm pass _keeps_ rows -- only a **cold** pass under different rules writes bad ones, so
+  a probe that touches `composer.lock` proves nothing. And when only the editor is wrong, copy the
+  user's cache into a scratch `HOME` before anything else: it reproduced in one run, where three
+  instruments over the same tree had agreed it could not happen.
+
 - **Only the server writes the index cache, so `phrost index --warm` on a CLI-only workflow reuses
   nothing -- and that reads exactly like a broken codec.** Measured while verifying that a `@throws`
   survives a warm start: `stored index loaded in 49.62µs`, `0 reused from a stored index`, on a 28
