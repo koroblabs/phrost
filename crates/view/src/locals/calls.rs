@@ -646,6 +646,22 @@ impl IndexView<'_> {
             );
         }
 
+        // A value of a kind rather than a kind: `@psalm-assert true $value`. The tag is the whole
+        // answer, as a class is below; `!true` on a `bool` leaves the other value, and on anything
+        // else says nothing this can hold.
+        if let phrost_ty::TypeRef::Builtin(literal @ (BuiltinTy::True | BuiltinTy::False)) =
+            *self.skeleton.types().get(ty)
+        {
+            return match negated {
+                false => Some(Held::Builtin(literal)),
+                true => (self.kind_of_held(hir, &held) == Some(BuiltinTy::Bool)).then_some(
+                    Held::Builtin(match literal {
+                        BuiltinTy::True => BuiltinTy::False,
+                        _ => BuiltinTy::True,
+                    }),
+                ),
+            };
+        }
         if !negated {
             // A tag naming something the project does not declare says nothing. `@phpstan-assert
             // =ExpectedType $actual` names a `@template` parameter, which is a class name only

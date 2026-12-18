@@ -122,6 +122,13 @@ impl ProvedMemo {
 pub trait Asserts {
     fn asserts(&self, hir: &phrost_hir::FileHir, name: phrost_hir::NameRefId) -> bool;
 
+    /// Whether a method call may change what its receiver's other methods answer: one declared
+    /// `void`, which is called for what it does. `false` with no index to ask, which keeps what a
+    /// call proved -- the answer from before anything asked.
+    fn mutates(&self, _hir: &phrost_hir::FileHir, _call: phrost_hir::ExprId) -> bool {
+        false
+    }
+
     /// The memo, for a reader whose "never" is the one it counts in. `None` keeps nothing.
     fn memo(&self) -> Option<&ProvedMemo> {
         None
@@ -148,6 +155,10 @@ impl Asserts for NoAssertions {
 pub(crate) struct WithoutMemo<'a>(pub(crate) crate::walk::AssertsArguments<'a>);
 
 impl Asserts for WithoutMemo<'_> {
+    fn mutates(&self, hir: &phrost_hir::FileHir, call: phrost_hir::ExprId) -> bool {
+        self.0.mutates(hir, call)
+    }
+
     fn asserts(&self, hir: &phrost_hir::FileHir, name: phrost_hir::NameRefId) -> bool {
         self.0.asserts(hir, name)
     }

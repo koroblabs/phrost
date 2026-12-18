@@ -241,10 +241,78 @@ impl Scope {
         // against an assignment, and for the same reason: a guard written *around* an assignment is
         // about the value that assignment produced.
         let (ends, _) = found.as_ref()?;
-        match self.assigned_between(hir, subject, *ends, offset, never) {
-            true => None,
-            false => found,
+        if self.assigned_between(hir, subject, *ends, offset, never) {
+            return None;
         }
+        // What a call answered is stale once the object it was asked of is asked to do something
+        // else: `assertFalse($user->isActive()); $user->activate(); $user->isActive()` is not the
+        // `false` the assertion proved. Only a call on the same receiver, and not another read of
+        // a method the subject already calls -- a second `$user->isActive()` changes nothing.
+        if let Subject::Expression(path) = subject
+            && Self::called_on_between(hir, self.body(), path, *ends, offset, &|hir, call| {
+                asserts.mutates(hir, call)
+            })
+        {
+            return None;
+        }
+        found
+    }
+
+    /// Whether a method that `mutates` is called between two positions on the object `path` reads
+    /// a method of, other than a method `path` itself calls.
+    ///
+    /// Any call control may come from, not only one it had to pass: a call that may have run may
+    /// have changed what the next one answers, and a narrowing it outlived would be a claim about a
+    /// value that may no longer be the one there. A call in a branch that leaves never ran on the
+    /// way here -- `if ($jump) { $doc->setJumpMode(null); return; }` changes nothing below it.
+    /// And only one that changes something: a getter between --
+    /// `assertInstanceOf(User::class, $auth->user()); $auth->check();` -- leaves the next
+    /// `$auth->user()` what it was, and reading it as stale reported every such test.
+    pub(crate) fn called_on_between(
+        hir: &FileHir,
+        body: phrost_hir::BodyId,
+        path: &ValuePath,
+        after: TextSize,
+        before: TextSize,
+        mutates: &dyn Fn(&FileHir, ExprId) -> bool,
+    ) -> bool {
+        let Some(first) = path
+            .steps
+            .iter()
+            .position(|step| matches!(step, crate::PathStep::MethodReturn { .. }))
+        else {
+            return false;
+        };
+        let receiver = &path.steps[..first];
+        let root = match &path.root {
+            crate::PathRoot::Local(name) => Some(name.as_str()),
+            crate::PathRoot::This => Some("this"),
+            _ => None,
+        };
+        let facts = crate::facts::BodyFacts::of(hir);
+        facts
+            .method_calls(body)
+            .iter()
+            .filter(|site| site.range.start() > after && site.range.end() <= before)
+            .filter(|site| root.is_none_or(|root| site.rooted_at(root)))
+            .filter(|site| {
+                let ExprData::MethodCall {
+                    receiver: on, name, ..
+                } = hir.expr(site.expr)
+                else {
+                    return false;
+                };
+                let read = name.as_ref().is_some_and(|name| {
+                    path.steps.iter().any(|step| {
+                        matches!(step, crate::PathStep::MethodReturn { name: called, .. } if called == name)
+                    })
+                });
+                !read
+                    && crate::value_path_of(hir, *on)
+                        .is_some_and(|on| on.root == path.root && on.steps.as_slice() == receiver)
+            })
+            .filter(|site| facts.reach_of(hir, site, before, &|_, _| false).is_some())
+            .any(|site| mutates(hir, site.expr))
     }
 
     /// Whether the subject is written to strictly between two positions.
@@ -1147,6 +1215,7 @@ pub fn passed_to_calls(
     among: &[StmtId],
     leaves_receiver: &dyn Fn(&str) -> bool,
     speaks: &dyn Fn(StmtId) -> bool,
+    mutates: &dyn Fn(&FileHir, ExprId) -> bool,
 ) -> Vec<PassedTo> {
     let mut checks = Vec::new();
     if among.is_empty() {
@@ -1175,13 +1244,15 @@ pub fn passed_to_calls(
                 // read here as exactly that, a guard. `sort($term); $term = implode(',', $term);`
                 // left the by-reference `array` standing over the string written after it, and
                 // every check downstream read the name as the array it no longer was.
+                let ends = hir.stmt(statement).range().end();
                 if scope.assigned_between(
                     hir,
                     Subject::Expression(subject),
-                    hir.stmt(statement).range().end(),
+                    ends,
                     offset,
                     &|_, _| false,
-                ) {
+                ) || Scope::called_on_between(hir, scope.body(), subject, ends, offset, mutates)
+                {
                     return;
                 }
                 collect_passed(hir, *expr, subject, leaves_receiver, &mut checks);
@@ -3707,6 +3778,25 @@ fn proved_directly(
             if let Some(holds_when) = identity_against_a_non_null(hir, operator, other_side) {
                 let of = path_of(hir, value)?;
                 if positive == holds_when {
+                    // Against a string or a number, the identity names the kind outright:
+                    // `$key === 'draft'` on a `string|int` is a string. What a `mixed` becomes is
+                    // the reader's call, as it is for `is_string()`.
+                    if let ExprData::Literal {
+                        kind: kind @ (LiteralKind::String | LiteralKind::Int | LiteralKind::Float),
+                        ..
+                    } = hir.expr(other_side)
+                    {
+                        return Some(Proved::Kind {
+                            of,
+                            kind: match kind {
+                                LiteralKind::String => phrost_model::BuiltinTy::String,
+                                LiteralKind::Int => phrost_model::BuiltinTy::Int,
+                                _ => phrost_model::BuiltinTy::Float,
+                            },
+                            holds: true,
+                            settled: true,
+                        });
+                    }
                     return Some(Proved::NotNull {
                         of,
                         refused: Refused::NullOnly,

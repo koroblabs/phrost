@@ -4559,3 +4559,26 @@ machine, two alternated perf sweeps read diagnostics p95 13.01/13.31 ms before a
 after, every other row unchanged, and index memory 111.0 MB with 67 038 types for both. A sweep
 taken while another project's release build ran read 30.85 ms and called it over budget; §8.2's
 warning, met in person.
+
+## An assertion about a call outlived a call that changed its object
+
+`@psalm-assert true`/`false` was neither a kind nor a class, so the tag was dropped and every
+`assertFalse($store->get('k'))` narrowed nothing. Reading it exposed a rule the narrowing never had:
+what a call proved about a method's answer stands for every later spelling of that call -- the slot
+rule for `if (wp_get_referer()) { wp_safe_redirect(wp_get_referer()); }` -- with no way to go stale
+except a write, and a method call is not one. `assertFalse($s->get('a')); $s->put('a', 'x');` then
+read the next `get('a')` as `false`.
+
+The rule is PHPStan's: a method declared `void` is called for what it does, so it forgets what its
+receiver's other methods answered; a getter between (`$auth->check()` between two `$auth->user()`s,
+all over Laravel's tests) keeps it. Taking every call as stale reported eleven such sites on Laravel
+at once. It runs in both places a proof outlives its statement -- the guard walk and the calls a
+value was handed to -- off `BodyFacts::method_calls`, derived once per revision with the same branch
+chain as the writes, so a call in a branch that leaves is not one that ran on the way. Measured:
+`check --jobs 1` on Symfony 15.38 s before and 15.39-15.65 s after.
+
+What it does not see is a change made through _another_ object. BookStack's settings test asserts
+`setting()->get('app-icon')` false, posts a form through `$this->call(...)`, and asserts it holds
+the upload -- five `false-argument` findings, the same five PHPStan's rule gives, since nothing
+between names the store. Left as that, deliberately: a rule that forgot on any call would forget on
+every line.

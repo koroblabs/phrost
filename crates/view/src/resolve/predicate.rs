@@ -704,6 +704,55 @@ fn is_an_array_spelling(name: &str) -> bool {
         .any(|spelling| name.eq_ignore_ascii_case(spelling))
 }
 
+impl IndexView<'_> {
+    /// Whether a method call is to a method declared `void`: called for what it does, so what its
+    /// receiver's other methods answer may not be what they answered before it. PHPStan's rule for
+    /// which calls forget what it remembered about the object's other calls. A method nothing here
+    /// resolves is not one, which keeps what was proved.
+    pub(crate) fn call_mutates(&self, hir: &FileHir, call: phrost_hir::ExprId) -> bool {
+        let phrost_hir::body::ExprData::MethodCall {
+            receiver,
+            name: Some(name),
+            range,
+            ..
+        } = hir.expr(call)
+        else {
+            return false;
+        };
+        let at = range.start();
+        let Some(path) = phrost_body::value_path_of(hir, *receiver) else {
+            return false;
+        };
+        let Some(held) = self.resolve_path(at, hir, &path, MUTATES_BUDGET) else {
+            return false;
+        };
+        let Some(class) = self.declaring_class(
+            at,
+            hir,
+            &held,
+            phrost_sema::MemberKind::Method,
+            name.as_str(),
+        ) else {
+            return false;
+        };
+        let table = self.members(class.as_str());
+        let Some(member) = table.find(phrost_sema::MemberKind::Method, name.as_str()) else {
+            return false;
+        };
+        member.row.ty.is_some_and(|ty| {
+            matches!(
+                self.skeleton.types().get(ty),
+                phrost_ty::TypeRef::Builtin(BuiltinTy::Void)
+            )
+        })
+    }
+}
+
+/// How far a receiver is followed to learn whether a call on it changes anything. A guard's
+/// subject and the call that may stale it share their receiver, so this is asked of something the
+/// guard's own reading already resolved.
+const MUTATES_BUDGET: u8 = 4;
+
 impl<'a> IndexView<'a> {
     /// The reader's answers to the narrowing walk's questions about calls, with its memo.
     pub(crate) fn asserting(&self) -> ViewAsserts<'_, 'a> {
@@ -719,6 +768,10 @@ pub(crate) struct ViewAsserts<'v, 'a> {
 impl phrost_body::Asserts for ViewAsserts<'_, '_> {
     fn asserts(&self, hir: &FileHir, name: phrost_hir::NameRefId) -> bool {
         self.view.call_asserts_argument(hir, name)
+    }
+
+    fn mutates(&self, hir: &FileHir, call: phrost_hir::ExprId) -> bool {
+        self.view.call_mutates(hir, call)
     }
 
     fn memo(&self) -> Option<&phrost_body::ProvedMemo> {

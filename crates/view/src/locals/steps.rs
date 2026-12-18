@@ -805,6 +805,7 @@ impl IndexView<'_> {
                 &every,
                 &leaves_receiver,
                 &|_| true,
+                &|hir, call| self.call_mutates(hir, call),
             );
         };
         let cached = self.passed_paths.borrow().clone();
@@ -851,6 +852,7 @@ impl IndexView<'_> {
             index.statements(path),
             &leaves_receiver,
             &speaks,
+            &|hir, call| self.call_mutates(hir, call),
         )
     }
 

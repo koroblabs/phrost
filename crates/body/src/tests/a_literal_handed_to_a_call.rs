@@ -44,6 +44,7 @@ fn handed_to(subject: impl Fn(&mut Interner) -> ValuePath) -> String {
         index.statements(&subject),
         &|_| false,
         &|_| true,
+        &|_, _| false,
     );
     let lines = found
         .iter()

@@ -33,6 +33,7 @@ fn calls_on(source: &str, variable: &str, leaves_receiver: &dyn Fn(&str) -> bool
         index.statements(&subject),
         leaves_receiver,
         &|_| true,
+        &|_, _| false,
     );
     let lines = found
         .iter()
