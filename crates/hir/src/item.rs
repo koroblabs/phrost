@@ -1230,6 +1230,14 @@ pub enum ReturnBranchData {
     /// `TGroupKey is \UnitEnum` -- which the slot's own template bound stands in for. Only inside a
     /// conditional slot, so a contract that reads one branch is not refused over the other.
     Unfilled,
+    /// A list each of whose elements is what another branch reads: `@param array<K, V> $array`
+    /// with `@return list<list<V>>`.
+    ///
+    /// `array_chunk()` without `$preserve_keys`, the call nearly everyone writes. Each branch kind
+    /// that reads an argument says what one value is, or one container of it, and none says a
+    /// container of those -- so the list of lists was a template nothing declares, and erased to a
+    /// bare `array`. Not for a list of a type the declaration writes out, which is a plain return.
+    ListOf(Box<ReturnBranchData>),
 }
 
 /// One conditional slot: the fields [`ContractData::ConditionalReturn`] carries, about a slot

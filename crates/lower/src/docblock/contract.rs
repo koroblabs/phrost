@@ -1063,6 +1063,10 @@ impl Lowerer<'_, '_> {
         if let Some(keyed) = self.keyed_branch(document, text, params, branch, base, templates) {
             return Some(keyed);
         }
+        // And a list of any of those, one level out: `array_chunk()`'s `list<list<V>>`.
+        if let Some(list) = self.list_branch(document, text, params, branch, base, templates) {
+            return Some(list);
+        }
         if names_a_template(slice(text, branch.span()), templates) {
             return self
                 .bounded_branch(document, text, params, branch, base, templates)
@@ -1110,6 +1114,35 @@ impl Lowerer<'_, '_> {
         let otherwise = self.branch_type(conditional.r#else, base, text)?;
         let parts = self.builder.alloc_type_ref_list(&[then, otherwise]);
         Some(self.builder.add_type_ref(TypeRefData::Union(parts)))
+    }
+
+    /// `list<X>` or `X[]` where `X` is a branch read off an argument. See
+    /// [`phrost_hir::ReturnBranchData::ListOf`].
+    fn list_branch(
+        &mut self,
+        document: &mago_phpdoc_syntax::cst::Document<'_>,
+        text: &str,
+        params: lspkit_arena::IdSlice<phrost_hir::ParamId>,
+        branch: &Type<'_>,
+        base: phrost_model::TextSize,
+        templates: &[std::borrow::Cow<'_, str>],
+    ) -> Option<phrost_hir::ReturnBranchData> {
+        let element = match branch {
+            Type::Parenthesized(inner) => {
+                return self.list_branch(document, text, params, inner.inner, base, templates);
+            }
+            Type::List(list) => one_argument(list.parameters.as_ref()?)?,
+            Type::NonEmptyList(list) => one_argument(list.parameters.as_ref()?)?,
+            Type::Slice(shorthand) => shorthand.inner,
+            _ => return None,
+        };
+        if !names_a_template(slice(text, element.span()), templates) {
+            return None;
+        }
+        match self.return_branch(document, text, params, element, base, templates)? {
+            phrost_hir::ReturnBranchData::Ty(_) => None,
+            read => Some(phrost_hir::ReturnBranchData::ListOf(Box::new(read))),
+        }
     }
 
     /// `array<K, V>` where `K` is bound by the keys of a container parameter and `V` names no
@@ -1689,4 +1722,13 @@ fn met(absent: &mut Option<Absence>, one: Absence) {
         Some(already) => already.and(one),
         None => one,
     });
+}
+
+/// The one type argument of a one-argument generic: the `X` of `list<X>`.
+fn one_argument<'a>(
+    parameters: &'a mago_phpdoc_syntax::cst::r#type::generics::GenericParameters<'a>,
+) -> Option<&'a Type<'a>> {
+    let mut entries = parameters.entries.iter();
+    let only = entries.next()?;
+    entries.next().is_none().then_some(&only.inner)
 }

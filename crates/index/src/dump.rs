@@ -759,6 +759,9 @@ fn render_branch(skeleton: &crate::ProjectSkeleton, branch: &phrost_sema::Return
             }
         ),
         phrost_sema::ReturnBranch::Unfilled => "what the slot's bound allows".to_owned(),
+        phrost_sema::ReturnBranch::ListOf(inner) => {
+            format!("a list of {}", render_branch(skeleton, inner))
+        }
         phrost_sema::ReturnBranch::Applied { class, arguments } => format!(
             "{} of {}",
             skeleton.types().render_qualified(*class),

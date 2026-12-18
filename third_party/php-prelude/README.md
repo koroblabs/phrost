@@ -392,16 +392,29 @@ like a stub that does not work, and only a sentence can say which.
     function whose return names its own template answers nothing, so every `get_class($x)` fell
     from `class-string` to the native `string` -- 53 assignments across Laravel, WordPress, Symfony
     and BookStack, among them `get_class($this)`. Kept at 1.58.2's `@return class-string`.
+    Re-read on 1.67.0: what the template would buy is already had -- `new (get_class($x))` and
+    `get_class($x)::` reach the instance's class through the class-target walk -- and holding a
+    `class-string<Foo>` built at a call needs a held form phrost does not have. A hover's text is
+    what is missing, which does not pay for one.
   - `exec()`'s `$output` as `@param array<K, V>|null` with a conditional `@param-out` on whether it
     was empty (`standard.php`). The conditional is not settled for a variable the call itself
     creates, so `exec('find ...', $packages); foreach ($packages as ...)` read `?array` again, and
     the input-side `@param` reported a `$output = ''` passed in, which PHP replaces with an array
     rather than refusing: five findings on Symfony, none of them real. Kept at
-    `@param-out list<string>`.
+    `@param-out list<string>`. Re-tried on 1.67.0 with the test read (a link per operand of
+    `null|array{}`, a name nothing bound passed as `null`, `$out = []` read where it was written):
+    the first call answers `list<string>`, and every second `exec()` into the same variable --
+    Symfony writes four -- falls to `array`, because the other branch's
+    `non-empty-array<K|int, V|string>` is a union of an argument's keys with a type, which no
+    branch says. Declined again, and the reading left out with it, since nothing else asks it.
   - `array_chunk()` returning `list<non-empty-array<K, V>>` (`standard.php`). With
     `$preserve_keys` set, the chunks of a `PromiseInterface[]` came back `array` on the reference
     project rather than `PromiseInterface[][]`. Kept at `list<array<K, V>>`, which loses only the
-    emptiness of a chunk.
+    emptiness of a chunk. Re-measured on 1.67.0, once phrost read a list of an argument branch
+    (`ReturnBranch::ListOf`, which also gave the *unpreserving* call its first answer -- `list<list<V>>`
+    had erased to `array`): upstream's preserving branch now resolves, but as a list of lists, so
+    `array_chunk($byName, 2, true)` over an `array<string, int>` claims `int` keys. Ours keeps them.
+    Still declined, now for a wrong answer rather than a missing one.
 
   Take each the moment phrost reads its shape. `preg_replace`, which waited on a different one --
   a template bound by an argument's keys -- was taken in 1.67.0; `get_class()`'s is a template

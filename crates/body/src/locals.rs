@@ -663,7 +663,7 @@ impl Scope {
                     binding.annotated,
                 );
                 if let Some(key) = key
-                    && bound_by(hir, key).is_some_and(|bound| bound.name().as_str() == name)
+                    && bound_by(hir, key).is_some_and(|bound| binds_whole(bound, name))
                 {
                     let at = hir.expr(key).range().start();
                     if best.as_ref().is_none_or(|(previous, _)| *previous <= at) {
@@ -709,7 +709,7 @@ impl Scope {
                     best = Some((at, held));
                     return;
                 }
-                if bound_by(hir, value).is_some_and(|bound| bound.name().as_str() == name) {
+                if bound_by(hir, value).is_some_and(|bound| binds_whole(bound, name)) {
                     let at = hir.expr(value).range().start();
                     if best.as_ref().is_some_and(|(previous, _)| *previous > at) {
                         return;
@@ -1766,4 +1766,14 @@ fn bound_name(hir: &FileHir, target: ExprId, name: &str) -> phrost_model::Name {
         }
     });
     found.unwrap_or_else(|| unreachable!("the slot was found by the same name"))
+}
+
+/// Whether a loop target binds the whole of `name`, which is what makes it the loop's key or element.
+///
+/// `foreach ($lists as $into[])` writes one slot of `$into` per pass, and `$into` holds every
+/// element rather than being one -- so read as the element, a list of lists came out a list of
+/// whatever each list held, and `array_merge(...$into)` was reported for unpacking an `object`.
+/// The name is still written by the loop, which [`Scope::foreach_binds`] answers on its own.
+fn binds_whole(bound: crate::binding::Bound<'_>, name: &str) -> bool {
+    matches!(bound, crate::binding::Bound::Whole(whole) if whole.as_str() == name)
 }

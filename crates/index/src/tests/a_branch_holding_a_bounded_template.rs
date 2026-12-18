@@ -6,9 +6,8 @@
 //! and where it is bound by an argument's keys, as `K` is here, the branch is a container keyed like
 //! that argument, which says more than the bound and needs none: a key is an int or a string
 //! whatever the template was declared as. A bare template is still refused, being a value of the
-//! template's type, which the bound does not describe. So is one a `class-string<T>` binds, because
-//! refusing is what hands it to the call-site substitution, which answers the class the call names
-//! rather than the bound.
+//! template's type, which the bound does not describe. One a `class-string<T>` binds is never read
+//! as its bound: it is the class the call names, and `list<T>` is a list of that class.
 
 use expect_test::expect;
 
@@ -60,7 +59,7 @@ class Strings
               App\Strings is class
               App\Strings::method replace(array|string $string): string|string[]  public static returns, if argument 0 is a string, string and otherwise a container keyed like argument 0, of string  @ 11:28-11:35 (full 11:5-11:74)
               App\Strings::method bare(mixed $value): mixed  public static  @ 18:28-18:32 (full 18:5-18:56)
-              App\Strings::method named(?string $class): array<int, object>|array<int, mixed>  public static  @ 25:28-25:33 (full 25:5-25:59)
+              App\Strings::method named(?string $class): array<int, object>|array<int, mixed>  public static returns, if argument 0 is null, array<int, object> and otherwise a list of the class argument 0 names  @ 25:28-25:33 (full 25:5-25:59)
               App\Strings::method unbounded(array|string $string): string|string[]  public static returns, if argument 0 is a string, string and otherwise a container keyed like argument 0, of string  @ 32:28-32:37 (full 32:5-32:76)
             catalog
               [class] app\strings -> src/Strings.php (App\Strings)

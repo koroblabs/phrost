@@ -2453,6 +2453,10 @@ impl IndexView<'_> {
             }
             // Read by nothing, so the slot is left for its template's bound.
             phrost_sema::ReturnBranch::Unfilled => None,
+            // A list of whatever the inner branch reads at this call.
+            phrost_sema::ReturnBranch::ListOf(inner) => Some(Held::ListOf(Box::new(
+                self.held_of_branch(at, *inner, params, scope)?,
+            ))),
             // A class with arguments inside another's slot: `static<int, TValue>` for each group
             // of a `groupBy()`. The class under the call's scope, as the outer one is.
             phrost_sema::ReturnBranch::Applied { class, arguments } => {

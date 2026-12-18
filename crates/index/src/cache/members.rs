@@ -662,6 +662,10 @@ fn write_branch(out: &mut Writer<'_>, branch: ReturnBranch) {
             });
         }
         ReturnBranch::Unfilled => out.u8(13),
+        ReturnBranch::ListOf(inner) => {
+            out.u8(16);
+            write_branch(out, *inner);
+        }
         ReturnBranch::Applied { class, arguments } => {
             out.u8(12);
             write_ty(out, Some(class));
@@ -752,6 +756,9 @@ fn read_branch(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Return
         14 => Some(ReturnBranch::ArgumentTypes {
             parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
         }),
+        16 => Some(ReturnBranch::ListOf(Box::new(read_branch(
+            input, interner,
+        )?))),
         _ => None,
     }
 }
