@@ -162,7 +162,6 @@ class Kinds
     const ALIAS = self::A;
     const ELSEWHERE = Other::THING;
     const WHERE = __DIR__;
-    const SHAPE = new Kinds();
 }
 "#,
         expect![[r#"
@@ -174,7 +173,6 @@ class Kinds
               const ALIAS  public @ 11:11-11:16
               const ELSEWHERE  public @ 12:11-12:20
               const WHERE  public @ 13:11-13:16
-              const SHAPE  public @ 14:11-14:16
         "#]],
     );
 }

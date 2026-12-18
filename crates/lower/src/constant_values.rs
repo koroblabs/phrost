@@ -30,14 +30,26 @@ impl Lowerer<'_, '_> {
     ///   `array`. `/` gives an `int` or a `float` depending on whether the division is exact.
     /// - **Bitwise `&`, `|`, `^`.** An `int` for integer operands and a `string` for string ones,
     ///   which is exactly what an operand naming another constant does not say.
-    /// - **A constant naming another constant**, a `new` in an initialiser, an enum case, a magic
-    ///   constant. Each has a type, and finding it means resolving a name -- which is the def-map's
-    ///   job and not something a lowerer can do.
+    /// - **A constant naming another constant**, an enum case, a magic constant. Each has a type,
+    ///   and finding it means resolving what the name *holds* -- which is the def-map's job and not
+    ///   something a lowerer can do.
+    ///
+    /// A `new` in an initialiser is not among them, though it once was, for that reason. What it
+    /// holds is the class it names, exactly, and a name is what a written type is too: lowered to
+    /// `Named` it is resolved where it is read, the way `returned_type` already reads a factory's
+    /// `return new Thing()`. PHP 8.1 allows it on a global constant -- `const DEFAULTS = new
+    /// Settings();` -- and nowhere else a constant is declared.
     ///
     /// A refusal costs nothing: the declaration stays untyped, which is where it was.
     pub(crate) fn constant_value_type(&mut self, value: &Expression<'_>) -> Option<TypeRefId> {
         if let Some(array) = self.constant_array_type(value) {
             return Some(array);
+        }
+        if let Expression::Instantiation(new) = value
+            && let Expression::Identifier(identifier) = new.class
+        {
+            let class = self.name_ref(identifier);
+            return Some(self.builder.add_type_ref(TypeRefData::Named(class)));
         }
         let builtin = Self::builtin_of_value(value)?;
         Some(self.builder.add_type_ref(TypeRefData::Builtin(builtin)))

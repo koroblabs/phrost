@@ -932,3 +932,25 @@ function render(array $rows): array
         "#]],
     );
 }
+
+/// `const DEFAULTS = new Settings();` types the constant as the class -- which is a name lowering
+/// records -- and the `new` it reads is the one reference the class has there, not two.
+#[test]
+fn a_class_constructed_in_a_constant_is_referenced_once() {
+    check(
+        r#"
+//- /src/app.php
+<?php
+namespace App;
+
+final class Set$0tings {}
+
+const DEFAULTS = new Settings();
+"#,
+        "0",
+        expect![[r#"
+            src/app.php 4:13-4:21
+            src/app.php 6:22-6:30
+        "#]],
+    );
+}

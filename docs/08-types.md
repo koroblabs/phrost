@@ -4806,3 +4806,22 @@ The field is a byte in `MemberData` and `ParamData`, which padding absorbed: `in
 Symfony reads 17.8 MB of members before and after. HIR is not cached, so the cache did not move. No
 corpus moved either -- a fatal is not code anybody publishes -- and conformance approximation is
 338/349, `properties_readonly_default_value` passing whole.
+
+## A constant initialised with `new` holds the class it names
+
+`const DEFAULTS = new Settings();` -- legal on a global constant since 8.1 -- left the constant
+untyped, so `DEFAULTS->timeout = 'bad'` and `DEFAULTS->id = 2` (a readonly property, from outside)
+went unjudged. `constant_value_type` refused a `new` on the grounds that finding its type means
+resolving a name, which a lowerer cannot. That conflated two things: what a constant _naming another
+constant_ holds does need the def-map, but a `new` holds the class it names, exactly, and a name is
+what every written type is too. Lowered to `Named` it is resolved where it is read, the way
+`returned_type` has always read `return new Thing()`. The name reference it adds is the only one at
+that site -- a references test pins one hit beside the declaration, not two. The type is stored with
+the constant, so the cache is 89. No corpus moved (four such constants in all of them, none written
+through); conformance approximation 339/349.
+
+The neighbouring conformance test, `@var positive-int` on a constant whose value is `0`, is not
+taken: every refinement of `int` lowers to `int`, so the contradiction is not representable, and
+adding ranges is a new type vocabulary rather than a rule. PHPStan's check of a constant's `@var`
+against its value (`classConstant.phpDocType`) is otherwise only reachable at the level of kinds,
+and phrost does not read a constant's `@var` at all where a value or a hint says what it is.
