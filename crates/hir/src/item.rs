@@ -726,6 +726,19 @@ pub enum ConstantValueData {
 /// and names a class; the other is about a parameter and only rules null out -- `@phpstan-assert
 /// !null $actual` on PHPUnit's `assertNotNull`, which is how every test proves a nullable is there
 /// before using it.
+/// One `@assert` tag about a member of `$this`: which member, and what it is proved to be.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MemberAssertionData {
+    pub member: Name,
+    /// `$this->first()` rather than `$this->first`: a method's answer, not a property.
+    pub called: bool,
+    pub ty: TypeRefId,
+    /// `!T` -- the member is *not* a `T` once the call returns.
+    pub negated: bool,
+    /// `None` for an unconditional `@assert`. `Some` names the return value that proves it.
+    pub when_true: Option<bool>,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ContractData {
     /// `@assert-if-true T $this`.
@@ -758,6 +771,13 @@ pub enum ContractData {
         /// parameter carries it.
         from_class_string: Option<u16>,
     },
+    /// `@assert-if-true !null $this->cacheDirectory`, `@psalm-assert-if-true T $this->getResponse()`
+    /// -- what a method proves about a member of its own receiver once it returns.
+    ///
+    /// A list, because the members a method speaks for come in sets: Laravel's
+    /// `Collection::isEmpty()` writes four, about `first()` and `last()` for each return value.
+    /// PHPUnit's configuration writes one per `has...()` method, a hundred and forty files of them.
+    Members(Box<[MemberAssertionData]>),
     /// `@return T` where `T` is bound by a `class-string<T>` parameter -- a factory, whose result is
     /// decided by the class named at the call.
     ReturnsArgumentClass {

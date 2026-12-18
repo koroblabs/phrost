@@ -1561,7 +1561,8 @@ impl Scope {
             // What a docblock tag proves cannot be stated in this vocabulary, so the claim travels
             // as the path a reader standing in the branch that was not taken would have resolved.
             asserted @ (crate::narrowing::Proved::Asserted { .. }
-            | crate::narrowing::Proved::AssertedArgument { .. }) => {
+            | crate::narrowing::Proved::AssertedArgument { .. }
+            | crate::narrowing::Proved::AssertedMember { .. }) => {
                 Otherwise::Asserted(Box::new(ValuePath::of(asserted.root(from))))
             }
             _ => Otherwise::Unproved,

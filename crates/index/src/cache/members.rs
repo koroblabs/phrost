@@ -412,6 +412,18 @@ pub(super) fn write_contract(out: &mut Writer<'_>, contract: &Contract) {
                 write_branch(out, argument.clone());
             }
         }
+        Contract::Members(members) => {
+            out.u8(12);
+            out.list(members, |out, member| {
+                out.str(member.member.as_str());
+                out.bool(member.called);
+                write_ty(out, Some(member.ty));
+                out.bool(member.negated);
+                out.option(member.when_true.as_ref(), |out, when_true| {
+                    out.bool(*when_true)
+                });
+            });
+        }
         Contract::ConstantEntry { table, parameter } => {
             out.u8(10);
             out.u32(u32::from(*parameter));
@@ -875,6 +887,19 @@ pub(super) fn read_contract(input: &mut Reader<'_>, interner: &mut Interner) -> 
             };
             Some(Contract::ConstantEntry { table, parameter })
         }
+        12 => Some(Contract::Members(
+            input
+                .list(|input| {
+                    Some(phrost_sema::MemberAssertion {
+                        member: interner.name(input.str()?),
+                        called: input.bool()?,
+                        ty: read_ty(input)??,
+                        negated: input.bool()?,
+                        when_true: input.option(Reader::bool)?,
+                    })
+                })?
+                .into_boxed_slice(),
+        )),
         _ => None,
     }
 }

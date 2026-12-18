@@ -346,7 +346,12 @@ impl Scope {
             let ExprData::Assign { target, .. } = hir.expr(site.expr) else {
                 continue;
             };
-            if subject.is(hir, *target) {
+            // The subject or anything it is reached through: `assertNull($user->address);
+            // $user = $user->fresh();` leaves a different user's address under the same spelling.
+            // A guard's slot already withdraws on such a write (`slot_value`), and the call-statement
+            // walk, which asks here, did not -- so the next `$user->address->street` read as the
+            // null the assertion proved about the user that was replaced.
+            if subject.replaced_by(hir, *target) {
                 written = true;
             }
         }
@@ -1648,6 +1653,11 @@ impl Flags<'_> {
         self.asserts.asserts(hir, name)
     }
 
+    /// Whether a method of this name may promise something about a member of its receiver.
+    fn asserts_member(self, method: &str) -> bool {
+        self.asserts.asserts_member(method)
+    }
+
     fn spend(self) -> Option<Self> {
         (self.budget > 0).then_some(Self {
             budget: self.budget - 1,
@@ -1958,6 +1968,20 @@ pub(crate) enum Proved {
         name: Option<phrost_model::Name>,
         when_true: bool,
     },
+    /// `if ($config->hasCacheDirectory())` above `$config->cacheDirectory` -- a boolean method
+    /// called on what the narrowed member is reached through, whose tag may speak for that member:
+    /// `@phpstan-assert-if-true !null $this->cacheDirectory`.
+    ///
+    /// The third of the contract forms, beside [`Self::Asserted`] (the receiver itself) and
+    /// [`Self::AssertedArgument`] (one of the arguments). Built only for a method some declaration
+    /// of that name carries such a tag on -- see [`asserted_member_of`].
+    AssertedMember {
+        of: ValuePath,
+        receiver: ValuePath,
+        method: phrost_model::Name,
+        /// The branch's polarity, compared against the tag's at resolution.
+        when_true: bool,
+    },
 }
 
 impl Proved {
@@ -2045,6 +2069,31 @@ impl Proved {
                 name,
                 when_true,
             },
+            // And the member form on its own `of`, for the same reason:
+            // `$c->cache !== null && $c->hasCache()` keeps both.
+            (
+                under,
+                Self::AssertedMember {
+                    of,
+                    receiver,
+                    method,
+                    when_true,
+                },
+            )
+            | (
+                Self::AssertedMember {
+                    of,
+                    receiver,
+                    method,
+                    when_true,
+                },
+                under,
+            ) => Self::AssertedMember {
+                of: ValuePath::of(under.anchored_on(of).root(at)),
+                receiver,
+                method,
+                when_true,
+            },
             // Two classes ruled out, and both hold: `!($x instanceof A || $x instanceof B)` is
             // `!A && !B`. Nested rather than ranked, the way an assertion is -- the outer claim is
             // about a value the inner one has already narrowed, and taking whichever was stronger
@@ -2091,7 +2140,8 @@ impl Proved {
             | Self::ElementOf { of, .. }
             | Self::NotIdenticalTo { of, .. }
             | Self::SentinelsRefusedBy { of, .. }
-            | Self::AssertedArgument { of, .. } => Some(of),
+            | Self::AssertedArgument { of, .. }
+            | Self::AssertedMember { of, .. } => Some(of),
             Self::Asserted { receiver, .. } => Some(receiver),
             Self::EitherOf(_) => None,
         }
@@ -2169,6 +2219,17 @@ impl Proved {
                 callee,
                 argument,
                 name,
+                when_true,
+            },
+            Self::AssertedMember {
+                receiver,
+                method,
+                when_true,
+                ..
+            } => Self::AssertedMember {
+                of,
+                receiver,
+                method,
                 when_true,
             },
         }
@@ -2296,6 +2357,18 @@ impl Proved {
                 callee: Box::new(callee),
                 argument,
                 name,
+                when_true,
+                at,
+            },
+            Self::AssertedMember {
+                of,
+                receiver,
+                method,
+                when_true,
+            } => PathRoot::AssertedMember {
+                of: Box::new(of),
+                receiver: Box::new(receiver),
+                method,
                 when_true,
                 at,
             },
@@ -3057,6 +3130,43 @@ fn asserted_argument_of(
         });
     }
     None
+}
+
+/// The guard's subject as a member of the receiver a method in the guard was called on.
+///
+/// `if ($result->hasException()) { $result->exception->getMessage(); }` -- the call is on
+/// `$result` and the subject is one step past it, a property or a method's answer. What the call
+/// proves about it is written on the method, so this names the call and the reader looks the tag
+/// up -- and only for a method name some declaration carries such a tag on, because the shape is
+/// written all the time and the tag nearly never.
+fn asserted_member_of(
+    hir: &FileHir,
+    receiver: ExprId,
+    method: &phrost_model::Name,
+    subject: Subject<'_>,
+    positive: bool,
+    flags: Flags<'_>,
+) -> Option<Proved> {
+    let Subject::Expression(path) = subject else {
+        return None;
+    };
+    let (last, through) = path.steps.split_last()?;
+    if !matches!(
+        last,
+        crate::PathStep::Property(_) | crate::PathStep::MethodReturn { .. }
+    ) || !flags.asserts_member(method.as_str())
+    {
+        return None;
+    }
+    let called_on = path_of(hir, receiver)?;
+    (called_on.root == path.root && called_on.steps.as_slice() == through).then(|| {
+        Proved::AssertedMember {
+            of: path.clone(),
+            receiver: called_on,
+            method: method.clone(),
+            when_true: positive,
+        }
+    })
 }
 
 /// What `condition` proves about `subject`, under `positive`.
@@ -3874,7 +3984,8 @@ fn proved_directly(
             *args,
             subject,
             positive,
-        ),
+        )
+        .or_else(|| asserted_member_of(hir, *receiver, method, subject, positive, flags)),
         // A static call has no receiver the narrowed value could be, so it is always read as the
         // argument form: `Validator::isUser($x)`.
         ExprData::StaticCall {

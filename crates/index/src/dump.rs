@@ -827,6 +827,22 @@ fn contract_notes(
                 notes.push(format!("named by argument {position}"));
             }
         }
+        Some(phrost_sema::Contract::Members(members)) => {
+            for member in members.iter() {
+                notes.push(format!(
+                    "asserts $this->{}{} is {}{}{}",
+                    member.member,
+                    if member.called { "()" } else { "" },
+                    if member.negated { "not " } else { "" },
+                    skeleton.types().render_qualified(member.ty),
+                    match member.when_true {
+                        None => "",
+                        Some(true) => " if true",
+                        Some(false) => " if false",
+                    }
+                ));
+            }
+        }
         Some(phrost_sema::Contract::ReturnsArgumentClass {
             parameter,
             absent,

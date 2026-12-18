@@ -102,6 +102,18 @@ impl TypeLowerer<'_> {
                 when_true: *when_true,
                 from_class_string: *from_class_string,
             },
+            phrost_hir::ContractData::Members(members) => phrost_sema::Contract::Members(
+                members
+                    .iter()
+                    .map(|member| phrost_sema::MemberAssertion {
+                        member: self.interner.name(member.member.as_str()),
+                        called: member.called,
+                        ty: self.lower(member.ty),
+                        negated: member.negated,
+                        when_true: member.when_true,
+                    })
+                    .collect(),
+            ),
             phrost_hir::ContractData::ReturnsArgumentClass {
                 parameter,
                 absent,

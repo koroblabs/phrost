@@ -536,6 +536,12 @@ impl IndexView<'_> {
                 };
                 self.asserted_argument_held(offset, hir, held, &call, *when_true, budget)
             }
+            // The member form: the call is on what `of` is reached through, and its tag may speak
+            // for `of` itself -- `@phpstan-assert-if-true !null $this->cacheDirectory`.
+            PathRoot::AssertedMember { of, at, .. } => {
+                let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
+                self.asserted_member_held(offset, hir, held, &path.root, budget)
+            }
             // A null guard says what the value is *not*. What it is was settled before the guard,
             // so that is where it is asked -- and a guard does not reach its own position, which is
             // what makes asking there terminate instead of coming back here. The budget goes down

@@ -742,11 +742,30 @@ impl IndexView<'_> {
         // The list is the *narrow* one, so every entry is already a call written as a statement of
         // its own -- which is what makes reading a tag as unconditional honest here. The wide walk
         // exists for the by-reference root and deliberately does not feed this.
+        //
+        // And a claim that the value is one value -- `assertNull`, `assertFalse` -- only about a
+        // local. A local changes only by a write this can see; a property or a method's answer
+        // changes behind it, and a test reads one after asserting it null precisely because
+        // something since was meant to change it: `assertNull($user->updated_at); $user->update(...);
+        // $user->updated_at->getTimestamp()`, `assertFalse(setting()->get('icon'))` then a form post.
+        // Kept, those read as calls on null -- errors, on correct code, nine of them in Symfony's
+        // and Laravel's tests the day the tag was first read. A claim that takes null *away* is
+        // kept, because what it costs when stale is a finding missed rather than one made up.
+        let a_local = path.steps.is_empty() && matches!(path.root, phrost_body::PathRoot::Local(_));
         for (call, declared) in calls {
             if let Some(asserted) = declared.asserts_about(call)
                 && asserted.when_true.is_none()
                 && let Some(claimed) =
                     self.asserted_held(offset, hir, held.clone(), call, &asserted)
+                && (a_local
+                    || !matches!(
+                        claimed,
+                        Held::Builtin(
+                            phrost_model::BuiltinTy::Null
+                                | phrost_model::BuiltinTy::True
+                                | phrost_model::BuiltinTy::False
+                        )
+                    ))
                 && (vague || self.narrows_to(offset, hir, &held, &claimed))
             {
                 return self.claimed_keeping_arguments(offset, hir, &held, claimed);

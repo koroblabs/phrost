@@ -43,8 +43,9 @@ mod tests;
 pub use self::{
     flatten::{BACKED_ENUM, FlattenMemo, UNIT_ENUM, flatten_class, flatten_class_with},
     member::{
-        ConditionTest, ConditionalBranch, ConstantTable, Contract, Hooks, MemberKind,
-        MemberModifiers, MemberRow, ParamPromotion, ParamRow, ReturnBranch, ShapeLiteral, TestCase,
+        ConditionTest, ConditionalBranch, ConstantTable, Contract, Hooks, MemberAssertion,
+        MemberKind, MemberModifiers, MemberRow, ParamPromotion, ParamRow, ReturnBranch,
+        ShapeLiteral, TestCase,
     },
     render::render_member_table,
     source::{ClassFacts, ClassKind, ClassRef, ClassSource, TraitAdaptation, TraitAdaptationKind},

@@ -129,6 +129,12 @@ pub trait Asserts {
         false
     }
 
+    /// Whether anything declares a method of this name whose `@assert` tags speak for a member of
+    /// its receiver. `false` with no index to ask: nothing is then built that would look one up.
+    fn asserts_member(&self, _method: &str) -> bool {
+        false
+    }
+
     /// The memo, for a reader whose "never" is the one it counts in. `None` keeps nothing.
     fn memo(&self) -> Option<&ProvedMemo> {
         None
@@ -157,6 +163,10 @@ pub(crate) struct WithoutMemo<'a>(pub(crate) crate::walk::AssertsArguments<'a>);
 impl Asserts for WithoutMemo<'_> {
     fn mutates(&self, hir: &phrost_hir::FileHir, call: phrost_hir::ExprId) -> bool {
         self.0.mutates(hir, call)
+    }
+
+    fn asserts_member(&self, method: &str) -> bool {
+        self.0.asserts_member(method)
     }
 
     fn asserts(&self, hir: &phrost_hir::FileHir, name: phrost_hir::NameRefId) -> bool {

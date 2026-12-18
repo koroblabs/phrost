@@ -705,10 +705,13 @@ fn is_an_array_spelling(name: &str) -> bool {
 }
 
 impl IndexView<'_> {
-    /// Whether a method call is to a method declared `void`: called for what it does, so what its
-    /// receiver's other methods answer may not be what they answered before it. PHPStan's rule for
-    /// which calls forget what it remembered about the object's other calls. A method nothing here
-    /// resolves is not one, which keeps what was proved.
+    /// Whether a method call is to a method declared `void`, or returning its own receiver: called
+    /// for what it does, so what the receiver's other methods answer may not be what they answered
+    /// before it. `void` is PHPStan's rule for which calls forget what it remembered about the
+    /// object's other calls; a fluent `static` is the same promise spelled for chaining --
+    /// `assertNull($flow->getClickedButton()); $flow->submit([...]);` in Symfony's form tests,
+    /// where keeping the null reported every line after the submit as a call on null. A method
+    /// nothing here resolves is not one, which keeps what was proved.
     pub(crate) fn call_mutates(&self, hir: &FileHir, call: phrost_hir::ExprId) -> bool {
         let phrost_hir::body::ExprData::MethodCall {
             receiver,
@@ -739,12 +742,16 @@ impl IndexView<'_> {
         let Some(member) = table.find(phrost_sema::MemberKind::Method, name.as_str()) else {
             return false;
         };
-        member.row.ty.is_some_and(|ty| {
+        let acts = |ty: phrost_ty::TypeId| {
             matches!(
                 self.skeleton.types().get(ty),
                 phrost_ty::TypeRef::Builtin(BuiltinTy::Void)
+                    | phrost_ty::TypeRef::Relative(
+                        phrost_model::RelativeTy::SelfTy | phrost_model::RelativeTy::Static
+                    )
             )
-        })
+        };
+        member.row.ty.is_some_and(acts) || member.row.doc_ty.is_some_and(acts)
     }
 }
 
@@ -772,6 +779,10 @@ impl phrost_body::Asserts for ViewAsserts<'_, '_> {
 
     fn mutates(&self, hir: &FileHir, call: phrost_hir::ExprId) -> bool {
         self.view.call_mutates(hir, call)
+    }
+
+    fn asserts_member(&self, method: &str) -> bool {
+        self.view.skeleton.declares_member_assertion(method)
     }
 
     fn memo(&self) -> Option<&phrost_body::ProvedMemo> {

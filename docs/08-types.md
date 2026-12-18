@@ -4570,15 +4570,57 @@ except a write, and a method call is not one. `assertFalse($s->get('a')); $s->pu
 read the next `get('a')` as `false`.
 
 The rule is PHPStan's: a method declared `void` is called for what it does, so it forgets what its
-receiver's other methods answered; a getter between (`$auth->check()` between two `$auth->user()`s,
-all over Laravel's tests) keeps it. Taking every call as stale reported eleven such sites on Laravel
-at once. It runs in both places a proof outlives its statement -- the guard walk and the calls a
-value was handed to -- off `BodyFacts::method_calls`, derived once per revision with the same branch
-chain as the writes, so a call in a branch that leaves is not one that ran on the way. Measured:
-`check --jobs 1` on Symfony 15.38 s before and 15.39-15.65 s after.
+receiver's other methods answered (and, phrost's addition, so does one returning its own receiver --
+`$flow->submit([...])` is a fluent `static`, the same promise spelled for chaining); a getter
+between (`$auth->check()` between two `$auth->user()`s, all over Laravel's tests) keeps it. Taking
+every call as stale reported eleven such sites on Laravel at once. It runs in both places a proof
+outlives its statement -- the guard walk and the calls a value was handed to -- off
+`BodyFacts::method_calls`, derived once per revision with the same branch chain as the writes, so a
+call in a branch that leaves is not one that ran on the way. Measured: `check --jobs 1` on Symfony
+15.38 s before and 15.39-15.65 s after.
 
 What it does not see is a change made through _another_ object. BookStack's settings test asserts
 `setting()->get('app-icon')` false, posts a form through `$this->call(...)`, and asserts it holds
 the upload -- five `false-argument` findings, the same five PHPStan's rule gives, since nothing
 between names the store. Left as that, deliberately: a rule that forgot on any call would forget on
 every line.
+
+## A tag about `$this->member`, and the three ways an assertion outlived what it was about
+
+`@phpstan-assert-if-true !null $this->cacheDirectory` is how PHPUnit's configuration documents a
+`has...()` method -- 140 files of its vendor tree -- and Doctrine's lexer, Symfony's `RequestEvent`
+and Laravel's `isEmpty()` write the same form. None of it was read: the parameter form skipped any
+subject that was not a variable. It is now `Contract::Members`, a list because Laravel writes four
+tags on one method, read by a guard root `AssertedMember` that the body builds only when the guard's
+method name is one some declaration carries such a tag on (`declares_member_assertion`, the
+`NeverReturns` shape) -- `if ($x->isValid())` above `$x->foo` is written everywhere and the tag
+nearly never.
+
+Reading it brought out three staleness bugs, each invisible until a claim arrived that _adds_ a
+finding rather than removing one:
+
+- `@phpstan-assert null $actual` -- PHPUnit's `assertNull` -- was not read at all, so the first
+  `-if-false null $this->first()` answered nothing. Reading it made every test that asserts a
+  property null and reads it after an action a call on null:
+  `assertNull($user->updated_at); $user->update(...); $user->updated_at->getTimestamp()`, nine
+  _errors_ in Symfony's and Laravel's tests. A test asserts a property null precisely to read it
+  again after something meant to change it, and the change goes through a path nothing here can
+  follow. So a statement assertion that the value is one value (`null`, `true`, `false`) is carried
+  only for a local, which changes only by a write this sees. The guard form is unaffected: inside
+  the branch there is no action between.
+- The call-statement walk asked `assigned_between`, which compared a write's target with the subject
+  _exactly_, while a guard's slot already withdrew on a write to anything the subject is reached
+  through. `assertNull($abigail->address); $abigail = $abigail->fresh();` kept the null for the new
+  model; `assertInstanceOf(HeadersReceived::class, $events[0]); $events = ...;` kept the class for
+  the new list (two `undefined-property` on psl, gone). Two constructors of one rule; the walk now
+  asks `replaced_by`. It also withdrew a guard in Symfony's expression parser that had been about
+  the token before `$token = $this->stream->current` -- one true finding appeared.
+- The `void` rule above, which is what makes `if (!$this->user()) return; ... $this->queue(...)`
+  forget the guard when `queue` is `@return void` -- the same as PHPStan, one finding on Laravel.
+
+Measured against the build before: Symfony -13 +1, Laravel +1, BookStack -5 (the five above, which
+were assertions of `false` about a method's answer), psl -2, WordPress unchanged; conformance
+approximation 333/349 from 331. `check --jobs 1` on Symfony 16.13 s before and 16.27 s after,
+interleaved, within noise. The property-hook form (`@phpstan-assert-if-true` on a `get` hook, read
+where `if ($sponsor->sponsored)` tests the property) is not read yet, and neither is an
+unconditional `@phpstan-assert !null $this->currentTestCase` on a statement call.

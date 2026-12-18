@@ -80,6 +80,88 @@ impl Lowerer<'_, '_> {
     }
 }
 
+impl Lowerer<'_, '_> {
+    /// What the `@assert` tags about members of `$this` claim, every one of them.
+    ///
+    /// Read apart from the parameter form, because a method writes these in sets -- Laravel's
+    /// `isEmpty()` says what `first()` and `last()` are for each answer -- and a first-wins lookup
+    /// would keep one of four.
+    pub(crate) fn asserted_about_members(
+        &mut self,
+        declaration_start: phrost_model::TextSize,
+    ) -> Option<phrost_hir::ContractData> {
+        let docblock = self.raw_docblock_before(declaration_start)?;
+        if !docblock.text.contains("$this->") {
+            return None;
+        }
+        let base = docblock.range.start();
+        let text = docblock.text.to_owned();
+        let arena = LocalArena::new();
+        let content = arena.alloc_slice_copy(text.as_bytes());
+        let document = PHPDocParser::parse(
+            &arena,
+            mago_database::file::FileId::new(b"docblock"),
+            content,
+        );
+
+        let mut members = Vec::new();
+        for element in document.elements.iter() {
+            let Element::Tag(entry) = element else {
+                continue;
+            };
+            let (value, when_true) = match &entry.value {
+                TagValue::Assert(value) => (value, None),
+                TagValue::AssertIfTrue(value) => (value, Some(true)),
+                TagValue::AssertIfFalse(value) => (value, Some(false)),
+                _ => continue,
+            };
+            let Some((member, called, ty)) = asserted_about_a_member(value, &text) else {
+                continue;
+            };
+            let Some(ty) =
+                self.lower_doc_type(ty, base, &text, &std::rc::Rc::clone(&self.class_aliases))
+            else {
+                continue;
+            };
+            members.push(phrost_hir::MemberAssertionData {
+                member: self.interner.name(member),
+                called,
+                ty,
+                negated: value.bang.is_some(),
+                when_true,
+            });
+        }
+        (!members.is_empty()).then(|| phrost_hir::ContractData::Members(members.into()))
+    }
+}
+
+/// The member of `$this` an `@assert` tag is about, whether it is a method's answer, and the type.
+///
+/// Only one step off `$this`: `$this->a->b` is a claim about something the method's receiver
+/// reaches, and a caller holds that only by walking the same chain, which nothing here does.
+fn asserted_about_a_member<'arena, 't>(
+    value: &AssertTagValue<'arena>,
+    text: &'t str,
+) -> Option<(&'t str, bool, &'arena Type<'arena>)> {
+    let AssertPattern::Type(ty) = value.pattern else {
+        return None;
+    };
+    let (object, member, called) = match &value.subject {
+        AssertSubject::Property {
+            object, property, ..
+        } => (*object, property, false),
+        AssertSubject::Method { object, method, .. } => (*object, method, true),
+        AssertSubject::Parameter { .. } => return None,
+    };
+    let AssertSubject::Parameter { variable } = object else {
+        return None;
+    };
+    if variable_name(variable) != "this" {
+        return None;
+    }
+    Some((slice(text, member.span), called, ty))
+}
+
 /// The type an assert tag names, when it is about the receiver.
 ///
 /// Three refusals, and each is a claim this representation cannot hold rather than a parse failure.

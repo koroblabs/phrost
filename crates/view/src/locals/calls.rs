@@ -662,6 +662,16 @@ impl IndexView<'_> {
                 ),
             };
         }
+        // `@phpstan-assert null $actual` is PHPUnit's `assertNull`, and `-if-false null
+        // $this->first()` Laravel's `isNotEmpty()`: the value is that one value, whatever it was.
+        if !negated
+            && matches!(
+                self.skeleton.types().get(ty),
+                phrost_ty::TypeRef::Builtin(BuiltinTy::Null)
+            )
+        {
+            return Some(Held::Builtin(BuiltinTy::Null));
+        }
         if !negated {
             // A tag naming something the project does not declare says nothing. `@phpstan-assert
             // =ExpectedType $actual` names a `@template` parameter, which is a class name only
@@ -715,6 +725,90 @@ impl IndexView<'_> {
             return held;
         }
         self.asserted_held(offset, hir, held.clone(), call, &asserted)
+            .unwrap_or(held)
+    }
+}
+
+impl IndexView<'_> {
+    /// What a member is once a guard's method has been checked for a tag about it.
+    ///
+    /// The method is looked up on what the guard resolved its receiver to, and a tag counts when it
+    /// names the member `of` ends in and was written for this branch. Anything else leaves the
+    /// value as it was, as for every contract form.
+    ///
+    /// Not through [`Self::declaration_called`], whose memo keys a call by where the guard starts
+    /// and how long its receiver is -- which two calls in one condition share, so
+    /// `$a->isX($v) && $b->hasY()` would hand `hasY` the declaration of `isX`.
+    pub(crate) fn asserted_member_held(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        held: Held,
+        root: &phrost_body::PathRoot,
+        budget: u8,
+    ) -> Held {
+        let phrost_body::PathRoot::AssertedMember {
+            of,
+            receiver,
+            method,
+            when_true,
+            at,
+        } = root
+        else {
+            return held;
+        };
+        let (at, when_true) = (*at, *when_true);
+        let Some((member, called)) = (match of.steps.last() {
+            Some(phrost_body::PathStep::Property(name)) => Some((name, false)),
+            Some(phrost_body::PathStep::MethodReturn { name, .. }) => Some((name, true)),
+            _ => None,
+        }) else {
+            return held;
+        };
+        let asserted = (|| {
+            let on = self.resolve_path(at, hir, receiver, budget.checked_sub(1)?)?;
+            let class = self.declaring_class(at, hir, &on, MemberKind::Method, method.as_str())?;
+            let table = self.members(class.as_str());
+            let row = table.find(MemberKind::Method, method.as_str())?;
+            let phrost_sema::Contract::Members(members) = row.row.contract.as_deref()? else {
+                return None;
+            };
+            members
+                .iter()
+                .find(|asserted| {
+                    asserted.called == called
+                        && asserted.when_true == Some(when_true)
+                        && match called {
+                            true => asserted
+                                .member
+                                .as_str()
+                                .eq_ignore_ascii_case(member.as_str()),
+                            false => asserted.member == *member,
+                        }
+                })
+                .cloned()
+        })();
+        let Some(asserted) = asserted else {
+            return held;
+        };
+        let call = phrost_body::PassedTo {
+            at,
+            callee: phrost_body::Callee::Member {
+                receiver: (**receiver).clone(),
+                name: method.clone(),
+            },
+            passed_as: phrost_body::PassedAs::Argument(0),
+            name: None,
+            class_arguments: Vec::new(),
+            source: phrost_body::CallSource::unread(),
+        };
+        let assertion = crate::symbols::ArgumentAssertion {
+            ty: asserted.ty,
+            negated: asserted.negated,
+            when_true: asserted.when_true,
+            from_class_string: None,
+        };
+        self.asserted_held(offset, hir, held.clone(), &call, &assertion)
             .unwrap_or(held)
     }
 }

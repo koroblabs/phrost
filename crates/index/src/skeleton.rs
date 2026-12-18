@@ -317,6 +317,14 @@ pub struct ProjectSkeleton {
     /// Only ever added to, for the reason the lists above record: a superset costs one pointless
     /// lookup and can never produce a wrong answer, because the declaration is still what decides.
     receiver_out: Vec<Name>,
+    /// The names of methods whose `@assert` tags speak for a member of their receiver --
+    /// `@phpstan-assert-if-true !null $this->cacheDirectory` -- with the same economics again.
+    ///
+    /// Asked of every guard that calls a method on what a narrowed member is reached through:
+    /// `if ($config->hasCacheDirectory())` above `$config->cacheDirectory`. That shape is written
+    /// constantly and is a tag nearly never, so a guard builds the root that looks the tag up only
+    /// for a name here.
+    asserting_members: Vec<Name>,
     /// The extension points each file's own calls declare.
     ///
     /// A table keyed by file rather than a field on the file's row, and that is a memory decision
@@ -478,6 +486,7 @@ impl Default for ProjectSkeleton {
             attributes: Vec::new(),
             asserting_arguments: Vec::new(),
             receiver_out: Vec::new(),
+            asserting_members: Vec::new(),
             dispatches: FxHashMap::default(),
             declared_tables: FxHashMap::default(),
             stated: FxHashMap::default(),
@@ -672,6 +681,7 @@ impl ProjectSkeleton {
             attributes: Vec::new(),
             asserting_arguments: Vec::new(),
             receiver_out: Vec::new(),
+            asserting_members: Vec::new(),
             dispatches: FxHashMap::default(),
             declared_tables: FxHashMap::default(),
             stated: FxHashMap::default(),
@@ -956,6 +966,7 @@ impl ProjectSkeleton {
             attributes,
             asserting_arguments,
             receiver_out,
+            asserting_members,
             dispatches,
             declared_tables,
             stated,
@@ -984,6 +995,7 @@ impl ProjectSkeleton {
         self.attributes = attributes;
         self.asserting_arguments = asserting_arguments;
         self.receiver_out = receiver_out;
+        self.asserting_members = asserting_members;
         self.dispatches = dispatches;
         self.declared_tables = declared_tables;
         self.stated = stated;
@@ -2208,6 +2220,14 @@ impl ProjectSkeleton {
                 {
                     self.note_receiver_out(&member.name);
                 }
+                if member.kind == MemberKind::Method
+                    && matches!(
+                        member.contract.as_deref(),
+                        Some(phrost_sema::Contract::Members(_))
+                    )
+                {
+                    self.note_asserting_members(&member.name);
+                }
                 if member.modifiers.hooks == phrost_sema::Hooks::Settable && could_override {
                     self.note_set_hooked(&member.name);
                 }
@@ -2436,6 +2456,24 @@ impl ProjectSkeleton {
         self.bound_scopes
             .iter()
             .any(|known| known.as_str().eq_ignore_ascii_case(short_name))
+    }
+
+    fn note_asserting_members(&mut self, name: &Name) {
+        if !self
+            .asserting_members
+            .iter()
+            .any(|known| known.as_str().eq_ignore_ascii_case(name.as_str()))
+        {
+            self.asserting_members.push(name.clone());
+        }
+    }
+
+    /// Whether anything in the project declares a method of this name whose `@assert` tags speak
+    /// for a member of its receiver. See [`Self::asserting_members`].
+    pub fn declares_member_assertion(&self, name: &str) -> bool {
+        self.asserting_members
+            .iter()
+            .any(|known| known.as_str().eq_ignore_ascii_case(name))
     }
 
     fn note_receiver_out(&mut self, name: &Name) {

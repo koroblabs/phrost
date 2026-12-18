@@ -26,6 +26,7 @@ mod a_test_against_a_mask;
 mod a_trait_followed_to_its_users;
 mod adopting;
 mod an_array_rendering_a_template;
+mod an_assertion_about_a_member;
 mod an_entry_a_construction_declares;
 mod an_object_shape;
 mod annotation_keys;

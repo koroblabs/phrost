@@ -317,6 +317,17 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
             callee_label(hir, callee),
             render(hir, of)
         ),
+        PathRoot::AssertedMember {
+            of,
+            receiver,
+            method,
+            when_true,
+            ..
+        } => format!(
+            "{} as {method}() on {} says, if {when_true}",
+            render(hir, of),
+            render(hir, receiver)
+        ),
         // Both sources, because both are the root's answer and the reader ranks them: a snapshot
         // showing one could not tell a declared signature that reached the root from one that did
         // not.

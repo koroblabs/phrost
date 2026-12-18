@@ -93,6 +93,18 @@ pub struct MemberRow {
 ///
 /// The resolved half of [`phrost_hir::ContractData`], with the class already looked up against the
 /// declaring file's imports.
+/// One `@assert` tag about a member of the receiver -- see [`Contract::Members`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MemberAssertion {
+    pub member: Name,
+    /// A method's answer rather than a property.
+    pub called: bool,
+    pub ty: TypeId,
+    pub negated: bool,
+    /// `None` for an unconditional `@assert`. `Some` names the return value that proves it.
+    pub when_true: Option<bool>,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Contract {
     /// `@assert-if-true T $this`.
@@ -113,6 +125,8 @@ pub enum Contract {
         /// declaration binds from a `class-string<T>` parameter rather than a class of its own.
         from_class_string: Option<u16>,
     },
+    /// `@assert T $this->member` and `$this->method()`, as many as the method wrote.
+    Members(Box<[MemberAssertion]>),
     /// `@return T` where `T` is bound by a `class-string<T>` parameter.
     ///
     /// A factory: `create(Foo::class)` returns a `Foo` and `create(Bar::class)` a `Bar`, and the

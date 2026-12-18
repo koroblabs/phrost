@@ -723,6 +723,17 @@ pub enum PathRoot {
         when_true: bool,
         at: phrost_model::TextSize,
     },
+    /// `if ($config->hasCacheDirectory()) { $config->cacheDirectory }` -- a member of the value a
+    /// boolean method was called on, which the method's `@assert` tag may speak for. `of` is the
+    /// member, resolved at the guard; `receiver` is what the method is looked up on.
+    AssertedMember {
+        of: Box<ValuePath>,
+        receiver: Box<ValuePath>,
+        method: Name,
+        /// The branch's polarity, as for [`Self::AssertedArgument`].
+        when_true: bool,
+        at: phrost_model::TextSize,
+    },
     /// A class an `instanceof` guard proved the value has: `if ($x instanceof Repo) { $x-> }`.
     ///
     /// Its own arm rather than reusing the others, because it is a different claim: the declaration
@@ -768,6 +779,7 @@ impl PathRoot {
             | Self::NotEmptyString { of, at, .. }
             | Self::Null { of, at, .. }
             | Self::AssertedArgument { of, at, .. }
+            | Self::AssertedMember { of, at, .. }
             | Self::Narrowed { of, at, .. } => Some((of, *at)),
             Self::Asserted { receiver, at, .. } => Some((receiver, *at)),
             Self::Builtin(..)

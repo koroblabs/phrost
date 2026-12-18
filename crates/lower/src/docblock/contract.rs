@@ -62,6 +62,9 @@ impl Lowerer<'_, '_> {
             if let Some(contract) = self.asserted_about_a_parameter(declaration_start, params) {
                 return Some(contract);
             }
+            if let Some(contract) = self.asserted_about_members(declaration_start) {
+                return Some(contract);
+            }
         }
 
         // Each has a gate of its own -- a couple of words, and almost no docblock has any of them --

@@ -156,6 +156,7 @@ mod an_argument_two_hops_up_a_bounded_chain;
 mod an_array_a_filter_dropped_nulls_from;
 mod an_array_a_guard_found_empty;
 mod an_array_coalesced_with_an_empty_one;
+mod an_assertion_about_a_member_of_this;
 mod an_assertion_of_a_bool_value;
 mod an_autoloaded_declaration_outranks_a_stub;
 mod an_enum_constant_naming_a_case;

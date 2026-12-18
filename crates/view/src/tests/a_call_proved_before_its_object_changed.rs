@@ -1,8 +1,12 @@
 //! What an assertion proved about a method's answer is stale once the same object is asked to do
-//! something: `assertFalse($settings->get('icon')); $settings->put('icon', 'x');` and the next
-//! `get('icon')` is not the `false` it was. A call proved stale only by a method declared `void`,
-//! PHPStan's rule, so a getter between keeps it; and only by one control may come from, so a call
-//! in a branch that leaves keeps it too.
+//! something: `assertIsString($settings->get('icon')); $settings->clear('icon');` and the next
+//! `get('icon')` is not the string it was. Proved stale only by a method declared `void` or
+//! returning its own receiver, so a getter between keeps it; and only by one control may come from,
+//! so a call in a branch that leaves keeps it too.
+//!
+//! A claim that the answer is one value -- `assertFalse`, `assertNull` -- is not carried past its
+//! statement at all unless the value is a local: a test asserts a property null to read it again
+//! after something meant to change it, and a kept null reads every such line as a call on null.
 
 use expect_test::expect;
 
@@ -14,6 +18,8 @@ fn a_void_call_on_the_object_forgets_what_its_methods_answered() {
         r#"
 //- /src/a.php
 <?php
+/** @psalm-assert string $value */
+function assertIsString(mixed $value): void {}
 /** @psalm-assert false $value */
 function assertFalse(mixed $value): void {}
 class Store {
@@ -22,17 +28,17 @@ class Store {
     public function has(string $key): bool { return true; }
 }
 function changed(Store $s): void {
-    assertFalse($s->get('a'));
+    assertIsString($s->get('a'));
     $s->put('a', 'x');
     $x@changed@ = $s->get('a');
 }
 function asked(Store $s): void {
-    assertFalse($s->get('a'));
+    assertIsString($s->get('a'));
     $s->has('a');
     $x@asked@ = $s->get('a');
 }
 function left(Store $s, bool $c): void {
-    assertFalse($s->get('a'));
+    assertIsString($s->get('a'));
     if ($c) {
         $s->put('a', 'x');
         return;
@@ -40,9 +46,15 @@ function left(Store $s, bool $c): void {
     $x@left@ = $s->get('a');
 }
 function another(Store $s, Store $t): void {
-    assertFalse($s->get('a'));
+    assertIsString($s->get('a'));
     $t->put('a', 'x');
     $x@another@ = $s->get('a');
+}
+function one_value(Store $s, mixed $local): void {
+    assertFalse($s->get('a'));
+    $x@one_value@ = $s->get('a');
+    assertFalse($local);
+    $y@one_value_local@ = $local;
 }
 "#,
         &[
@@ -50,16 +62,22 @@ function another(Store $s, Store $t): void {
             Query::variable_type("a getter between", "asked"),
             Query::variable_type("a void call in a branch that leaves", "left"),
             Query::variable_type("a void call on another object", "another"),
+            Query::variable_type("one value claimed about a method's answer", "one_value"),
+            Query::variable_type("one value claimed about a local", "one_value_local"),
         ],
         expect![[r#"
-            a void call between
-            - mixed
-            a getter between
-            - false
-            a void call in a branch that leaves
-            - false
-            a void call on another object
-            - false
-        "#]],
+    a void call between
+    - mixed
+    a getter between
+    - string
+    a void call in a branch that leaves
+    - string
+    a void call on another object
+    - string
+    one value claimed about a method's answer
+    - mixed
+    one value claimed about a local
+    - false
+"#]],
     );
 }
