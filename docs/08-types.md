@@ -4724,3 +4724,36 @@ handed to a constructor taking one class, and `getChoices()` on a `Question` und
 and Laravel's question helpers, now saying `may be false` where they said `may be null` -- the
 `case null === $default:` above the arm rules the null out, and `getDefault()` declares a `bool`.
 `check --jobs 1` on Symfony 16.1-16.3 s either side.
+
+## A property's `@var` could say anything its parent's did not, and `gettype()` stays unread
+
+PHP checks a native property type for invariance at class load and nothing about a `@var`, so a
+docblock is the parent's whole promise and a subclass could break it silently.
+`widened-doc-property` reports one that admits more than the property it replaces documents -- every
+read through the parent can then return what the parent never promised -- and
+`narrowed-doc-property`, asked for, one that admits less, so a write through the parent may store
+what the subclass does not admit. That split is PHPStan's, read off its `OverridingPropertyRule`
+rather than remembered: `is not covariant` whenever the parent's type is not a supertype, and
+`is not the same as` only under `reportMaybesInPropertyPhpDocTypes`, which is off unless a project
+sets it. Narrowing is how a subclass says what it holds -- `$upgrader` documented as the
+`Theme_Upgrader` it is -- so it is the half a project opts into.
+
+The types are compared both ways through `fit` rather than by identity, because the first count by
+identity was mostly one type written twice: `array<int, string>` beside `string[]`, ten of Laravel's
+twenty-four. A fit that is only _maybe_ counts as widened, as `isSuperTypeOf()->yes()` does there --
+`?ParentInterface` under a parent's `?ChildInterface` is the conformance suite's case and fits
+neither way for certain. Only where neither side has a native type, and not against a parent's
+private property, which is a different property of the same name.
+
+WordPress +3 and Laravel +6, every one a real widening: `$allow_batch` documented `false` under a
+parent's `array`, `MorphTo::$ownerKey` as `?string` under `string`, a Redis connection's `$client`
+as a `RedisCluster` or a Predis `Client` under `Redis`, `EncodedHtmlString::$html` as a seven-way
+union under `string`. Narrowings, asked for: WordPress 13, Laravel 8, BookStack 2. Symfony writes
+native types and has none of either. `check --jobs 1` on Laravel 8.6 s either side. Conformance
+approximation 336/349.
+
+`gettype($x) === 'integer'` and `switch (gettype($x)) { case 'integer': }` are left unread on
+purpose. The comparison arm can now take any `left`/`right` pair, but a string literal's _text_ is
+not in the HIR -- `ExprData::Literal` keeps a kind and a range -- and keeping it for the sake of
+this would put every string literal of every lowered body in the interner. Measured first: eight
+such sites in all five corpora and none on the reference project.

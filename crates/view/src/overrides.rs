@@ -15,7 +15,7 @@
 //! coercions -- a type engine rather than a rule. Half a subtyping relation reports code that is
 //! correct, which is worse than reporting nothing, so the types are left alone and said to be.
 
-use phrost_model::{Name, TextRange, Visibility};
+use phrost_model::{Name, TextRange, TextSize, Visibility};
 use phrost_sema::{MemberKind, MemberRow};
 
 use crate::{symbols::INHERIT_DEPTH, view::IndexView};
@@ -44,6 +44,21 @@ pub enum Incompatible {
     AddedRequired { name: Name },
     /// The parent said `final`.
     ParentIsFinal,
+}
+
+/// A property whose docblock type differs from the one the property it replaces wrote.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct VariantDocProperty {
+    pub range: TextRange,
+    pub property: Name,
+    pub parent: Name,
+    /// What the replaced property's docblock says, rendered.
+    pub was: String,
+    /// What this one's says.
+    pub now: String,
+    /// Whether this one admits what the replaced one does not -- a read through the parent can
+    /// return something the parent never promised -- rather than only narrowing it.
+    pub widened: bool,
 }
 
 /// One `#[\Override]` with nothing above it to override.
@@ -173,6 +188,98 @@ impl IndexView<'_> {
             }
         }
 
+        out
+    }
+
+    /// Every property in the current file whose docblock type is not the one the property it
+    /// replaces wrote.
+    ///
+    /// Only where neither has a native type: PHP enforces invariance on those itself, at class load,
+    /// and a `@var` beside a native type refines what the runtime already holds. Two spellings of one
+    /// type -- `array<int, string>` and `string[]` -- are the same promise, so the types are compared
+    /// both ways by [`Self::fit`] rather than by identity: a child that fits the parent and that the
+    /// parent fits says nothing new, one that fits only one way narrowed or widened, and one that
+    /// fits neither widened (it admits something the parent does not). A fit that is only *maybe*
+    /// -- `ParentInterface` where `ChildInterface` was documented, which some class may implement
+    /// both of -- counts as widened, which is PHPStan's reading: the parent promised every read
+    /// would be a `ChildInterface`, and nothing here says it will be. The parent's own property
+    /// counts only when a child could see it: a private one is a different property of the same
+    /// name.
+    pub fn variant_doc_properties(&self) -> Vec<VariantDocProperty> {
+        let Some(skeleton) = self
+            .current_file()
+            .and_then(|file| self.skeleton.file(file))
+        else {
+            return Vec::new();
+        };
+        let Some(hir) = self.current().map(|current| current.hir()) else {
+            return Vec::new();
+        };
+        let render = |ty| {
+            let held = crate::resolve::Held::Stored { ty, scope: None };
+            self.render_held(
+                TextSize::from(0),
+                hir,
+                &held,
+                crate::variables::Naming::Short,
+            )
+            .unwrap_or_default()
+        };
+        let mut out = Vec::new();
+        for class in skeleton.classes() {
+            let Some(header) = self.class_header(class.fqn().as_str()) else {
+                continue;
+            };
+            for member in class.members() {
+                if member.kind != MemberKind::Property || member.ty.is_some() {
+                    continue;
+                }
+                let Some(ty) = member.doc_ty.filter(|_| !member.doc_ty_from_body) else {
+                    continue;
+                };
+                let Some((parent, above)) = header.extends.iter().find_map(|above| {
+                    let table = self.members(above.as_str());
+                    let found = table
+                        .find(MemberKind::Property, member.name.as_str())
+                        .filter(|found| !found.forwarded)?;
+                    let owner = match &found.provenance {
+                        phrost_sema::MemberProvenance::Own
+                        | phrost_sema::MemberProvenance::Trait(_) => above.clone(),
+                        phrost_sema::MemberProvenance::Inherited(fqn)
+                        | phrost_sema::MemberProvenance::Interface(fqn) => fqn.clone(),
+                    };
+                    Some((owner, found.row.clone()))
+                }) else {
+                    continue;
+                };
+                if above.visibility == Visibility::Private || above.ty.is_some() {
+                    continue;
+                }
+                let Some(was) = above.doc_ty.filter(|_| !above.doc_ty_from_body) else {
+                    continue;
+                };
+                if was == ty {
+                    continue;
+                }
+                use phrost_ty::compat::Fit;
+                let narrower = self.fit(ty, was);
+                let wider = self.fit(was, ty);
+                let widened = match (narrower, wider) {
+                    (Fit::Accepted, Fit::Accepted) => continue,
+                    (Fit::Accepted, _) => false,
+                    (Fit::Rejected, _) => true,
+                    (Fit::Unknown, _) => true,
+                };
+                out.push(VariantDocProperty {
+                    range: member.name_range,
+                    property: member.name.clone(),
+                    parent,
+                    was: render(was),
+                    now: render(ty),
+                    widened,
+                });
+            }
+        }
         out
     }
 

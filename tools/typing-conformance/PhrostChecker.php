@@ -68,7 +68,7 @@ final class PhrostChecker implements Checker
         }
         file_put_contents(
             $workspace . '/phrost.toml',
-            "[lint]\non = [\"possibly-absent-key\", \"extra-argument\", \"member-on-part-of-union\"]\n",
+            "[lint]\non = [\"possibly-absent-key\", \"extra-argument\", \"member-on-part-of-union\", \"narrowed-doc-property\"]\n",
         );
 
         $command = sprintf('cd %s && %s check . 2>/dev/null', escapeshellarg($workspace), escapeshellarg($this->binaryPath));

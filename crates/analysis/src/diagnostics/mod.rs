@@ -265,6 +265,8 @@ const SEMANTIC: &[&dyn Check] = &[
     &nullable::NullableReceiver,
     &overrides::BadOverride,
     &overrides::NothingToOverride,
+    &overrides::WidenedDocProperty,
+    &overrides::NarrowedDocProperty,
     &placeholders::PlaceholderMismatch,
     &psr4::Psr4,
     &receiver::NonObjectReceiver,

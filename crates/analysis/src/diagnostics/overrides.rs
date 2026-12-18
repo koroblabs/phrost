@@ -110,3 +110,68 @@ fn word(visibility: Visibility) -> &'static str {
         Visibility::Private => "private",
     }
 }
+
+pub(crate) const WIDENED_DOC_PROPERTY: &str = "widened-doc-property";
+pub(crate) const NARROWED_DOC_PROPERTY: &str = "narrowed-doc-property";
+
+/// A property whose docblock type admits more than the one it replaces documents.
+///
+/// PHP checks a native property type for invariance and nothing about a `@var`, so the parent's
+/// promise is the only thing broken -- and it is broken for every read: code written against
+/// `Connection::$client` as a `Redis` gets the `RedisCluster` a subclass documented. PHPStan
+/// reports it as `is not covariant` from level 3.
+pub(super) struct WidenedDocProperty;
+
+/// The other half, asked for: a property whose docblock type admits *less* than the one it
+/// replaces, so a write through the parent may store what the subclass does not admit.
+///
+/// Asked for because it is how a subclass says what it holds -- `$upgrader` documented as the
+/// `Theme_Upgrader` it is, under a parent's `WP_Upgrader` -- and PHPStan reports it only with
+/// `reportMaybesInPropertyPhpDocTypes`, which is off unless a project sets it. Psalm reports both.
+pub(super) struct NarrowedDocProperty;
+
+impl Check for WidenedDocProperty {
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.variant_doc_properties() {
+            if !found.widened {
+                continue;
+            }
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: WIDENED_DOC_PROPERTY,
+                message: format!(
+                    "${} is documented as {}, which admits more than the {} that {} documents",
+                    found.property, found.now, found.was, found.parent
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
+
+impl Check for NarrowedDocProperty {
+    fn asked_for(&self) -> Option<&'static str> {
+        Some(NARROWED_DOC_PROPERTY)
+    }
+
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.variant_doc_properties() {
+            if found.widened {
+                continue;
+            }
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: NARROWED_DOC_PROPERTY,
+                message: format!(
+                    "${} is documented as {}, narrower than the {} that {} documents, so a write through {} may store what this does not admit",
+                    found.property, found.now, found.was, found.parent, found.parent
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
