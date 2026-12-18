@@ -632,6 +632,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
         .flatten()
         .map(Box::new);
 
+        self.settle_reference_writes(params, &function.body);
         self.builder.add_function(FunctionData {
             is_no_discard,
             is_deprecated,

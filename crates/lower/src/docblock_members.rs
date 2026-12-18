@@ -178,6 +178,7 @@ impl Lowerer<'_, '_> {
                     name_range: range,
                     full_range: range,
                     out_type_ref: None,
+                    writes_only_into: false,
                     callback_params_type_ref,
                     // A `@method` tag has no tags of its own to say it with.
                     closure_this_type_ref: None,

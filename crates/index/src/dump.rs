@@ -615,6 +615,10 @@ fn stored_notes(
         notes.push("reads own arguments".to_owned());
     }
     for param in params {
+        // A `&` the body only writes into, settled from a body closed files do not keep.
+        if param.writes_only_into {
+            notes.push(format!("${} written into", param.name));
+        }
         // What `@param-out` says a by-reference parameter leaves behind, which is a different type
         // from the one in the signature.
         if let Some(out) = param.out_ty {

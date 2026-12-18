@@ -89,3 +89,67 @@ class Holder
         "#]],
     );
 }
+
+#[test]
+fn a_reference_the_callee_only_writes_into_leaves_the_property_as_it_was() {
+    // Guzzle's `Middleware::history(&$container)` is the shape: `@param array|\ArrayAccess` -- a
+    // class here, since a fixture has no standard library -- and a
+    // body that appends -- the `&` is there so an array works, not to put a value in its place. The
+    // other two replace it, once plainly and once through an operator-assignment, and are judged as
+    // before. The closure's `use (&$container)` is the capture the real one writes through.
+    check(
+        r#"
+//- /src/History.php
+<?php
+namespace App;
+
+class Bag {}
+
+final class History
+{
+    /** @param array|Bag $container */
+    public static function history(&$container): callable
+    {
+        if (!\is_array($container) && !$container instanceof Bag) {
+            throw new \InvalidArgumentException('no');
+        }
+        return static function (array $entry) use (&$container): void {
+            $container[] = $entry;
+        };
+    }
+
+    /** @param array|Bag $container */
+    public static function reset(&$container): void
+    {
+        $container = [];
+    }
+
+    /** @param array|Bag $container */
+    public static function merge(&$container): void
+    {
+        $container += [];
+    }
+}
+
+//- /src/Test.php
+<?php
+namespace App;
+
+final class Test
+{
+    private Bag $sent;
+
+    public function run(): void
+    {
+        History::history($this->sent);
+        History::reset($this->sent);
+        History::merge($this->sent);
+    }
+}
+"#,
+        expect![[r#"
+            11:24-11:35 error [incompatible-reference] App\Test::$sent takes Bag, and &$container may write array|\App\Bag into it
+            12:24-12:35 error [incompatible-reference] App\Test::$sent takes Bag, and &$container may write array|\App\Bag into it
+        "#]],
+    );
+}

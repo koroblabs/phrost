@@ -43,6 +43,7 @@ mod lowerer;
 mod members;
 mod own_arguments;
 mod params;
+mod reference_writes;
 mod returned_local;
 mod returns;
 mod string_holding;

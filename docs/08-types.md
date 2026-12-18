@@ -4951,3 +4951,27 @@ The first build walked the file twice per `$this` in an unbound closure and cost
 `check`. The file's call list -- which the view caches -- is asked first whether any call binds a
 variable at all, and the walk for the assignment happens only then: 8.27-8.39 s against 8.24-8.34.
 Symfony -13, nothing else moved.
+
+## A `&` the callee only writes into is not a promise to replace the value
+
+Reported on the reference project: `Middleware::history($this->sent)` on a
+`private \ArrayObject $sent` read as `incompatible-reference` -- "`&$container` may write
+`array|\ArrayAccess<int, array>` into it". Guzzle's body never writes into the property at all: it
+appends, `$container[] = [...]`, through closures that capture `use (&$container)`, and the `&`
+exists so that an _array_ works as well as an object -- an append to an array passed by value would
+never reach the caller. The check read every `&` as the `setValueAtPath(?array &$data)` kind, which
+puts a new value in the caller's place, and only the body can tell the two apart.
+
+Closed files keep no body, so the fact is settled at lowering and travels with the parameter --
+`ParamData::writes_only_into`, `ParamRow::writes_only_into`, in the codec and in the dump's stored
+notes so `cold == warm` sees it. A text scan of the body, for the reason `own_arguments.rs` gives:
+the mark only withholds a finding, so every use the scan cannot classify counts as a replacement --
+`=`, an operator-assignment, `++`, a `foreach` target, `=> $a`, and a reference taken anywhere but a
+`use` list. Two exceptions decided by what else is written: `@param-out` says outright that
+something is written back and outranks the body, and a body that never names the parameter says
+nothing -- the stub set declares every function `{}`, and an empty body read as "never replaced"
+would answer for the engine. What it gives up is a name passed on to another call that takes it by
+reference too; `is_array($container)` is in exactly the functions this is for.
+
+Measured: the one finding on the reference project, nothing on the five corpora, the index heap
+unchanged (the bool sits in `ParamRow`'s padding) and Symfony's cold index 1.14-1.15 s either way.

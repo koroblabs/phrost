@@ -425,6 +425,7 @@ impl TypeLowerer<'_> {
             default: param.default.clone(),
             is_variadic: param.is_variadic,
             by_reference: param.by_reference,
+            writes_only_into: param.writes_only_into,
             promotion: param.promotion.as_ref().map(|promotion| ParamPromotion {
                 visibility: promotion.visibility,
                 set_visibility: promotion.set_visibility,

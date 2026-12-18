@@ -149,6 +149,7 @@ impl<'p> Lowerer<'_, 'p> {
             name_range,
             full_range: name_range,
             out_type_ref: None,
+            writes_only_into: false,
             // Synthesised from the property's own type: there is no docblock naming it, so there is
             // nothing that could say what it is called with.
             callback_params_type_ref: None,

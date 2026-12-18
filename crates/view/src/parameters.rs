@@ -62,6 +62,15 @@ impl Parameter {
         }
     }
 
+    /// A `&` the callee only writes into -- see [`phrost_sema::ParamRow::writes_only_into`]. A
+    /// closure's own parameters are not looked at.
+    pub(crate) fn writes_only_into(&self) -> bool {
+        match self {
+            Self::Declared(row) => row.writes_only_into,
+            Self::Closure(_) => false,
+        }
+    }
+
     pub(crate) fn by_reference(&self) -> bool {
         match self {
             Self::Declared(row) => row.by_reference,

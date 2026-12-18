@@ -795,7 +795,12 @@ impl IndexView<'_> {
                 if argument.spread && !param.is_variadic() {
                     break;
                 }
-                if !param.by_reference() || self.written_by_convention(hir, call) {
+                // A body that only writes into what it was handed -- Guzzle's `history(&$container)`
+                // appends -- leaves the place holding the value it held.
+                if !param.by_reference()
+                    || param.writes_only_into()
+                    || self.written_by_convention(hir, call)
+                {
                     continue;
                 }
                 let Some(expected) = param.expected(self.skeleton.types()) else {

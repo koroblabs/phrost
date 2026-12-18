@@ -609,6 +609,20 @@ impl FileHirBuilder {
         self.hir.params.alloc(data)
     }
 
+    /// For a fact about a parameter only its declaration's body can settle, which is lowered after
+    /// the parameter list.
+    pub fn param_mut(&mut self, id: ParamId) -> &mut ParamData {
+        &mut self.hir.params[id]
+    }
+
+    pub fn param(&self, id: ParamId) -> &ParamData {
+        &self.hir.params[id]
+    }
+
+    pub fn param_ids(&self, slice: IdSlice<ParamId>) -> Vec<ParamId> {
+        self.hir.param_lists.slice(slice).to_vec()
+    }
+
     pub fn add_hook(&mut self, data: HookData) -> HookId {
         self.hir.hooks.alloc(data)
     }

@@ -146,6 +146,7 @@ pub(super) fn write_param(out: &mut Writer<'_>, param: &ParamRow) {
     write_ty(out, param.callback_params_ty);
     write_ty(out, param.closure_this_ty);
     out.bool(param.documented);
+    out.bool(param.writes_only_into);
 }
 
 pub(super) fn read_param(input: &mut Reader<'_>, interner: &mut Interner) -> Option<ParamRow> {
@@ -168,6 +169,7 @@ pub(super) fn read_param(input: &mut Reader<'_>, interner: &mut Interner) -> Opt
         callback_params_ty: read_ty(input)?,
         closure_this_ty: read_ty(input)?,
         documented: input.bool()?,
+        writes_only_into: input.bool()?,
     })
 }
 

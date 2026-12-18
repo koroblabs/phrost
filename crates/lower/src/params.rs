@@ -215,6 +215,8 @@ impl<'p> Lowerer<'_, 'p> {
             doc_type_ref,
             doc_type_refused,
             out_type_ref,
+            // Settled by the declaration that owns the body -- see `reference_writes.rs`.
+            writes_only_into: false,
             has_default: param.default_value.is_some(),
             default_literal: param
                 .default_value

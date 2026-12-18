@@ -522,6 +522,10 @@ pub struct ParamRow {
     pub default: Option<Box<str>>,
     pub is_variadic: bool,
     pub by_reference: bool,
+    /// See [`phrost_hir::ParamData::writes_only_into`]: the `&` is how the callee reaches the
+    /// caller's container, not a promise to replace it, so what it may write back is the value it
+    /// was handed.
+    pub writes_only_into: bool,
     /// Constructor property promotion: `__construct(private readonly int $x)`. Present here because
     /// it is part of how the parameter reads, even though lowering also emits a property for it.
     pub promotion: Option<ParamPromotion>,

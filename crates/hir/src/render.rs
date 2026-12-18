@@ -434,6 +434,10 @@ impl Renderer<'_> {
                 if let Some(out) = param.out_type_ref {
                     let _ = write!(text, " -> {}", self.type_ref(out));
                 }
+                // Settled from the body, which a test at this layer is the only one to see whole.
+                if param.writes_only_into {
+                    text.push_str(" (written into)");
+                }
                 // The same rule as the tag above it: a `@param callable(A, B)` that does not reach
                 // the lowering is inert without failing anything, so the dump has to show it. As
                 // `calls(...)` rather than as a type, because the slot is what gives the arguments

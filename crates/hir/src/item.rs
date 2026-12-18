@@ -609,6 +609,10 @@ pub struct ParamData {
     pub default: Option<Box<str>>,
     pub is_variadic: bool,
     pub by_reference: bool,
+    /// Whether a by-reference parameter's body only ever writes *into* the value -- `$p[] = ...`,
+    /// `$p->x = ...` -- and never puts another value in its place. See `reference_writes.rs` in
+    /// `phrost-lower`; `false` wherever nobody looked, which is the reading every check had before.
+    pub writes_only_into: bool,
     /// Constructor property promotion: `__construct(private readonly int $x)` declares a property
     /// as a side effect of declaring a parameter. Lowering also emits a [`MemberData`] for it, so
     /// member lookup does not have to know promotion exists.

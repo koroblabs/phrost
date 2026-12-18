@@ -269,6 +269,11 @@ impl<'p> Lowerer<'_, 'p> {
             MethodBody::Concrete(block) => self.reads_own_arguments(block),
             MethodBody::Abstract(_) => false,
         };
+        // An abstract declaration has no body to say how its `&` is used, and an implementation's
+        // body says nothing about the others.
+        if let MethodBody::Concrete(block) = &method.body {
+            self.settle_reference_writes(params, block);
+        }
 
         let id = self.builder.add_member(MemberData {
             has_default: false,
