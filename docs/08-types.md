@@ -4851,3 +4851,33 @@ Left as found, and not the same question: in weak mode a `string` variable reach
 to `int` is silent, because the judgement reads weak-mode conversion -- correct for a native `int`,
 and not obviously for a native `mixed` that only a docblock narrows, where PHP converts nothing. A
 string _literal_ that is not numeric is reported either way.
+
+## `impossible-instanceof`, asked for, and the three imprecisions it named
+
+PHPStan's `instanceof.alwaysFalse`: an `instanceof` no alternative of the value can pass. Two
+classes never meet (single inheritance); a `final` class or an enum never meets what it does not
+already extend or implement, and a `final` target never meets an interface it does not implement; a
+scalar, a null or an array is never an instance. Two interfaces, and a class beside an interface it
+does not implement, can meet in a subclass nobody wrote yet, and an ancestry the index does not hold
+whole makes "unrelated" a gap rather than a fact -- both silent.
+
+On by default it found 60 sites on Symfony, WordPress and Laravel, and that was the measurement that
+put it behind a name. Some were docblocks saying less than the code handles
+(`@param string $content` tested against `View`), which PHPStan reports too while
+`treatPhpDocTypesAsCertain` is on. Three shapes were phrost's own, each harmless where a type is
+used to find a member and wrong where the claim is "never":
+
+- **A `catch` variable is not joined with what the name held before the `try`.**
+  `$e = null; try { ... } catch (\Exception $e) {}` reads as only `null` after it, because
+  `catch_binding` is scoped to the clause and the write before the `try` is the latest one the code
+  after it sees. Symfony's cache adapters write exactly this and then test
+  `$e instanceof \Exception`. This is a soundness bug in the locals, not in the check, and the next
+  thing to fix.
+- **A `$this` inside a closure the code rebinds** -- `DumpDataCollector`'s dumper callbacks.
+- **A branch whose value is unknown drops out of a join**:
+  `$result = $fake($this); if (...) { $result = new FakeProcessResult(); }` reads as only
+  `FakeProcessResult` -- the "reduction that makes an answer look more specific" form in
+  `CLAUDE.md`.
+
+Conformance: `assertions_switch_get_class_gettype_narrowing` line 72 now reported; the test still
+needs the `gettype()` arms, which need a string literal's text in the HIR. Approximation 340/349.

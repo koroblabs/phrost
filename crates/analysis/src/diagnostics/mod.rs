@@ -35,6 +35,7 @@ pub(crate) mod function;
 pub(crate) mod implementations;
 pub(crate) mod imports;
 pub(crate) mod impossible;
+mod impossible_instanceof;
 pub(crate) mod inputs;
 pub(crate) mod matches;
 pub(crate) mod member;
@@ -295,6 +296,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &collision::TraitCollision,
     &context::OutOfContext,
     &impossible::ImpossibleUse,
+    &impossible_instanceof::ImpossibleInstanceof,
     &offsets::BadStringOffset,
     &sealed::SealedParent,
     &twice::TwiceDeclared,

@@ -69,6 +69,7 @@ mod generics;
 mod hints;
 mod implementers;
 mod imports;
+mod impossible_instanceof;
 mod impossible_use;
 mod inline;
 mod iteration;
@@ -185,6 +186,7 @@ pub use self::{
     hints::ArgumentBinding,
     implementers::{Implementer, Inherits},
     imports::ImportEdit,
+    impossible_instanceof::ImpossibleInstanceof,
     impossible_use::{ImpossibleUse, UsedAs},
     inline::Inlining,
     key_kinds::ImpossibleKey,

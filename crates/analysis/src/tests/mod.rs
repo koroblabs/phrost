@@ -198,6 +198,7 @@ mod an_identity_against_a_literal;
 mod an_if_both_ways_out_of;
 mod an_input_named_by_a_read;
 mod an_input_no_signature_declares;
+mod an_instanceof_that_cannot_hold;
 mod an_interpolated_string_is_a_string;
 mod an_object_held_by_a_constant;
 mod an_object_nothing_can_extend;
