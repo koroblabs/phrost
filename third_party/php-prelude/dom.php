@@ -289,6 +289,7 @@ namespace {
          *
          * @param DOMNode|string $nodes
          */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void;
     }
 
@@ -326,11 +327,17 @@ namespace {
 
     class DOMNode
     {
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_DISCONNECTED = 0x01;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_PRECEDING = 0x02;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_FOLLOWING = 0x04;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_CONTAINS = 0x08;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_CONTAINED_BY = 0x10;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC = 0x20;
 
         /**
@@ -353,9 +360,12 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public ?DOMElement $parentElement;
 
         /**
+         * @var DOMNodeList<DOMNode>
+         *
          * @readonly
          * @var DOMNodeList<DOMNode>
          */
@@ -390,6 +400,7 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public bool $isConnected;
 
         /**
@@ -531,6 +542,7 @@ namespace {
          * distinct object or belongs to a different document. Two different objects can satisfy
          * isEqualNode without satisfying isSameNode.
          */
+        #[Mago\AvailableSince(80300)]
         public function isEqualNode(?DOMNode $otherNode): bool {}
 
         /**
@@ -590,12 +602,14 @@ namespace {
          * Returns whether other is this node itself or one of its descendants anywhere in the
          * subtree rooted at this node. Returns false when other is null.
          */
+        #[Mago\AvailableSince(80300)]
         public function contains(DOMNode|DOMNameSpaceNode|null $other): bool {}
 
         /**
          * Returns the topmost ancestor of this node: the owning DOMDocument if this node is
          * attached to one, or the highest node reachable by following parentNode otherwise.
          */
+        #[Mago\AvailableSince(80300)]
         public function getRootNode(?array $options = null): DOMNode {}
 
         /**
@@ -603,6 +617,7 @@ namespace {
          * to this node: whether it precedes or follows this node in document order, contains it or
          * is contained by it, or belongs to a disconnected tree entirely.
          */
+        #[Mago\AvailableSince(80400)]
         public function compareDocumentPosition(DOMNode $other): int {}
 
         /**
@@ -610,6 +625,7 @@ namespace {
          * PHP's control and cannot be meaningfully serialized, so this does not hand back a usable
          * property list; serializing a DOMNode is not a supported operation.
          */
+        #[Mago\AvailableSince(80100)]
         public function __sleep(): array {}
 
         /**
@@ -617,6 +633,7 @@ namespace {
          * serialized in the first place, this exists only to complete PHP's serialization protocol
          * and is not a supported way to reconstruct a node.
          */
+        #[Mago\AvailableSince(80100)]
         public function __wakeup(): void {}
     }
 
@@ -655,6 +672,7 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public bool $isConnected;
 
         /**
@@ -670,15 +688,19 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public ?DOMElement $parentElement;
 
+        #[Mago\AvailableSince(80100)]
         public function __sleep(): array {}
 
+        #[Mago\AvailableSince(80100)]
         public function __wakeup(): void {}
     }
 
     class DOMImplementation
     {
+        #[Mago\AvailableUntil(80399)]
         public function getFeature(string $feature, string $version): never {}
 
         public function hasFeature(string $feature, string $version): bool {}
@@ -743,6 +765,7 @@ namespace {
          *
          * @param DOMNode|string $nodes
          */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void {}
     }
 
@@ -933,8 +956,10 @@ namespace {
          */
         public string $tagName;
 
+        #[Mago\AvailableSince(80300)]
         public string $className;
 
+        #[Mago\AvailableSince(80300)]
         public string $id;
 
         /**
@@ -971,6 +996,7 @@ namespace {
 
         public function getAttribute(string $qualifiedName): string {}
 
+        #[Mago\AvailableSince(80300)]
         public function getAttributeNames(): array {}
 
         public function getAttributeNS(?string $namespace, string $localName): string {}
@@ -1104,6 +1130,7 @@ namespace {
          * $el->toggleAttribute('disabled', true); // always adds it
          * @endcode
          */
+        #[Mago\AvailableSince(80300)]
         public function toggleAttribute(string $qualifiedName, ?bool $force = null): bool {}
 
         /**
@@ -1166,6 +1193,7 @@ namespace {
          *
          * @param DOMNode|string $nodes
          */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void {}
 
         /**
@@ -1176,6 +1204,7 @@ namespace {
          * tree it is detached from its current location first. Returns null instead of inserting
          * when "beforebegin" or "afterend" is requested but this element currently has no parent.
          */
+        #[Mago\AvailableSince(80300)]
         public function insertAdjacentElement(string $where, DOMElement $element): ?DOMElement {}
 
         /**
@@ -1184,6 +1213,7 @@ namespace {
          * "beforebegin", "afterbegin", "beforeend", "afterend". Does nothing when "beforebegin" or
          * "afterend" is requested but this element currently has no parent.
          */
+        #[Mago\AvailableSince(80300)]
         public function insertAdjacentText(string $where, string $data): void {}
     }
 
@@ -1537,6 +1567,7 @@ namespace {
          *
          * @param DOMNode|string $nodes
          */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void {}
     }
 
@@ -1568,8 +1599,9 @@ namespace {
     /**
      * @template-covariant TNode of DOMNode
      * @implements IteratorAggregate<string, TNode>
+     * @template-implements ArrayAccess<int|string, TNode>
      */
-    class DOMNamedNodeMap implements IteratorAggregate, Countable
+    class DOMNamedNodeMap implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -1609,6 +1641,35 @@ namespace {
          * @return Iterator<string, TNode>
          */
         public function getIterator(): Iterator {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return TNode|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int|string $offset
+         * @param TNode $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     class DOMEntity extends DOMNode
@@ -1703,8 +1764,10 @@ namespace {
 
         public function registerPhpFunctions(string|array|null $restrict = null): void {}
 
+        #[Mago\AvailableSince(80400)]
         public function registerPhpFunctionNS(string $namespaceURI, string $name, callable $callable): void {}
 
+        #[Mago\AvailableSince(80400)]
         public static function quote(string $str): string {}
     }
 
@@ -1712,91 +1775,109 @@ namespace {
 }
 
 namespace Dom {
+    use ArrayAccess;
     use Countable;
     use Iterator;
     use IteratorAggregate;
     use Mago;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const INDEX_SIZE_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const STRING_SIZE_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const HIERARCHY_REQUEST_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const WRONG_DOCUMENT_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const INVALID_CHARACTER_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const NO_DATA_ALLOWED_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const NO_MODIFICATION_ALLOWED_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const NOT_FOUND_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const NOT_SUPPORTED_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const INUSE_ATTRIBUTE_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const INVALID_STATE_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const SYNTAX_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const INVALID_MODIFICATION_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const NAMESPACE_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const VALIDATION_ERR = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     /**
      * @var int
      */
     const HTML_NO_DEFAULT_NS = UNKNOWN;
 
+    #[Mago\AvailableSince(80400)]
     interface ParentNode
     {
         public function append(Node|string ...$nodes): void;
@@ -1810,6 +1891,7 @@ namespace Dom {
         public function querySelectorAll(string $selectors): NodeList;
     }
 
+    #[Mago\AvailableSince(80400)]
     interface ChildNode
     {
         public function remove(): void;
@@ -1824,6 +1906,7 @@ namespace Dom {
     /**
      * @strict-properties
      */
+    #[Mago\AvailableSince(80400)]
     class Implementation
     {
         public function createDocumentType(string $qualifiedName, string $publicId, string $systemId): DocumentType {}
@@ -1838,6 +1921,7 @@ namespace Dom {
     }
 
     /** @strict-properties */
+    #[Mago\AvailableSince(80400)]
     class Node
     {
         final private function __construct() {}
@@ -1971,8 +2055,10 @@ namespace Dom {
      * @template-covariant TNode as Node
      *
      * @template-implements IteratorAggregate<int, TNode>
+     * @template-implements ArrayAccess<int, TNode>
      */
-    class NodeList implements IteratorAggregate, Countable
+    #[Mago\AvailableSince(80400)]
+    class NodeList implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -1990,13 +2076,43 @@ namespace Dom {
          * @return TNode
          */
         public function item(int $index): ?Node {}
+
+        /**
+         * @param int $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int $offset
+         *
+         * @return TNode|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int $offset
+         * @param TNode $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     /**
      * @implements IteratorAggregate<array-key, Attr>
+     * @template-implements ArrayAccess<int|string, Attr>
      */
     #[Mago\AvailableSince(80400)]
-    class NamedNodeMap implements IteratorAggregate, Countable
+    class NamedNodeMap implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -2015,11 +2131,41 @@ namespace Dom {
          * @return Iterator<array-key, Attr>
          */
         public function getIterator(): Iterator {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return Attr|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int|string $offset
+         * @param Attr $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     /**
      * @implements IteratorAggregate<string, Entity|Notation>
      */
+    #[Mago\AvailableSince(80400)]
     class DtdNamedNodeMap implements IteratorAggregate, Countable
     {
         /**
@@ -2043,9 +2189,10 @@ namespace Dom {
 
     /**
      * @implements IteratorAggregate<array-key, Element>
+     * @template-implements ArrayAccess<int|string, Element>
      */
     #[Mago\AvailableSince(80400)]
-    class HTMLCollection implements IteratorAggregate, Countable
+    class HTMLCollection implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -2062,8 +2209,38 @@ namespace Dom {
          * @return Iterator<array-key, Element>
          */
         public function getIterator(): Iterator {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return Element|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int|string $offset
+         * @param Element $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
+    #[Mago\AvailableSince(80400)]
     enum AdjacentPosition: string
     {
         case BeforeBegin = 'beforebegin';
@@ -2072,16 +2249,19 @@ namespace Dom {
         case AfterEnd = 'afterend';
     }
 
+    #[Mago\AvailableSince(80400)]
     class Element extends Node implements ParentNode, ChildNode
     {
         /**
          * @readonly
          */
+        #[\Mago\AvailableSince(80500)]
         public HTMLCollection $children;
 
         #[\Mago\AvailableSince(80500)]
         public string $outerHTML;
 
+        #[\Mago\AvailableSince(80500)]
         public function getElementsByClassName(string $classNames): HTMLCollection {}
 
         #[\Mago\AvailableSince(80500)]
@@ -2229,6 +2409,7 @@ namespace Dom {
     #[Mago\AvailableSince(80400)]
     class HTMLElement extends Element {}
 
+    #[Mago\AvailableSince(80400)]
     class Attr extends Node
     {
         /**
@@ -2268,6 +2449,7 @@ namespace Dom {
         public function rename(?string $namespaceURI, string $qualifiedName): void {}
     }
 
+    #[Mago\AvailableSince(80400)]
     class CharacterData extends Node implements ChildNode
     {
         /**
@@ -2306,6 +2488,7 @@ namespace Dom {
         public function replaceWith(Node|string ...$nodes): void {}
     }
 
+    #[Mago\AvailableSince(80400)]
     class Text extends CharacterData
     {
         public function splitText(int $offset): Text {}
@@ -2316,8 +2499,10 @@ namespace Dom {
         public string $wholeText;
     }
 
+    #[Mago\AvailableSince(80400)]
     class CDATASection extends Text {}
 
+    #[Mago\AvailableSince(80400)]
     class ProcessingInstruction extends CharacterData
     {
         /**
@@ -2326,8 +2511,10 @@ namespace Dom {
         public string $target;
     }
 
+    #[Mago\AvailableSince(80400)]
     class Comment extends CharacterData {}
 
+    #[Mago\AvailableSince(80400)]
     class DocumentType extends Node implements ChildNode
     {
         /**
@@ -2369,11 +2556,13 @@ namespace Dom {
         public function replaceWith(Node|string ...$nodes): void {}
     }
 
+    #[Mago\AvailableSince(80400)]
     class DocumentFragment extends Node implements ParentNode
     {
         /**
          * @readonly
          */
+        #[\Mago\AvailableSince(80500)]
         public HTMLCollection $children;
 
         /**
@@ -2404,6 +2593,7 @@ namespace Dom {
         public function querySelectorAll(string $selectors): NodeList {}
     }
 
+    #[Mago\AvailableSince(80400)]
     class Entity extends Node
     {
         /**
@@ -2422,8 +2612,10 @@ namespace Dom {
         public ?string $notationName;
     }
 
+    #[Mago\AvailableSince(80400)]
     class EntityReference extends Node {}
 
+    #[Mago\AvailableSince(80400)]
     class Notation extends Node
     {
         /**
@@ -2437,13 +2629,16 @@ namespace Dom {
         public string $systemId;
     }
 
+    #[Mago\AvailableSince(80400)]
     abstract class Document extends Node implements ParentNode
     {
         /**
          * @readonly
          */
+        #[\Mago\AvailableSince(80500)]
         public HTMLCollection $children;
 
+        #[\Mago\AvailableSince(80500)]
         public function getElementsByClassName(string $classNames): HTMLCollection {}
 
         /**
@@ -2643,6 +2838,7 @@ namespace Dom {
         public function getIterator(): Iterator {}
     }
 
+    #[Mago\AvailableSince(80400)]
     final readonly class NamespaceInfo
     {
         public ?string $prefix;
@@ -2652,6 +2848,7 @@ namespace Dom {
         private function __construct() {}
     }
 
+    #[Mago\AvailableSince(80400)]
     final class XPath
     {
         /**
@@ -2677,8 +2874,10 @@ namespace Dom {
 
         public function registerPhpFunctionNS(string $namespaceURI, string $name, callable $callable): void {}
 
+        #[Mago\AvailableSince(80400)]
         public static function quote(string $str): string {}
     }
 
+    #[Mago\AvailableSince(80400)]
     function import_simplexml(object $node): Element {}
 }

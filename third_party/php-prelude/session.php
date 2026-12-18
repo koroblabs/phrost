@@ -112,6 +112,9 @@ class SessionHandler implements SessionHandlerInterface, SessionIdInterface
      */
     public function read(string $id): string|false {}
 
+    #[Mago\AvailableSince(80600)]
+    public function validateId(string $id): bool {}
+
     /**
      * Stores $data for session $id by delegating to PHP's built-in save handler. Returns true on
      * success, false on failure.
@@ -293,6 +296,8 @@ function session_commit(): bool {}
  * Returns the current session state: PHP_SESSION_DISABLED if sessions are disabled entirely,
  * PHP_SESSION_NONE if sessions are enabled but none is currently active, or PHP_SESSION_ACTIVE if a
  * session has been started.
+ *
+ * @return 0|1|2
  */
 function session_status(): int {}
 

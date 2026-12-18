@@ -18,6 +18,7 @@ const DATE_ISO8601 = "Y-m-d\\TH:i:sO";
 /**
  * @var non-empty-string
  */
+#[Mago\AvailableSince(80200)]
 const DATE_ISO8601_EXPANDED = "X-m-d\\TH:i:sP";
 
 /**
@@ -155,7 +156,7 @@ function time(): int {}
  * $year = 1900 + localtime(time(), true)['tm_year'];
  * @endcode
  *
- * @return array<int|string, int>
+ * @return ($associative is true ? array{tm_sec: int, tm_min: int, tm_hour: int, tm_mday: int, tm_mon: int, tm_year: int, tm_wday: int, tm_yday: int, tm_isdst: int} : ($associative is false ? list{int, int, int, int, int, int, int, int, int} : array{tm_sec: int, tm_min: int, tm_hour: int, tm_mday: int, tm_mon: int, tm_year: int, tm_wday: int, tm_yday: int, tm_isdst: int}|list{int, int, int, int, int, int, int, int, int}))
  */
 function localtime(?int $timestamp = null, bool $associative = false): array {}
 
@@ -185,6 +186,8 @@ function getdate(?int $timestamp = null): array {}
 /**
  * Creates a new DateTime instance from a textual date and time description, the procedural
  * equivalent of new DateTime(). Returns false if $datetime cannot be parsed.
+ *
+ * @return ($datetime is 'now' ? DateTime : DateTime|false)
  */
 function date_create(string $datetime = 'now', ?DateTimeZone $timezone = null): DateTime|false {}
 
@@ -192,6 +195,8 @@ function date_create(string $datetime = 'now', ?DateTimeZone $timezone = null): 
  * Parses a date/time string into a new DateTimeImmutable object, optionally in the given timezone.
  * Unlike constructing DateTimeImmutable directly, it returns false on an unparseable string instead
  * of throwing.
+ *
+ * @return ($datetime is 'now' ? DateTimeImmutable : DateTimeImmutable|false)
  */
 function date_create_immutable(string $datetime = 'now', ?DateTimeZone $timezone = null): DateTimeImmutable|false {}
 
@@ -524,6 +529,7 @@ interface DateTimeInterface
     public const string ISO8601 = DATE_ISO8601;
 
     /** @var non-empty-string */
+    #[Mago\AvailableSince(80200)]
     public const string ISO8601_EXPANDED = DATE_ISO8601_EXPANDED;
 
     /** @var non-empty-string */
@@ -585,6 +591,7 @@ interface DateTimeInterface
     /**
      * Returns the microseconds component of the time, in the range 0 to 999999.
      */
+    #[Mago\AvailableSince(80400)]
     public function getMicrosecond(): int;
 
     /**
@@ -598,18 +605,21 @@ interface DateTimeInterface
      * Restores the object's internal state when it is unserialized; called automatically by PHP and
      * not meant to be invoked directly.
      */
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void;
 
     /**
      * Returns the data PHP uses to represent the object when it is passed to serialize(); called
      * automatically and not meant to be invoked directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array;
 
     /**
      * Restores the object's state from the array produced by __serialize(); called automatically by
      * PHP during unserialize() and not meant to be invoked directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void;
 }
 
@@ -629,18 +639,21 @@ class DateTime implements DateTimeInterface
      * Returns the data PHP uses to represent the object when it is passed to serialize(); called
      * automatically and not meant to be invoked directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
     /**
      * Restores the object's state from the array produced by __serialize(); called automatically by
      * PHP during unserialize() and not meant to be invoked directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     /**
      * Restores the object's internal state when it is unserialized; called automatically by PHP and
      * not meant to be invoked directly.
      */
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     /**
@@ -833,6 +846,7 @@ class DateTimeImmutable implements DateTimeInterface
      * reconstruct an equivalent object. Called automatically when the object is serialized, for
      * example by serialize(); not normally called directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
     /**
@@ -840,6 +854,7 @@ class DateTimeImmutable implements DateTimeInterface
      * Called automatically by PHP when unserializing a serialized DateTimeImmutable; not normally
      * called directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -847,6 +862,7 @@ class DateTimeImmutable implements DateTimeInterface
      * serialization. Because DateTimeImmutable defines __serialize() and __unserialize(), this
      * method is not actually invoked; those two take precedence.
      */
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     /**
@@ -907,8 +923,6 @@ class DateTimeImmutable implements DateTimeInterface
      * Returns the timezone associated with this date-time.
      *
      * @psalm-mutation-free
-     *
-     * @psalm-ignore-falsable-return
      */
     public function getTimezone(): DateTimeZone {}
 
@@ -1178,6 +1192,7 @@ class DateTimeZone
      * reconstruct an equivalent object. Called automatically when the object is serialized, for
      * example by serialize(); not normally called directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
     /**
@@ -1185,6 +1200,7 @@ class DateTimeZone
      * Called automatically by PHP when unserializing a serialized DateTimeZone; not normally called
      * directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -1192,6 +1208,7 @@ class DateTimeZone
      * serialization. Because DateTimeZone defines __serialize() and __unserialize(), this method is
      * not actually invoked; those two take precedence.
      */
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     /**
@@ -1222,10 +1239,13 @@ class DateInterval
 
     public function format(string $format): string {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     public static function __set_state(array $array): DateInterval {}
@@ -1236,8 +1256,9 @@ class DateInterval
  */
 class DatePeriod implements IteratorAggregate
 {
-    public const int EXCLUDE_START_DATE = UNKNOWN;
-    public const int INCLUDE_END_DATE = UNKNOWN;
+    public const int EXCLUDE_START_DATE = 1;
+    #[Mago\AvailableSince(80200)]
+    public const int INCLUDE_END_DATE = 2;
 
     /**
      * @readonly
@@ -1272,8 +1293,10 @@ class DatePeriod implements IteratorAggregate
     /**
      * @readonly
      */
+    #[Mago\AvailableSince(80200)]
     public bool $include_end_date;
 
+    #[Mago\AvailableSince(80300)]
     public static function createFromISO8601String(string $specification, int $options = 0): static {}
 
     /**
@@ -1311,6 +1334,7 @@ class DatePeriod implements IteratorAggregate
      * reconstruct an equivalent object. Called automatically when the object is serialized, for
      * example by serialize(); not normally called directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
     /**
@@ -1318,6 +1342,7 @@ class DatePeriod implements IteratorAggregate
      * Called automatically by PHP when unserializing a serialized DatePeriod; not normally called
      * directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -1325,6 +1350,7 @@ class DatePeriod implements IteratorAggregate
      * serialization. Because DatePeriod defines __serialize() and __unserialize(), this method is
      * not actually invoked; those two take precedence.
      */
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     /**
@@ -1344,12 +1370,16 @@ class DatePeriod implements IteratorAggregate
 #[Mago\AvailableSince(80300)]
 class DateError extends Error {}
 
+#[Mago\AvailableSince(80300)]
 class DateObjectError extends DateError {}
 
+#[Mago\AvailableSince(80300)]
 class DateRangeError extends DateError {}
 
+#[Mago\AvailableSince(80300)]
 class DateException extends Exception {}
 
+#[Mago\AvailableSince(80300)]
 class DateInvalidTimeZoneException extends DateException {}
 
 #[Mago\AvailableSince(80300)]
@@ -1358,6 +1388,8 @@ class DateInvalidOperationException extends DateException {}
 #[Mago\AvailableSince(80300)]
 class DateMalformedStringException extends DateException {}
 
+#[Mago\AvailableSince(80300)]
 class DateMalformedIntervalStringException extends DateException {}
 
+#[Mago\AvailableSince(80300)]
 class DateMalformedPeriodStringException extends DateException {}

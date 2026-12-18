@@ -307,6 +307,7 @@ class XMLWriter
 
     public function openMemory(): bool {}
 
+    #[Mago\AvailableSince(80400)]
     public static function toMemory(): static {}
 
     /** @param resource $stream */

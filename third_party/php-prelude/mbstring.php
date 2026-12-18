@@ -21,6 +21,7 @@ const MB_CASE_TITLE_SIMPLE = 6;
 #[Mago\AvailableSince(70300)]
 const MB_CASE_FOLD_SIMPLE = 7;
 
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 const MB_ONIGURUMA_VERSION = '6.9.9';
 
 /**
@@ -123,7 +124,7 @@ function mb_substitute_character(string|int|null $substitute_character = null): 
  *
  * @pure
  */
-function mb_parse_str(string $string, array &$result): bool {}
+function mb_parse_str(string $string, &$result): bool {}
 
 /**
  * Serves as the output-buffering callback behind mbstring's HTTP output conversion, converting
@@ -315,7 +316,7 @@ function mb_strimwidth(
  * from_encoding is omitted, the source encoding is detected from the encodings configured for
  * detection rather than assumed. Returns false if the conversion fails.
  *
- * @param string|array<string> $string
+ * @param string|array $string
  * @param string|array<string>|null $from_encoding
  *
  * @return ($string is string ? string|false : array|false)
@@ -478,7 +479,7 @@ function mb_get_info(string $type = 'all'): array|string|int|false|null {}
  * omitted, returning false as soon as it finds a malformed byte sequence rather than raising an
  * error.
  *
- * @param string|string[]|null $value
+ * @param string|array|null $value
  *
  * @pure
  */
@@ -488,6 +489,7 @@ function mb_check_encoding(array|string|null $value = null, ?string $encoding = 
  * Gets or sets the character encoding used internally by the mbstring regular expression functions
  * (the mb_ereg family), independently of mb_internal_encoding.
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_regex_encoding(?string $encoding = null): string|bool {}
 
 /**
@@ -496,6 +498,7 @@ function mb_regex_encoding(?string $encoding = null): string|bool {}
  * null. Each character in the option string switches on one flag, for example "i" for case-
  * insensitive matching.
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_regex_set_options(?string $options = null): string {}
 
 /**
@@ -511,6 +514,7 @@ function mb_regex_set_options(?string $options = null): string {}
  *
  * @param string[] &$matches
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg(string $pattern, string $string, &$matches = null): bool {}
 
 /**
@@ -520,6 +524,7 @@ function mb_ereg(string $pattern, string $string, &$matches = null): bool {}
  *
  * @param string[] &$matches
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_eregi(string $pattern, string $string, &$matches = null): bool {}
 
 /**
@@ -529,6 +534,7 @@ function mb_eregi(string $pattern, string $string, &$matches = null): bool {}
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_replace(
     string $pattern,
     string $replacement,
@@ -545,6 +551,7 @@ function mb_ereg_replace(
  * mb_ereg_replace_callback('[a-z]+', fn($m) => strtoupper($m[0]), $text);
  * @endcode
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_replace_callback(
     string $pattern,
     callable $callback,
@@ -559,6 +566,7 @@ function mb_ereg_replace_callback(
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_eregi_replace(
     string $pattern,
     string $replacement,
@@ -574,6 +582,7 @@ function mb_eregi_replace(
  * @return string[]|false
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_split(string $pattern, string $string, int $limit = -1): array|false {}
 
 /**
@@ -583,6 +592,7 @@ function mb_split(string $pattern, string $string, int $limit = -1): array|false
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_match(string $pattern, string $string, ?string $options = null): bool {}
 
 /**
@@ -592,6 +602,7 @@ function mb_ereg_match(string $pattern, string $string, ?string $options = null)
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search(?string $pattern = null, ?string $options = null): bool {}
 
 /**
@@ -604,6 +615,7 @@ function mb_ereg_search(?string $pattern = null, ?string $options = null): bool 
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search_pos(?string $pattern = null, ?string $options = null): array|false {}
 
 /**
@@ -616,6 +628,7 @@ function mb_ereg_search_pos(?string $pattern = null, ?string $options = null): a
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search_regs(?string $pattern = null, ?string $options = null): array|false {}
 
 /**
@@ -623,6 +636,7 @@ function mb_ereg_search_regs(?string $pattern = null, ?string $options = null): 
  * optionally installing a default regular expression pattern and options that later calls will use
  * if they omit their own.
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search_init(string $string, ?string $pattern = null, ?string $options = null): bool {}
 
 /**
@@ -635,6 +649,7 @@ function mb_ereg_search_init(string $string, ?string $pattern = null, ?string $o
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search_getregs(): array|false {}
 
 /**
@@ -644,6 +659,7 @@ function mb_ereg_search_getregs(): array|false {}
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search_getpos(): int {}
 
 /**
@@ -652,6 +668,7 @@ function mb_ereg_search_getpos(): int {}
  *
  * @pure
  */
+#[Deprecated(since: '8.6', message: 'because the underlying library is no longer maintained')]
 function mb_ereg_search_setpos(int $offset): bool {}
 
 /**
@@ -695,6 +712,7 @@ function mb_scrub(string $string, ?string $encoding = null): string {}
  * @pure
  * @deprecated
  */
+#[Mago\AvailableUntil(70499)]
 function mbereg_search_setpos($position) {}
 
 /**
@@ -735,6 +753,7 @@ function mb_ucfirst(string $string, ?string $encoding = null): string {}
  * $encoding, or the internal encoding if omitted, rather than treating the first byte as the first
  * character.
  */
+#[Mago\AvailableSince(80400)]
 function mb_lcfirst(string $string, ?string $encoding = null): string {}
 
 /**
@@ -742,6 +761,7 @@ function mb_lcfirst(string $string, ?string $encoding = null): string {}
  * Without $characters it trims a broader, Unicode-aware notion of whitespace than trim()'s fixed
  * set of ASCII characters.
  */
+#[Mago\AvailableSince(80400)]
 function mb_trim(string $string, ?string $characters = null, ?string $encoding = null): string {}
 
 /**
@@ -757,4 +777,5 @@ function mb_ltrim(string $string, ?string $characters = null, ?string $encoding 
  * Strips whitespace — or the characters listed in $characters — from the end of a multibyte string,
  * treating string according to encoding (or the internal encoding if omitted).
  */
+#[Mago\AvailableSince(80400)]
 function mb_rtrim(string $string, ?string $characters = null, ?string $encoding = null): string {}

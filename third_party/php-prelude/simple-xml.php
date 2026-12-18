@@ -1,5 +1,6 @@
 <?php
 
+#[AllowDynamicProperties]
 class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator, Stringable, RecursiveIterator
 {
     /**
@@ -30,12 +31,14 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
      *     // one iteration per <item> child
      * }
      * @endcode
-     *
-     * @param string $name child name
-     *
-     * @return static
      */
-    private function __get($name) {}
+    public function __get(string $name): static {}
+
+    public function __set(string $name, string|int|float|bool|null|SimpleXMLElement $value): void {}
+
+    public function __isset(string $name): bool {}
+
+    public function __unset(string $name): void {}
 
     /**
      * Returns the well-formed XML representation of this element and its children as a string. Pass
@@ -55,7 +58,7 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
      * elements. Returns an empty array if nothing matches, and false if the expression could not be
      * evaluated.
      *
-     * @return list<SimpleXMLElement>|false|null
+     * @return list<static>|false|null
      */
     public function xpath(string $expression): array|false|null {}
 
@@ -129,6 +132,9 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
      */
     public function __toString(): string {}
 
+    #[Mago\AvailableSince(80300)]
+    public function __debugInfo(): ?array {}
+
     /**
      * Returns the number of child elements of this node. Called by PHP when the object is passed to
      * count().
@@ -160,7 +166,7 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
      *
      * @param string|int $offset
      *
-     * @return static
+     * @return static|null
      */
     public function offsetGet($offset) {}
 
@@ -201,10 +207,8 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
      * Returns the child element the internal pointer currently points to, or null if the pointer is
      * not on a valid element. Called by PHP to obtain the value on each iteration of a foreach
      * loop.
-     *
-     * @return SimpleXMLElement|null
      */
-    public function current(): ?static {}
+    public function current(): static {}
 
     /**
      * Returns the tag name of the child element the internal pointer currently points to. Called by
@@ -229,6 +233,8 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
      * Returns the children of the element the iterator currently points to, for recursive
      * iteration, or null if it has none. Called by PHP after hasChildren() returns true, to
      * continue iterating one level deeper.
+     *
+     * @return static|null
      */
     public function getChildren(): ?SimpleXMLElement {}
 }

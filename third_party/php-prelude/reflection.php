@@ -136,6 +136,7 @@ final class ReflectionGenerator
      *
      * @pure
      */
+    #[Mago\AvailableSince(80400)]
     public function isClosed(): bool {}
 }
 
@@ -402,7 +403,7 @@ class ReflectionZendExtension implements Reflector
 }
 
 /**
- * @template T of object
+ * @template-covariant T of object
  */
 class ReflectionAttribute implements Reflector
 {
@@ -411,6 +412,7 @@ class ReflectionAttribute implements Reflector
      *
      * @readonly
      */
+    #[Mago\AvailableSince(80400)]
     public string $name;
 
     public const IS_INSTANCEOF = 2;
@@ -420,6 +422,7 @@ class ReflectionAttribute implements Reflector
     /**
      * Returns a formatted textual summary of the attribute, including its class name and arguments.
      */
+    #[Mago\AvailableSince(80100)]
     public function __toString(): string {}
 
     /**
@@ -428,6 +431,24 @@ class ReflectionAttribute implements Reflector
      * @pure
      */
     public function getName(): string {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function inNamespace(): bool {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function getNamespaceName(): string {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function getShortName(): string {}
 
     /**
      * Returns a bitmask identifying what kind of declaration the attribute is attached to, made up
@@ -485,18 +506,14 @@ class ReflectionClassConstant implements Reflector
      */
     public string $class;
 
-    /**
-     * @readonly
-     */
-    public bool $isFinal;
-
     public const IS_PUBLIC = 1;
 
     public const IS_PROTECTED = 2;
 
     public const IS_PRIVATE = 4;
 
-    public const IS_FINAL = 5;
+    #[Mago\AvailableSince(80100)]
+    public const IS_FINAL = 32;
 
     /**
      * @param class-string<T>|T $class
@@ -582,7 +599,7 @@ class ReflectionClassConstant implements Reflector
      * $constant->getAttributes(SomeAttribute::class, ReflectionAttribute::IS_INSTANCEOF);
      * @endcode
      *
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      * @param int $flags
@@ -653,11 +670,13 @@ enum PropertyHookType: string
  */
 class ReflectionProperty implements Reflector
 {
-    #[Mago\AvailableSince(80400)]
+    #[Mago\AvailableSince(80500)]
     public function getMangledName(): string {}
 
+    #[Mago\AvailableSince(80400)]
     public const IS_ABSTRACT = 64;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_VIRTUAL = 512;
 
     public const IS_STATIC = 16;
@@ -668,12 +687,16 @@ class ReflectionProperty implements Reflector
 
     public const IS_PRIVATE = 4;
 
+    #[Mago\AvailableSince(80100)]
     public const IS_READONLY = 128;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_PROTECTED_SET = 2048;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_PRIVATE_SET = 4096;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_FINAL = 32;
 
     /**
@@ -870,7 +893,7 @@ class ReflectionProperty implements Reflector
      * $prop->getAttributes(SomeInterface::class, ReflectionAttribute::IS_INSTANCEOF);
      * @endcode
      *
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      * @param int $flags
@@ -979,11 +1002,13 @@ class ReflectionProperty implements Reflector
     #[Mago\AvailableSince(80400)]
     public function skipLazyInitialization(object $object): void {}
 
+    #[Mago\AvailableSince(80400)]
     public function isDynamic(): bool {}
 
     /**
      * Returns whether the property is declared final, so that a subclass cannot redeclare it.
      */
+    #[Mago\AvailableSince(80400)]
     public function isFinal(): bool {}
 
     /**
@@ -992,19 +1017,20 @@ class ReflectionProperty implements Reflector
      *
      * @param T $object
      */
+    #[Mago\AvailableSince(80400)]
     public function isLazy(object $object): bool {}
 
     /**
      * @param T $object
      */
     #[Mago\AvailableSince(80600)]
-    public function isReadable(?object $object = null): bool {}
+    public function isReadable(?string $scope, ?object $object = null): bool {}
 
     /**
      * @param T $object
      */
     #[Mago\AvailableSince(80600)]
-    public function isWriteable(?object $object = null): bool {}
+    public function isWritable(?string $scope, ?object $object = null): bool {}
 }
 
 final class ReflectionReference
@@ -1045,8 +1071,8 @@ final class ReflectionReference
     private function __clone(): void {}
 }
 
-#[Mago\AvailableSince(80500)]
-final class ReflectionConstant implements Reflector
+#[Mago\AvailableSince(80400)]
+class ReflectionConstant implements Reflector
 {
     #[Mago\AvailableSince(80500)]
     public function getFileName(): string|false {}
@@ -1080,6 +1106,9 @@ final class ReflectionConstant implements Reflector
      * Returns the constant's full name, including its namespace prefix if it has one.
      */
     public function getName(): string {}
+
+    #[Mago\AvailableSince(80600)]
+    public function inNamespace(): bool {}
 
     /**
      * Returns the namespace portion of the constant's name, or an empty string if the constant is
@@ -1135,6 +1164,12 @@ class ReflectionParameter implements Reflector
      * use.
      */
     public function __toString(): string {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function getDocComment(): string|false {}
 
     /**
      * Returns the parameter's name, without the leading dollar sign or any type hint.
@@ -1204,27 +1239,25 @@ class ReflectionParameter implements Reflector
     public function getType(): ReflectionNamedType|ReflectionUnionType|ReflectionIntersectionType|null {}
 
     /**
+     * Reports whether the parameter's declared type is exactly array.
+     *
      * @pure
      */
     #[Deprecated(
         since: '8.0',
         reason: 'Use ReflectionParameter::getType() and the ReflectionType APIs should be used instead.',
     )]
-    /**
-     * Reports whether the parameter's declared type is exactly array.
-     */
     public function isArray(): bool {}
 
     /**
+     * Reports whether the parameter's declared type is exactly callable.
+     *
      * @pure
      */
     #[Deprecated(
         since: '8.0',
         reason: 'Use ReflectionParameter::getType() and the ReflectionType APIs should be used instead.',
     )]
-    /**
-     * Reports whether the parameter's declared type is exactly callable.
-     */
     public function isCallable(): bool {}
 
     /**
@@ -1330,7 +1363,7 @@ class ReflectionParameter implements Reflector
      * ReflectionAttribute::IS_INSTANCEOF, $name is matched against attributes whose class is an
      * instance of it, rather than requiring an exact match.
      *
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      * @param int $flags
@@ -1428,7 +1461,6 @@ abstract class ReflectionFunctionAbstract implements Reflector
      *
      * @pure
      */
-    #[Mago\AvailableSince(80100)]
     public function getClosureCalledClass(): ?ReflectionClass {}
 
     /**
@@ -1506,7 +1538,7 @@ abstract class ReflectionFunctionAbstract implements Reflector
      * Returns the function's parameters, as a list of ReflectionParameter instances in declaration
      * order.
      *
-     * @return ReflectionParameter[]
+     * @return list<ReflectionParameter>
      *
      * @pure
      */
@@ -1563,7 +1595,7 @@ abstract class ReflectionFunctionAbstract implements Reflector
      * ReflectionAttribute::IS_INSTANCEOF, $name is matched against attributes whose class is an
      * instance of it, rather than requiring an exact match.
      *
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      *
@@ -1608,6 +1640,7 @@ abstract class ReflectionFunctionAbstract implements Reflector
      *
      * @pure
      */
+    #[Mago\AvailableSince(80100)]
     public function isStatic(): bool {}
 
     /**
@@ -1645,6 +1678,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract
     /**
      * Reports whether the function was disabled through the disable_functions directive. The method
      * is deprecated and on current PHP versions always returns false.
+     *
      * @pure
      */
     #[\Deprecated(since: '8.0', reason: 'ReflectionFunction can no longer be constructed for disabled functions.')]
@@ -1693,6 +1727,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract
      *
      * @pure
      */
+    #[Mago\AvailableSince(80200)]
     public function isAnonymous(): bool {}
 }
 
@@ -1894,7 +1929,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract
      *
      * @pure
      */
-    #[Mago\AvailableSince(80100)]
+    #[Mago\AvailableSince(80200)]
     public function hasPrototype(): bool {}
 
     /**
@@ -1922,11 +1957,14 @@ class ReflectionClass implements Reflector
 
     public const IS_FINAL = 32;
 
+    #[Mago\AvailableSince(80200)]
     public const IS_READONLY = 65536;
 
-    public const int SKIP_INITIALIZATION_ON_SERIALIZE = 0;
+    #[Mago\AvailableSince(80400)]
+    public const int SKIP_INITIALIZATION_ON_SERIALIZE = 8;
 
-    public const int SKIP_DESTRUCTOR = 0;
+    #[Mago\AvailableSince(80400)]
+    public const int SKIP_DESTRUCTOR = 16;
 
     /**
      * Constructs a ReflectionClass for a given class, accepting either the class name as a string
@@ -2276,7 +2314,7 @@ class ReflectionClass implements Reflector
      *
      * @pure
      *
-     * @assert-if-true T $object
+     * @assert-if-true =T $object
      */
     public function isInstance(object $object): bool {}
 
@@ -2308,6 +2346,7 @@ class ReflectionClass implements Reflector
      * Creates a new instance of the class and invokes its constructor, identically to newInstance
      * except that the constructor arguments are passed as a single array rather than as a variadic
      * argument list.
+     *
      * @return T
      *
      * @throws ReflectionException
@@ -2317,6 +2356,7 @@ class ReflectionClass implements Reflector
     /**
      * Returns a ReflectionClass for the class's immediate parent, or false if the class has no
      * parent.
+     *
      * @pure
      */
     public function getParentClass(): ReflectionClass|false {}
@@ -2326,6 +2366,7 @@ class ReflectionClass implements Reflector
      * answers false when the given class is the reflected class itself — this checks strict
      * ancestry, not equality — so it is not equivalent to an instanceof check against the same
      * class.
+     *
      * @pure
      */
     public function isSubclassOf(ReflectionClass|string $class): bool {}
@@ -2437,7 +2478,7 @@ class ReflectionClass implements Reflector
      * $class->getAttributes(SomeAttribute::class, ReflectionAttribute::IS_INSTANCEOF);
      * @endcode
      *
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      *
@@ -2466,6 +2507,8 @@ class ReflectionClass implements Reflector
      * first accessed, at which point $initializer is called with the instance to populate them.
      * $options is a bitmask of flags governing the object's behaviour before that first access,
      * such as under serialisation or destruction, and defaults to none.
+     *
+     * @return T
      */
     #[Mago\AvailableSince(80400)]
     public function newLazyGhost(callable $initializer, int $options = 0): object {}
@@ -2559,6 +2602,8 @@ class ReflectionObject extends ReflectionClass
 #[Mago\AvailableSince(80100)]
 class ReflectionEnum extends ReflectionClass
 {
+    public function __construct(object|string $objectOrClass) {}
+
     /**
      * Reports whether the enum declares a case with the given name.
      */

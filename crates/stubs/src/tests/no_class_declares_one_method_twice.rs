@@ -139,18 +139,17 @@ fn functions_declared_twice(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The functions the set still declares twice, which is every one the published set does but
-/// `setrawcookie`.
+/// No function is declared twice any more.
 ///
-/// That one was two real forms -- the seven positional parameters, and a name, a value and an
-/// array of options -- and the first is what a call is read against, so the options form was
-/// reported as an array handed to an `int`. It is one declaration now, `array|int` in the third
-/// position, which is how the set already writes `setcookie`.
+/// The set used to declare six twice. One was `setrawcookie`, which had two real forms: the seven
+/// positional parameters, and a name, a value and an array of options. A call is read against the
+/// first form, so the options form was reported as an array handed to an `int`. Upstream merged
+/// the two into one declaration in 1.67.0, with `array|int` in the third position, after this set
+/// had already done so locally. The other five came from upstream's generator repeating itself.
+/// Three were the same signature twice, and `pg_jit` and `ldap_exop_sync` had a first copy that is
+/// the one PHP documents. Upstream removed all five in the same release.
 ///
-/// The five left are the generator repeating itself rather than an overload: three are the same
-/// signature twice, and for `pg_jit` and `ldap_exop_sync` the first copy is the one PHP documents
-/// and the one that is read. They cost nothing in use, so they are listed rather than edited --
-/// and a sixth appearing, or `setrawcookie` coming back, moves this.
+/// So the expectation is empty, and a function declared twice in a later release makes it fail.
 #[test]
 fn the_functions_the_set_still_declares_twice_are_these() {
     let mut found = String::new();
@@ -160,12 +159,5 @@ fn the_functions_the_set_still_declares_twice_are_these() {
         }
     }
 
-    expect![[r#"
-        ldap.php: ldap_exop_sync x2
-        pgsql.php: pg_change_password x2
-        pgsql.php: pg_jit x2
-        pgsql.php: pg_result_memory_size x2
-        pgsql.php: pg_socket_poll x2
-    "#]]
-    .assert_eq(&found);
+    expect![""].assert_eq(&found);
 }

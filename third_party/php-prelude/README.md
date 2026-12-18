@@ -7,7 +7,7 @@ unresolvable — and the index has no fallback that would hide it.
 
 ## Provenance
 
-Vendored from [mago](https://github.com/carthage-software/mago) `mago-prelude` 1.60.1
+Vendored from [mago](https://github.com/carthage-software/mago) `mago-prelude` 1.67.0
 (`assets/extensions/*.php` plus `assets/mago.php`), licensed MIT OR Apache-2.0 — the same terms as
 this project.
 
@@ -21,7 +21,7 @@ found the normal state.
 that what this project changed is an artifact rather than a memory:
 
 ```
-just stubs-diff     the whole local delta -- 9 843 lines across 31 files
+just stubs-diff     the whole local delta -- 9 755 lines across 29 files
 just stubs-accept   re-record it after a deliberate edit
 ```
 
@@ -87,6 +87,49 @@ Measured over the findings of nine corpora: Symfony **-10** (the persistent curl
 **+3** on Symfony and Laravel from `Exception::$message` and `$code` being typed at last: two test
 doubles that write a `?string` or a `'HY000'` into them, which PHPStan reports with the same stubs.
 Every other corpus and the reference project unchanged. The set's own 86 findings are the same 86.
+
+1.60.1 to 1.67.0 was ten times that: 6 300 lines across 56 files and four new ones, PHP 8.6's
+`Io\Poll`, `Openssl\Psk`, `Snmp` enums and `Time` exceptions, every one inside a namespace of its own.
+Most of it is upstream catching up with what this set had already done: `RedisCluster` with its four
+`FAILOVER_*` constants, `setrawcookie()`'s options form, the five functions declared twice, the
+four `asort()`/`ksort()` methods that carried two docblocks, `OpenSSLCertificate|string` on the three certificate
+parameters, `sha1()` and `md5()` as `non-falsy-string`, and `@param-out` on `str_replace()`'s count.
+Each of those has left the delta, which went from 9 843 lines to 9 755 even with the step's
+additions.
+
+It is also the step that broke the merge procedure below. `phar.php` was rearranged --
+`PharData` now extends `RecursiveDirectoryIterator` and declares its own methods, rather than
+inheriting `Phar`'s -- and `git merge-file` merged it *without one conflict*, putting
+`decompress()`'s neighbour's summary on `decompress()` and fifteen more like it. The same thing
+happened wherever upstream inserted a declaration beside one this set had described: `ZipArchive`'s
+new `openString()` took `close()`'s summary, and so did methods in seven other files. Thirty-one
+misplaced summaries, none of which a conflict marker pointed at. `tools/prelude-revendor.py` is the
+procedure now -- see Updating.
+
+Five hunks are declined, each measured against taking it:
+
+- `preg_match()` and `preg_split()` decide their shape by a condition on `$flags` (`$flags is 1|3`,
+  `$flags is 256`), and `preg_match_all()`'s `$matches` the same way. phrost settles none of the
+  three: a test over a union of numbers is not one it lowers, a conditional `@param-out` is not
+  settled against the call, and a call that writes `PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY`
+  passes an expression rather than a constant. Unsettled, a conditional answers every branch at
+  once, so `preg_match($p, $s, $m); $m[1]` read as `array{string, int}|string|null`. Taken whole,
+  the step put **29** new findings on the reference project, 544 on Symfony and 571 on WordPress,
+  most of them that shape.
+- `str_replace()`'s return still nests a second conditional in its else branch, which is the shape
+  the flattened edit below exists for.
+- `DateTimeInterface::getTimezone()` is `DateTimeZone|false` with `@ignore-falsable-return`.
+- `DOMXPath::query()` holds `DOMNode|DOMNameSpaceNode`.
+
+The last two are under Local edits. Measured over the findings of the six projects, against the
+build before it: the reference project unchanged, BookStack +1, psl +3, Laravel +13, Symfony +11,
+WordPress +9. Each is a change PHP itself made. Most are `array_shift()`, `array_pop()` and `end()`
+on an array not known to hold anything, PHP 8.6's deprecations (`strcoll()`, `metaphone()`,
+`is_integer()`, `SplObjectStorage::contains()`), and `basename()` without the claim that a
+non-empty path gives a non-empty name. That claim is false: `basename('/')` is `''`, and psl's
+`get_basename()` declares the opposite twice. Gone in the same step: four `RedisClusterException`s
+nothing declared, and `curl_share_init_persistent()` taking an argument. The set's own findings went
+from 86 to 74.
 
 Chosen over phpstorm-stubs for two reasons: it is an eighth of the size (1.2 MB against 9.7 MB, one
 file per extension rather than 546), and its types are precise where php.net's prose stubs are not
@@ -227,7 +270,8 @@ like a stub that does not work, and only a sentence can say which.
   of them readonly: `$interval->invert = 1;` is how a negative interval is built by hand, and
   Symfony writes it in eight files of its own -- a transformer, two normalizers and their tests.
   Reading the stub as written made the `readonly-write` check report every one of them on code that
-  runs. **Worth reporting upstream.**
+  runs. **Worth reporting upstream.** 1.67.0 dropped `readonly` from `$invert`; the other ten are
+  still this set's.
 
 - The 2 144 prose summaries and 138 examples above, across 19 files. See
   [Documentation](#documentation) for what they say and for the mistakes the placing scripts made.
@@ -242,7 +286,8 @@ like a stub that does not work, and only a sentence can say which.
 - **`RedisCluster`'s four `FAILOVER_*` constants**, which the addition below left out. php-redis
   declares `FAILOVER_NONE`, `FAILOVER_ERROR`, `FAILOVER_DISTRIBUTE` and
   `FAILOVER_DISTRIBUTE_SLAVES`, and Symfony's `RedisTrait` writes all four in one `match` --
-  8 `undefined-constant` findings against a class this project added itself.
+  8 `undefined-constant` findings against a class this project added itself. **Taken upstream in
+  1.67.0**, with the class, so it is no longer part of the delta.
 
 - **Forty declarations were written with two docblocks in a row**, and the first one's tags are lost
   -- PHP attaches the nearer block and so does every other tool. `DOMNode::appendChild()` had
@@ -253,7 +298,7 @@ like a stub that does not work, and only a sentence can say which.
   block under the one that carried `@return void`. The tags are merged into the block that
   keeps them; `no_declaration_carries_two_docblocks` counts them back to zero, so a re-vendor that
   reintroduces the generator's artifact fails rather than silently dropping the tags again.
-  **Worth reporting upstream.**
+  1.67.0 merged the four `asort()`/`ksort()` blocks upstream; the other forty are this set's.
 
 - **`base64_decode()` carries a conditional return type** (`standard.php`). It is declared
   `string|false`, and the `false` is reachable only with `$strict` set -- left out, which is how
@@ -307,7 +352,9 @@ like a stub that does not work, and only a sentence can say which.
   axis does produce one: with the union, every `removeChild($node)` over an element query reported
   an `incompatible-argument` for a node that query cannot return. What PHPStan's stubs declare,
   which is what the reference project's CI judges it by; phpstorm-stubs keeps the union.
-  **Taken upstream in 1.60.0**, in exactly this spelling, so it is no longer part of the delta.
+  Taken upstream in 1.60.0 in exactly this spelling, and given back in 1.67.0, which writes the
+  union. Kept, for the reason above: the reference project hands a `query()` result to
+  `appendChild()` and was reported for it, and its CI's PHPStan says nothing there.
 
 - **`preg_replace` keeps 1.48.0's unkeyed `@param`/`@return`** (`pcre.php`), the first place this
   set is deliberately *behind* upstream rather than ahead of it. 1.50.0 added
@@ -350,20 +397,24 @@ like a stub that does not work, and only a sentence can say which.
 - **`hash()`, `sha1()`, `md5()` and their `_file` forms stay `non-falsy-string`** (`hash.php`,
   `standard.php`), where 1.60.0 added `non-empty-string`. Both are true; this set's is the stronger
   claim, and the true one: the shortest digest PHP produces is four bytes (`crc32b`, `adler32`,
-  `fnv132`), so none is ever `"0"`, in hex or in binary. **Worth reporting upstream.**
+  `fnv132`), so none is ever `"0"`, in hex or in binary. **Worth reporting upstream.** 1.67.0 took
+  it for `sha1()` and `md5()`; `hash()` and the `_file` forms are still this set's.
 
 - **`preg_match_all()`'s `$matches` names no keys** (`pcre.php`), where the set has
   `list<array<string>>`. That is the shape of `PREG_SET_ORDER` only: the default
   `PREG_PATTERN_ORDER` keys the array by group number *and* by every named group, so
   `$matches['uri']` after `(?P<uri>...)` read as a string key in an int-keyed list and was reported
   as one no run can hold -- in Symfony's `DomCrawler` and in WordPress's SimplePie. Unkeyed covers
-  both orders and claims nothing either one breaks.
+  both orders and claims nothing either one breaks. 1.67.0 writes a conditional on `$flags` naming
+  every combination of the two orders with `PREG_OFFSET_CAPTURE` and `PREG_UNMATCHED_AS_NULL`,
+  which is right and which phrost cannot settle yet -- see the 1.67.0 step above.
 - **Three of `openssl.php`'s `$certificate` parameters take `OpenSSLCertificate|false`**, where
   PHP 8.5's own reflection says `OpenSSLCertificate|string` -- `openssl_x509_read()`,
   `openssl_x509_fingerprint()` and `openssl_pkcs7_sign()`, beside the dozen siblings the set
   already spells right. A PEM string is how all three are called, and once phrost learned that
   weak mode converts nothing to a `false`, every such call in Symfony's mailer and WordPress's
-  PHPMailer read as handing a string to a parameter no string reaches.
+  PHPMailer read as handing a string to a parameter no string reaches. **Taken upstream in
+  1.67.0.**
 - **`swoole.php` is left out**, which 1.52.0 added -- the one file upstream ships that this set
   does not carry. It declares global `go()` and `defer()`, short-name aliases that exist only while
   `swoole.use_shortname` is on, and `defer()` is also Laravel's own global helper, declared behind
@@ -407,13 +458,17 @@ like a stub that does not work, and only a sentence can say which.
   removes -- a missing answer where the alternative was an invented one, which is the rule the rest
   of this section follows. Worth reporting upstream, where the values are known.
 
+  **Taken upstream in 1.67.0**, constants and `RedisClusterException` included, so neither
+  paragraph describes the delta any more: the class is upstream's now.
+
 - `standard.php`, `str_replace`, `str_ireplace` and `getopt`: added `@param-out int` for the
   by-reference out-parameter (`$count`, `$rest_index`). All three declare it `?int` and all three
   always write an int when the argument is passed, so the signature is weaker than the truth and a
   caller was told the result may be null. Three of the ten untagged weak-typed by-reference
   parameters in the set; the other seven are genuinely unknowable -- `settype` depends on a string
   argument, `array_walk_recursive` and `mb_convert_variables` do not change the type at all, and
-  `mysqli_poll`'s arrays are in *and* out.
+  `mysqli_poll`'s arrays are in *and* out. 1.67.0 took the first two, as
+  `@param-out non-negative-int`; `getopt` is still this set's.
 
   Read from every position a call can be written in, which they were not when they were added: the
   by-reference reader saw only a call written as a statement of its own, so `$n = str_replace(...,
@@ -486,19 +541,35 @@ like a stub that does not work, and only a sentence can say which.
   `random_bytes` and `str_pad` hold something only for a positive int, which no conditional here
   can test, and are left as they were.
 
+- **`getTimezone()` is `DateTimeZone`** on `DateTimeInterface`, `DateTime` and
+  `DateTimeImmutable` (`date.php`), where 1.67.0 writes `DateTimeZone|false` with
+  `@ignore-falsable-return`. The `false` is PHP's own: 8.4.25's reflection gives
+  `DateTimeZone|false` as the tentative return type. But no object constructed by PHP answers it,
+  PHPStan's function map says `DateTimeZone` for all three, and phrost does not read the tag that
+  was meant to excuse it. So the native union stood, and every `->getTimezone()->getName()` was a
+  `possibly-false-receiver`: eleven on Symfony and two on psl, on code PHPStan passes. A
+  `@return DateTimeZone` beside the native union was tried first and does not narrow it, because a
+  docblock may say *which* `DateTimeZone` and not that the `false` is gone.
+
+- **`PharData`'s methods carry `Phar`'s summaries and `@throws PharException`** (`phar.php`).
+  1.67.0 made `PharData` extend `RecursiveDirectoryIterator` and declare every method itself, which
+  is what PHP does. Until then it inherited them from `Phar`, summaries and the twenty `@throws` tags
+  above included, and declaring them afresh would have dropped both from every `PharData` call.
+  Copied by name, which is right for these methods: each one does the same thing to a tar or zip
+  archive as it does to a phar.
+
 ## Known defects, left as vendored
 
-`phrost check third_party/php-prelude` reports 54 beside the two lint categories, and every one of them is a defect in the vendored
+`phrost check third_party/php-prelude` reports 42 beside the two lint categories, and every one of them is a defect in the vendored
 set rather than in the checker -- which is why they are recorded here instead of edited away: a local
 edit is silently reverted by a re-vendor, and none of these costs anything in use. The stubs are
 indexed as `SourceOrigin::Stub`, so a project's own `check` never reports them.
 
 | | count | what it is |
 | --- | ---: | --- |
-| `undefined-type` | 28 | `#[TentativeType]` (23) and `#[ArrayShape]` (1) written bare with the declaring class shipped by nobody, and `#[Mago\AvailableSince]` written *relative* inside `namespace Random\Engine` (4), where PHP resolves it to `\Random\Engine\Mago\AvailableSince` too |
+| `undefined-type` | 24 | `#[TentativeType]` (23) and `#[ArrayShape]` (1) written bare with the declaring class shipped by nobody. The four `#[Mago\AvailableSince]` written *relative* inside `namespace Random\Engine` were fixed upstream in 1.67.0 |
 | `unimplemented-method` | 8 | `ds.php` is incomplete: `Ds\Deque` and its neighbours declare none of `Ds\Sequence`'s `apply`, `push`, `insert`, `set`, `sort`, `unshift`, nor `ArrayAccess`'s four, nor `jsonSerialize`. `RecursiveDirectoryIterator` without `getChildren`/`hasChildren` was the ninth, and 1.52.0 declared both |
-| `unused-import` | 8 | `use RuntimeException;` beside code that writes `\RuntimeException` |
-| `bad-override` | 1 | `phar.php` redeclares `_bad_state_ex()`, which `SplFileInfo` declares `final` |
+| `unused-import` | 1 | `use RuntimeException;` in `jsonpath.php`, beside code that writes `\RuntimeException`. 1.67.0 removed the seven in `mongodb.php` |
 | `refused-declaration` | 2 | `random.php` gives `enum IntervalBoundary` a `public string $name`, which PHP refuses: an enum holds cases, constants and methods, and `$name` is implicit. And `exec()` declares `int|int &$result_code`, which is `Duplicate type int is redundant` -- a generator artifact, and **worth reporting upstream** |
 | `unknown-named-parameter` | 5 | `#[Deprecated(reason: ...)]`, once in `intl.php` and four times in `reflection.php`: PHP's attribute takes `message` and `since`, and `reason` is the name JetBrains' own attribute gives it |
 | `doc-undefined-type` | 2 | `@return v` in `spl.php` and `@param Job $job` in `zend.php`, neither of which names anything |
@@ -512,7 +583,7 @@ extensions this set has no stub for**:
 | | count | what it is |
 | --- | ---: | --- |
 | `Relay\Relay`, `Relay\Cluster`, `Relay`, `Relay\Exception`, `RelayCluster` | 648 | `ext-relay`, which has no file here at all |
-| ~~`RedisCluster`~~ | ~~257~~ | **added** -- see Local edits above |
+| ~~`RedisCluster`~~ | ~~257~~ | added here, and declared upstream since 1.67.0 |
 | `Sentinel` | 6 | the same file's `RedisSentinel` under its other spelling |
 
 `ext-relay` is left out on purpose rather than for want of a source. It is one corpus's optional
@@ -549,6 +620,20 @@ three shapes:
   one that got through here -- `ReflectionAttribute::__toString` was declared twice -- and what
   caught it is that `reflection.php` is the only one of the four that `php -l` can lint, the rest
   failing on `Cannot redeclare` against PHP's own built-ins before they reach anything real.
+- **Nothing conflicts and a summary lands on the wrong declaration.** The worst of the four, because
+  no marker points at it. Upstream inserts a declaration beside one this set described -- or
+  rearranges a class, as 1.67.0 did to `PharData` -- and the merge places both insertions at the
+  same point, so the summary ends up above the new neighbour. 1.67.0 did it thirty-one times across
+  eight files.
+
+Since 1.67.0 the merge is `tools/prelude-revendor.py`, which removes the fourth shape and most of the
+first. `merge` takes the descriptions out of all three sets before merging, so what is merged by
+line is only tags, attributes and code, and resolves the conflicts that are mechanical. `prose` then
+puts every description back by key -- namespace, class, member -- and checks every key both ways:
+the description the three sets call for, and upstream's tags wherever this set had not changed them.
+1.67.0 left 14 conflicts out of 154 for a person, and the 31 misplaced summaries could not happen.
+A declaration upstream removed is listed with the summary it carried. So is one moved to another
+class, and a person decides where it goes -- `PharData` above.
 
 Then check, in this order, because each catches what the one before cannot:
 

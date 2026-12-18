@@ -90,40 +90,38 @@ fn the_local_delta_is_the_one_that_was_recorded() {
     );
 
     expect![[r#"
-        core.php +682 -3
+        core.php +684 -3
         ctype.php +35 -0
-        date.php +565 -14
-        dom.php +613 -33
+        date.php +553 -12
+        dom.php +614 -34
         fileinfo.php +38 -0
         filter.php +30 -0
         hash.php +96 -1
         iconv.php +60 -0
         imagick.php +13 -17
         intl.php +0 -8
-        json.php +30 -0
+        json.php +31 -0
         libxml.php +33 -0
         mbstring.php +304 -0
-        openssl.php +3 -3
         parle.php +3 -5
-        pcre.php +58 -4
-        pdo.php +264 -0
-        phar.php +437 -0
-        redis.php +296 -0
-        reflection.php +971 -4
-        session.php +192 -0
-        simple-xml.php +171 -0
-        spl.php +1384 -1
+        pcre.php +60 -26
+        pdo.php +245 -0
+        phar.php +680 -0
+        reflection.php +971 -3
+        session.php +191 -0
+        simple-xml.php +172 -0
+        spl.php +1388 -1
         sqlite3.php +121 -0
-        standard.php +2383 -19
+        standard.php +2374 -13
         tokenizer.php +42 -0
-        xml.php +92 -0
+        xml.php +91 -0
         xmlreader.php +143 -3
         xmlwriter.php +338 -0
-        zip.php +308 -0
+        zip.php +307 -0
         zlib.php +138 -0
         swoole.php is in upstream and not in the vendored set
 
-        31 files differ, 9843 lines ours
+        29 files differ, 9755 lines ours
     "#]]
     .assert_eq(&rendered);
 }

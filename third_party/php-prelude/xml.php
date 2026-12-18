@@ -1,6 +1,9 @@
 <?php
 
-final class XMLParser {}
+final class XMLParser
+{
+    private function __construct() {}
+}
 
 /**
  * Creates a new XML parser that markup can be fed to incrementally with xml_parse(). The optional
@@ -103,8 +106,11 @@ function xml_parse(XMLParser $parser, string $data, bool $is_final = false): int
  * Parses the XML in $data with $parser, writing the parsed elements into $values and, into $index,
  * a map from each tag name to the positions in $values where it occurs. Returns 1 on success and 0
  * on failure, not a boolean.
+ *
+ * @param-out array $values
+ * @param-out array $index
  */
-function xml_parse_into_struct(XMLParser $parser, string $data, array &$values, array &$index = null): int {}
+function xml_parse_into_struct(XMLParser $parser, string $data, &$values, &$index = null): int|false {}
 
 /**
  * Returns the current error code for $parser as one of the XML_ERROR_* constants; pass it to
@@ -222,6 +228,7 @@ const XML_OPTION_SKIP_TAGSTART = 3;
 
 const XML_OPTION_SKIP_WHITE = 4;
 
+#[Mago\AvailableSince(80400)]
 const XML_OPTION_PARSE_HUGE = 5;
 
 const XML_SAX_IMPL = 'libxml';

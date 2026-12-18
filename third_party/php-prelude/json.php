@@ -51,10 +51,6 @@ function json_last_error_msg(): string {}
 /**
  * Returns true if the given string is syntactically valid JSON. Cheaper than decoding when only
  * validity matters, since it never builds the decoded value.
- *
- * @pure
- *
- * @assert-if-true non-empty-string $json
  */
 #[Mago\AvailableSince(80300)]
 function json_validate(string $json, int $depth = 512, int $flags = 0): bool {}
@@ -100,8 +96,6 @@ const JSON_ERROR_SYNTAX = 4;
 
 const JSON_OBJECT_AS_ARRAY = 1;
 
-const JSON_PARSER_NOTSTRICT = 4;
-
 const JSON_BIGINT_AS_STRING = 2;
 
 const JSON_PRESERVE_ZERO_FRACTION = 1024;
@@ -119,5 +113,5 @@ const JSON_ERROR_UTF16 = 10;
 #[Mago\AvailableSince(80000)]
 const JSON_THROW_ON_ERROR = 4194304;
 
-#[Mago\AvailableSince(80300)]
+#[Mago\AvailableSince(80100)]
 const JSON_ERROR_NON_BACKED_ENUM = 11;

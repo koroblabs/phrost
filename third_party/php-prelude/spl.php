@@ -78,7 +78,7 @@ class CallbackFilterIterator extends FilterIterator implements OuterIterator
 {
     /**
      * @param TIterator $iterator
-     * @param (callable(V, K, TIterator): bool) $callback
+     * @param (callable(V, K, TIterator): mixed) $callback
      */
     public function __construct(Iterator $iterator, callable $callback) {}
 
@@ -103,9 +103,9 @@ class CallbackFilterIterator extends FilterIterator implements OuterIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
  *
  * @template-implements RecursiveIterator<K, V>
  * @template-extends CallbackFilterIterator<K, V, TIterator>
@@ -114,7 +114,7 @@ class RecursiveCallbackFilterIterator extends CallbackFilterIterator implements 
 {
     /**
      * @param TIterator $iterator
-     * @param (callable(V, K, TIterator): bool) $callback
+     * @param (callable(V, K, TIterator): mixed) $callback
      */
     public function __construct(RecursiveIterator $iterator, callable $callback) {}
 
@@ -168,13 +168,13 @@ interface RecursiveIterator extends Iterator
      * Returns an iterator over the current element's children. RecursiveIteratorIterator calls this
      * when hasChildren() returns true, to descend into the current element.
      *
-     * @return RecursiveIterator<K, V>
+     * @return RecursiveIterator<K, V>|null
      */
     public function getChildren();
 }
 
 /**
- * @template K
+ * @template-covariant K
  * @template-covariant V
  *
  * @implements OuterIterator<K, V>
@@ -413,6 +413,11 @@ abstract class FilterIterator extends IteratorIterator
     abstract public function accept();
 
     /**
+     * @param TIterator&Iterator<K, V> $iterator
+     */
+    public function __construct(Iterator $iterator) {}
+
+    /**
      * Returns the wrapped iterator's current value. It is only ever reached at an element for which
      * accept() returned true.
      *
@@ -432,9 +437,9 @@ abstract class FilterIterator extends IteratorIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
  *
  * @template-extends FilterIterator<K, V, TIterator>
  * @template-implements RecursiveIterator<K, V>
@@ -453,7 +458,7 @@ abstract class RecursiveFilterIterator extends FilterIterator implements Recursi
      * Returns the current element's children, wrapped in a new instance of the same filter class,
      * so that filtering by accept() continues into the recursion.
      *
-     * @return static
+     * @return static|null
      */
     public function getChildren() {}
 
@@ -513,7 +518,7 @@ class ParentIterator extends RecursiveFilterIterator implements RecursiveIterato
      * Returns the current element's children wrapped in a new ParentIterator, so that only branch
      * nodes are visited at the next depth as well.
      *
-     * @return ParentIterator<K,V>
+     * @return ParentIterator<K, V>|null
      */
     public function getChildren() {}
 
@@ -678,6 +683,8 @@ class CachingIterator extends IteratorIterator implements OuterIterator, ArrayAc
      */
     public function hasNext() {}
 
+    public function __toString(): string {}
+
     public function getFlags(): int {}
 
     public function setFlags(int $flags): void {}
@@ -710,8 +717,8 @@ class CachingIterator extends IteratorIterator implements OuterIterator, ArrayAc
 
 /**
  * @template K
- * @template V
- * @template TIterator as Iterator<K, V> = Iterator<K, V>
+ * @template-covariant V
+ * @template-covariant TIterator as Iterator<K, V> = Iterator<K, V>
  *
  * @template-implements RecursiveIterator<K, V>
  * @template-extends CachingIterator<K, V, TIterator>
@@ -722,7 +729,7 @@ class RecursiveCachingIterator extends CachingIterator implements RecursiveItera
      * Returns the current element's children wrapped in a new RecursiveCachingIterator constructed
      * with the same caching flags, so caching continues into the recursion.
      *
-     * @return RecursiveCachingIterator<K,V, TIterator>
+     * @return RecursiveCachingIterator<K, V, TIterator>|null
      */
     public function getChildren() {}
 
@@ -875,9 +882,9 @@ class InfiniteIterator extends IteratorIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as Iterator<K, V> = Iterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as Iterator<K, V> = Iterator<K, V>
  *
  * @template-extends FilterIterator<K, V, TIterator>
  */
@@ -908,7 +915,7 @@ class RegexIterator extends FilterIterator
      * @param TIterator $iterator
      * @param string $pattern
      * @param RegexIterator::MATCH|RegexIterator::GET_MATCH|RegexIterator::ALL_MATCHES|RegexIterator::SPLIT|RegexIterator::REPLACE $mode
-     * @param 0|RegexIterator::USE_KEY $flags
+     * @param int $flags
      */
     public function __construct(
         Iterator $iterator,
@@ -919,6 +926,20 @@ class RegexIterator extends FilterIterator
     ) {}
 
     public function accept(): bool {}
+
+    public function getMode(): int {}
+
+    public function setMode(int $mode): void {}
+
+    public function getFlags(): int {}
+
+    public function setFlags(int $flags): void {}
+
+    public function getRegex(): string {}
+
+    public function getPregFlags(): int {}
+
+    public function setPregFlags(int $pregFlags): void {}
 
     /**
      * Returns the current element as shaped by the mode passed to the constructor -- the original
@@ -943,9 +964,9 @@ class RegexIterator extends FilterIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
  *
  * @template-implements RecursiveIterator<K, V>
  * @template-extends RegexIterator<K, V, TIterator>
@@ -962,8 +983,8 @@ class RecursiveRegexIterator extends RegexIterator implements RecursiveIterator
     /**
      * @param TIterator $iterator
      * @param string $pattern
-     * @param RecursiveRegexIterator::MATH|RecursiveRegexIterator::GET_MATCH|RecursiveRegexIterator::ALL_MATCHES|RecursiveRegexIterator::SPLIT|RecursiveRegexIterator::REPLACE $mode
-     * @param RecursiveRegexIterator::USE_KEY|0 $flags
+     * @param RecursiveRegexIterator::MATCH|RecursiveRegexIterator::GET_MATCH|RecursiveRegexIterator::ALL_MATCHES|RecursiveRegexIterator::SPLIT|RecursiveRegexIterator::REPLACE $mode
+     * @param int $flags
      * @param int $pregFlags
      */
     public function __construct(
@@ -986,8 +1007,8 @@ class RecursiveRegexIterator extends RegexIterator implements RecursiveIterator
 }
 
 /**
- * @template K
- * @template V
+ * @template-covariant K
+ * @template-covariant V
  *
  * @template-extends RecursiveIteratorIterator<K, V>
  * @template-implements OuterIterator<K, V>
@@ -1050,7 +1071,7 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator implements OuterIt
      *
      * @param RecursiveIterator<K, V>|IteratorAggregate<K, V> $iterator
      * @param int $flags
-     * @param RecursiveTreeIterator::CATCH_GET_CHILD $cachingIteratorFlags
+     * @param 0|2|4|16|18|20|256|258|260|272|274|276 $cachingIteratorFlags
      * @param RecursiveTreeIterator::LEAVES_ONLY|RecursiveTreeIterator::SELF_FIRST|RecursiveTreeIterator::CHILD_FIRST $mode
      */
     public function __construct(
@@ -1152,6 +1173,8 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator implements OuterIt
  */
 class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Countable
 {
+    public function __debugInfo(): array {}
+
     public function __serialize(): array {}
 
     public function __unserialize(array $data): void {}
@@ -1198,7 +1221,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      * $obj[] = $value; // same as offsetSet(null, $value)
      * @endcode
      *
-     * @param K $key
+     * @param K|null $key
      * @param V $value
      *
      * @return void
@@ -1266,7 +1289,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      *
      * @param int $flags
      *
-     * @return void
+     * @return true
      */
     public function asort($flags = 0) {}
 
@@ -1275,7 +1298,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      *
      * @param int $flags
      *
-     * @return void
+     * @return true
      */
     public function ksort($flags = 0) {}
 
@@ -1286,7 +1309,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      *
      * @param (callable(V, V): int) $callback
      *
-     * @return void
+     * @return true
      */
     public function uasort($callback) {}
 
@@ -1297,7 +1320,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      *
      * @param (callable(K, K):int) $callback
      *
-     * @return void
+     * @return true
      */
     public function uksort($callback) {}
 
@@ -1305,14 +1328,14 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      * Sorts the entries by value in place using a natural-order comparison, so a value such as
      * img10 sorts after img2 rather than before it as a plain string comparison would.
      *
-     * @return void
+     * @return true
      */
     public function natsort() {}
 
     /**
      * Sorts the entries by value in place using a case-insensitive natural-order comparison.
      *
-     * @return void
+     * @return true
      */
     public function natcasesort() {}
 
@@ -1350,11 +1373,9 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
      * $old = $obj->exchangeArray($new); // $old is what $obj contained before
      * @endcode
      *
-     * @param mixed $array
-     *
      * @return array
      */
-    public function exchangeArray($array) {}
+    public function exchangeArray(object|array $array) {}
 
     /**
      * Sets, in place, the class that getIterator() instantiates; it must be ArrayIterator or a
@@ -1383,6 +1404,8 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
  */
 class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Countable
 {
+    public function __debugInfo(): array {}
+
     public function __serialize(): array {}
 
     public function __unserialize(array $data): void {}
@@ -1428,7 +1451,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      * $iterator[] = $value; // same as $iterator->offsetSet(null, $value)
      * @endcode
      *
-     * @param K $key
+     * @param K|null $key
      *
      * @param V $value
      *
@@ -1480,6 +1503,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @return int
      */
+    #[Deprecated(since: '8.6')]
     public function getFlags() {}
 
     /**
@@ -1492,6 +1516,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @return void
      */
+    #[Deprecated(since: '8.6')]
     public function setFlags($flags) {}
 
     /**
@@ -1500,8 +1525,9 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @param int $flags
      *
-     * @return void
+     * @return true
      */
+    #[Deprecated(since: '8.6')]
     public function asort($flags = 0) {}
 
     /**
@@ -1509,8 +1535,9 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @param int $flags
      *
-     * @return void
+     * @return true
      */
+    #[Deprecated(since: '8.6')]
     public function ksort($flags = 0) {}
 
     /**
@@ -1520,8 +1547,9 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @param (callable(V,V): int) $callback
      *
-     * @return void
+     * @return true
      */
+    #[Deprecated(since: '8.6')]
     public function uasort($callback) {}
 
     /**
@@ -1531,24 +1559,27 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @param (callable(K,K): int) $callback
      *
-     * @return void
+     * @return true
      */
+    #[Deprecated(since: '8.6')]
     public function uksort($callback) {}
 
     /**
      * Sorts the underlying array in place by value using a case-sensitive natural-order comparison,
      * preserving key associations, as with the natsort() function.
      *
-     * @return void
+     * @return true
      */
+    #[Deprecated(since: '8.6')]
     public function natsort() {}
 
     /**
      * Sorts the underlying array in place by value using a case-insensitive natural-order
      * comparison, preserving key associations, as with the natcasesort() function.
      *
-     * @return void
+     * @return true
      */
+    #[Deprecated(since: '8.6')]
     public function natcasesort() {}
 
     /**
@@ -1560,6 +1591,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @return void
      */
+    #[Deprecated(since: '8.6')]
     public function unserialize($data) {}
 
     /**
@@ -1568,6 +1600,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
      *
      * @return string
      */
+    #[Deprecated(since: '8.6')]
     public function serialize() {}
 
     /**
@@ -1894,8 +1927,6 @@ class SplFileInfo implements Stringable
 
     final public function _bad_state_ex(): void {}
 
-    public function __wakeup() {}
-
     /**
      * Returns the data shown when the object is passed to var_dump(). Called automatically by PHP
      * and has no effect on normal property access.
@@ -2150,12 +2181,14 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
      *
      * @return array|false|null
      */
+    #[Deprecated(since: '8.6')]
     public function fgetcsv(string $separator = ',', string $enclosure = "\"", string $escape = "\\") {}
 
     /**
      * Formats fields as one CSV line, using separator, enclosure and escape, and writes it to the
      * file. Returns the number of bytes written, or false on failure.
      */
+    #[Deprecated(since: '8.6')]
     public function fputcsv(
         array $fields,
         string $separator = ',',
@@ -2168,12 +2201,14 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
      * Sets the delimiter, enclosure and escape characters used when a line is parsed as CSV,
      * whether by fgetcsv() or by the READ_CSV flag.
      */
+    #[Deprecated(since: '8.6')]
     public function setCsvControl(string $separator = ',', string $enclosure = "\"", string $escape = "\\"): void {}
 
     /**
      * Returns the current CSV control characters as an indexed array of separator, enclosure and
      * escape, in that order.
      */
+    #[Deprecated(since: '8.6')]
     public function getCsvControl(): array {}
 
     /**
@@ -2182,8 +2217,10 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
      * lock, or LOCK_UN to release one, optionally combined with LOCK_NB to fail immediately rather
      * than block. When LOCK_NB is used and the lock could not be acquired, wouldBlock is set to
      * true. Returns false on failure.
+     *
+     * @param-out int $wouldBlock
      */
-    public function flock(int $operation, int &$wouldBlock = null): bool {}
+    public function flock(int $operation, &$wouldBlock = null): bool {}
 
     /**
      * Flushes any buffered output to the underlying file. Returns true on success, or false on
@@ -2222,6 +2259,8 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
      * returns the parsed values as an array. Called with additional variables passed by reference,
      * it assigns the parsed values to them instead and returns the number of values assigned as an
      * int.
+     *
+     * @param-out int|float|string|null $vars
      */
     public function fscanf(string $format, mixed &...$vars): array|int|null {}
 
@@ -2597,8 +2636,10 @@ class SplStack extends SplDoublyLinkedList
  */
 abstract class SplHeap implements Iterator, Countable
 {
+    #[Mago\AvailableSince(80500)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80500)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -2841,8 +2882,10 @@ class SplMaxHeap extends SplHeap
  */
 class SplPriorityQueue implements Iterator, Countable
 {
+    #[Mago\AvailableSince(80500)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80500)]
     public function __unserialize(array $data): void {}
 
     public const EXTR_BOTH = 3;
@@ -2983,11 +3026,10 @@ class SplPriorityQueue implements Iterator, Countable
 /**
  * @template V
  *
- * @template-implements Iterator<int, V>
  * @template-implements ArrayAccess<int, V>
  * @template-implements IteratorAggregate<int, V>
  */
-class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggregate, JsonSerializable
+class SplFixedArray implements ArrayAccess, Countable, IteratorAggregate, JsonSerializable
 {
     public function __construct(int $size = 0) {}
 
@@ -3080,6 +3122,7 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      *
      * @return void
      */
+    #[Mago\AvailableUntil(70499)]
     public function rewind() {}
 
     /**
@@ -3088,6 +3131,7 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      *
      * @return v
      */
+    #[Mago\AvailableUntil(70499)]
     public function current() {}
 
     /**
@@ -3096,6 +3140,7 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      *
      * @return int
      */
+    #[Mago\AvailableUntil(70499)]
     public function key() {}
 
     /**
@@ -3104,6 +3149,7 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      *
      * @return void
      */
+    #[Mago\AvailableUntil(70499)]
     public function next() {}
 
     /**
@@ -3112,6 +3158,7 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      *
      * @return bool
      */
+    #[Mago\AvailableUntil(70499)]
     public function valid(): bool {}
 
     /**
@@ -3125,12 +3172,14 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      * Supplies the data used to serialize the object with serialize(). PHP calls this
      * automatically; it is not meant to be called directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
     /**
      * Rebuilds the object's internal state from the data produced by __serialize(). PHP calls this
      * automatically during unserialize(); it is not meant to be called directly.
      */
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -3147,6 +3196,7 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
      * the array's elements as a plain indexed array, so the fixed array is rendered as a JSON array
      * rather than a JSON object.
      */
+    #[Mago\AvailableSince(80100)]
     public function jsonSerialize(): array {}
 }
 
@@ -3198,6 +3248,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      * @param O $object
      * @param V $info
      */
+    #[Deprecated(since: '8.5', message: 'use method SplObjectStorage::offsetSet() instead')]
     public function attach(object $object, mixed $info = null): void {}
 
     /**
@@ -3208,6 +3259,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      *
      * @return void
      */
+    #[Deprecated(since: '8.5', message: 'use method SplObjectStorage::offsetUnset() instead')]
     public function detach(object $object): void {}
 
     /**
@@ -3215,6 +3267,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      *
      * @param O $object
      */
+    #[Deprecated(since: '8.5', message: 'use method SplObjectStorage::offsetExists() instead')]
     public function contains(object $object): bool {}
 
     /**
@@ -3229,16 +3282,12 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     /**
      * Removes every object from this storage that is also present in $storage. $storage itself is
      * left unchanged.
-     *
-     * @param SplObjectStorage<O, V> $storage
      */
     public function removeAll(SplObjectStorage $storage): int {}
 
     /**
      * Keeps only the objects that are also present in $storage, removing everything else from this
      * storage. $storage itself is left unchanged.
-     *
-     * @param SplObjectStorage<O, V> $storage
      */
     public function removeAllExcept(SplObjectStorage $storage): int {}
 
@@ -3394,9 +3443,13 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      *
      * @throws OutOfRangeException
      */
+    #[Mago\AvailableSince(80400)]
     public function seek(int $offset): void {}
 }
 
+/**
+ * @implements Iterator<array<array-key, mixed>, array<array-key, mixed>>
+ */
 class MultipleIterator implements Iterator
 {
     public const MIT_NEED_ANY = 0;
@@ -3503,6 +3556,7 @@ class MultipleIterator implements Iterator
  *
  * @return list<class-string>
  */
+#[Deprecated(since: '8.6', message: 'use ReflectionExtension::getClassNames() instead')]
 function spl_classes(): array {}
 
 /**
@@ -3537,7 +3591,7 @@ function spl_autoload_register(?callable $callback = null, bool $throw = true, b
  * Removes a callback previously registered with spl_autoload_register() from the autoloader queue.
  * Returns false if the given callback was never registered.
  *
- * @param null|(callable(class-string): void) $callback
+ * @param (callable(class-string): void) $callback
  */
 function spl_autoload_unregister(callable $callback): bool {}
 
@@ -3564,9 +3618,12 @@ function spl_autoload_call(string $class): void {}
  * identifier is only guaranteed unique while the object is alive; once it is garbage-collected, its
  * handle may be reused by a later object.
  *
+ * @return non-falsy-string
+ *
  * @pure
  * @return non-falsy-string
  */
+#[Deprecated(since: '8.6', message: 'consider using spl_object_id() instead')]
 function spl_object_hash(object $object): string {}
 
 /**

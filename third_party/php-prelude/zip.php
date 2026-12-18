@@ -247,6 +247,9 @@ class ZipArchive implements Countable
      */
     public function open(string $filename, int $flags = null): int|bool {}
 
+    #[Mago\AvailableSince(80600)]
+    public function openString(string $data = '', int $flags = 0): int|bool {}
+
     /**
      * Writes every pending addition, deletion, rename and other change to the underlying file and
      * closes the archive. Nothing done by any other method on this class reaches disk until close()
@@ -256,12 +259,21 @@ class ZipArchive implements Countable
      */
     public function close(): bool {}
 
+    #[Mago\AvailableSince(80600)]
+    public function closeString(): string|false {}
+
     /**
      * Returns the number of entries currently in the archive, including any added or deleted in
      * this session that have not yet reached disk. Implements the Countable interface, so
      * count($archive) does the same thing.
      */
     public function count(): int {}
+
+    #[Mago\AvailableSince(80600)]
+    public function __serialize(): array {}
+
+    #[Mago\AvailableSince(80600)]
+    public function __unserialize(array $data): void {}
 
     /**
      * Returns a human-readable description of the result of the last operation performed on the
@@ -442,6 +454,8 @@ class ZipArchive implements Countable
      * statName -- name, index, crc, size, mtime, comp_size, comp_method and encryption_method -- or
      * false if the index does not exist. FL_UNCHANGED reports the entry as it stood before any
      * change made in this session.
+     *
+     * @return array{name: string, index: int, crc: int, size: int, mtime: int, comp_size: int, comp_method: int, encryption_method: int}|false
      */
     public function statIndex(int $index, int $flags = null): array|false {}
 

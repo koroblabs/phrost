@@ -1,10 +1,10 @@
 # PHP prelude stubs, as vendored
 
-`mago-prelude` **1.60.1** exactly as it is published, and the answer to one question:
+`mago-prelude` **1.67.0** exactly as it is published, and the answer to one question:
 *what did this project change?*
 
 Nothing here is edited, ever. The set beside it, `third_party/php-prelude`, carries around ten
-thousand changed lines across 28 files — 2 144 prose summaries, 138 examples, some sixty
+thousand changed lines across 29 files — 2 144 prose summaries, 138 examples, some sixty
 corrections to types and tags, and one upstream improvement deliberately declined — and until this
 directory existed that delta lived only as prose in that set's README, written from memory and
 already incomplete: four of its seven recorded categories had nothing that would fail if a re-vendor
@@ -33,14 +33,15 @@ tar xzf mago-prelude-<version>.crate
 ```
 
 `assets/mago.php` and `assets/extensions/*.php` are flattened into one directory here, which is the
-single structural difference from upstream and the reason the diff beside it is file-to-file. 140
-files here, and 139 beside it: `swoole.php` is the one this project leaves out.
+single structural difference from upstream and the reason the diff beside it is file-to-file. 144
+files here, and 143 beside it: `swoole.php` is the one this project leaves out.
 
 ## Re-vendoring
 
 The point of this directory. The order that works:
 
-1. Fetch the new version and flatten it over this directory.
+1. Fetch the new version and flatten it into a scratch directory, not over this one yet: the merge
+   needs this directory as its base.
 2. `just stubs-diff` now shows the local delta *and* the upstream step mixed together — so take the
    upstream step on its own first (`diff` the old pristine against the new one) and read it. It is
    usually small: 1.48.0 to 1.50.0 was **17 lines across two files**, and one of them removed a
@@ -48,7 +49,11 @@ The point of this directory. The order that works:
    *new file* as closely as the diff: 1.52.0's whole hazard was in `swoole.php`, which declares two
    global functions a framework declares too, and a diff of the old pristine against the new one
    shows a new file only as "Only in".
-3. Re-apply the local delta, resolving where upstream has since fixed something we fixed — and
-   delete our version where it has, recording that in the other README.
+3. Re-apply the local delta with `tools/prelude-revendor.py merge <this dir> <new> ../php-prelude
+   <work>`, resolve by hand the conflicts it leaves, then `prelude-revendor.py prose` with the same
+   four arguments, and read everything it lists. Where upstream has since fixed something we fixed,
+   take upstream's and delete ours, recording that in the other README. Then copy `<new>` over this
+   directory and `<work>/merged` over the set. The other README's Updating section says why the
+   merge is done this way.
 4. `just stubs-accept`, then measure: `phrost check third_party/php-prelude` for the set's own
    defects, and the ratchet over all five corpora for what moved in real code.

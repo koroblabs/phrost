@@ -524,7 +524,7 @@ namespace {
          * and index 2 is the driver-specific error message. When the last operation succeeded,
          * index 0 is the successful code '00000' and indices 1 and 2 are null.
          *
-         * @return array{0: string, 1: int, 2: string}
+         * @return array{0: string, 1: int|null, 2: string|null}
          */
         #[TentativeType]
         public function errorInfo(): array {}
@@ -548,19 +548,6 @@ namespace {
          */
         #[TentativeType]
         public function quote(string $string, int $type = PDO::PARAM_STR): string|false {}
-
-        /**
-         * Called automatically when a serialised PDO object is unserialised. PDO connections cannot
-         * meaningfully be serialised, so this throws instead of restoring a working connection.
-         */
-        final public function __wakeup() {}
-
-        /**
-         * Called automatically by serialize() when it encounters a PDO object. PDO connections
-         * cannot meaningfully be serialised, so this throws instead of returning the properties to
-         * save.
-         */
-        final public function __sleep() {}
 
         /**
          * Returns the names of the PDO drivers compiled into the current PHP build, such as 'mysql'
@@ -747,6 +734,7 @@ namespace {
          *
          * @throws PDOException
          */
+        #[Mago\AvailableSince(80400)]
         public static function connect(
             string $dsn,
             ?string $username = null,
@@ -906,7 +894,7 @@ namespace {
          * element array: index 0 is the SQLSTATE code, index 1 is the driver-specific error code,
          * and index 2 is the driver-specific error message.
          *
-         * @return array{0: string, 1: int, 2: string}
+         * @return array{0: string, 1: int|null, 2: string|null}
          */
         #[TentativeType]
         public function errorInfo(): array {}
@@ -1003,27 +991,11 @@ namespace {
         public function debugDumpParams(): ?bool {}
 
         /**
-         * Called automatically when a serialised PDOStatement is unserialised. A PDOStatement
-         * cannot meaningfully be serialised, so this throws instead of restoring a working
-         * statement.
-         */
-        final public function __wakeup() {}
-
-        /**
-         * Called automatically by serialize() when it encounters a PDOStatement. A PDOStatement
-         * cannot meaningfully be serialised, so this throws instead of returning the properties to
-         * save.
-         */
-        final public function __sleep() {}
-
-        /**
          * Called automatically by PHP when the statement is used in a foreach loop, because
          * PDOStatement implements IteratorAggregate. Returns an Iterator that yields the
          * statement's remaining rows one at a time, each equivalent to a call to fetch().
          */
         public function getIterator(): Iterator {}
-
-        public function connect() {}
     }
 
     final class PDORow
@@ -1046,13 +1018,37 @@ namespace Pdo {
     #[Mago\AvailableSince(80400)]
     class Sqlite extends PDO
     {
-        public const int DETERMINISTIC = 0;
+        public const int DETERMINISTIC = 2048;
         public const int OPEN_READONLY = 1;
-        public const int OPEN_READWRITE = 0;
-        public const int OPEN_CREATE = 0;
-        public const int ATTR_OPEN_FLAGS = 0;
-        public const int ATTR_READONLY_STATEMENT = 0;
-        public const int ATTR_EXTENDED_RESULT_CODES = 0;
+        public const int OPEN_READWRITE = 2;
+        public const int OPEN_CREATE = 4;
+        public const int ATTR_OPEN_FLAGS = 1000;
+        public const int ATTR_READONLY_STATEMENT = 1001;
+        public const int ATTR_EXTENDED_RESULT_CODES = 1002;
+        #[Mago\AvailableSince(80500)]
+        public const int ATTR_BUSY_STATEMENT = 1003;
+        #[Mago\AvailableSince(80500)]
+        public const int ATTR_EXPLAIN_STATEMENT = 1004;
+        #[Mago\AvailableSince(80500)]
+        public const int ATTR_TRANSACTION_MODE = 1005;
+        #[Mago\AvailableSince(80500)]
+        public const int TRANSACTION_MODE_DEFERRED = 0;
+        #[Mago\AvailableSince(80500)]
+        public const int TRANSACTION_MODE_IMMEDIATE = 1;
+        #[Mago\AvailableSince(80500)]
+        public const int TRANSACTION_MODE_EXCLUSIVE = 2;
+        #[Mago\AvailableSince(80500)]
+        public const int EXPLAIN_MODE_PREPARED = 0;
+        #[Mago\AvailableSince(80500)]
+        public const int EXPLAIN_MODE_EXPLAIN = 1;
+        #[Mago\AvailableSince(80500)]
+        public const int EXPLAIN_MODE_EXPLAIN_QUERY_PLAN = 2;
+        #[Mago\AvailableSince(80500)]
+        public const int OK = 0;
+        #[Mago\AvailableSince(80500)]
+        public const int DENY = 1;
+        #[Mago\AvailableSince(80500)]
+        public const int IGNORE = 2;
 
         public function createAggregate(string $name, callable $step, callable $finalize, int $numArgs = -1): bool {}
 
@@ -1075,6 +1071,9 @@ namespace Pdo {
             ?string $dbname = 'main',
             int $flags = \Pdo\Sqlite::OPEN_READONLY,
         ) {}
+
+        #[Mago\AvailableSince(80500)]
+        public function setAuthorizer(?callable $callback): void {}
     }
 
     #[Mago\AvailableSince(80400)]
@@ -1108,6 +1107,8 @@ namespace Pdo {
     {
         public const int ATTR_DISABLE_PREPARES = 1000;
         public const int ATTR_RESULT_MEMORY_SIZE = 1001;
+        #[Mago\AvailableSince(80600)]
+        public const int ATTR_CHUNK_SIZE = 1002;
         public const int TRANSACTION_IDLE = 0;
         public const int TRANSACTION_ACTIVE = 1;
         public const int TRANSACTION_INTRANS = 2;

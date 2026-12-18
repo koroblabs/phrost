@@ -37,7 +37,7 @@ const PCRE_VERSION_MAJOR = 10;
 
 const PCRE_VERSION_MINOR = 42;
 
-const PCRE_JIT_SUPPORT = 1;
+const PCRE_JIT_SUPPORT = true;
 
 /**
  * Searches $subject for a match to $pattern, filling $matches with the captured groups. Returns 1
@@ -67,7 +67,7 @@ function preg_match_all(string $pattern, string $subject, &$matches = null, int 
  *
  * @param string|array<string> $pattern
  * @param string|array<string> $replacement
- * @param string|array<string> $subject
+ * @param string|array<scalar|Stringable|null> $subject
  *
  * @param-out non-negative-int $count
  *
@@ -88,10 +88,10 @@ function preg_replace(
  * can compute its replacement. Returns null if a regular-expression error occurs.
  *
  * @param string|array<string> $pattern
- * @param (callable(array<string>): string) $callback
+ * @param (callable(array<string>): (scalar|Stringable|null|resource)) $callback
  * @param string|array<string> $subject
  *
- * @param-out int $count
+ * @param-out non-negative-int $count
  *
  * @return ($subject is string ? string|null : array<string>|null)
  */
@@ -113,10 +113,10 @@ function preg_replace_callback(
  * preg_replace_callback_array(['/foo/' => fn($m) => strtoupper($m[0])], $subject);
  * @endcode
  *
- * @param array<string, (callable(array<string>): string)> $pattern
+ * @param array<string, (callable(array<string>): (scalar|Stringable|null|resource))> $pattern
  * @param string|array<string> $subject
  *
- * @param-out int $count
+ * @param-out non-negative-int $count
  *
  * @return ($subject is string ? string|null : array<string>|null)
  */
@@ -143,7 +143,7 @@ function preg_replace_callback_array(
  * @param string|array<string> $replacement
  * @param string|array<string> $subject
  *
- * @param-out int $count
+ * @param-out non-negative-int $count
  *
  * @return ($subject is string ? string|null : array<string>|null)
  */
@@ -185,10 +185,11 @@ function preg_quote(string $str, ?string $delimiter = null): string {}
  * Returns false if the pattern is invalid.
  *
  * @template K of array-key
+ * @template V
  *
- * @param array<K, string> $array
+ * @param array<K, V> $array
  *
- * @return array<K, string>|false
+ * @return array<K, V>|false
  *
  * @pure
  */
