@@ -5,6 +5,10 @@
 //! class the closure is written in, every member of the real `$this` was a missing one. Symfony's
 //! debug commands reach into the kernel this way, and Laravel reads a registry's handlers with
 //! `(fn () => $this->signalHandlers)->call($this->registry)`.
+//!
+//! And a closure stored in a variable that the same function binds afterwards, which is how
+//! Symfony's `DumpDataCollector` hands a dumper its callback: one stored and never bound runs as the
+//! class it is written in.
 
 use expect_test::expect;
 
@@ -120,6 +124,52 @@ class Routes
         expect![[r#"
             still the class it is written in
             - method App\Routes::own @ src/Routes.php 11:21-11:24 (full 11:5-11:45)
+        "#]],
+    );
+}
+
+#[test]
+fn a_closure_stored_and_bound_later_runs_as_what_it_was_bound_to() {
+    check(
+        &format!(
+            "{KERNEL}{}",
+            r#"
+//- /src/Command.php
+<?php
+namespace App;
+
+class Command
+{
+    public function own(): void {}
+
+    public function run(Kernel $kernel): void
+    {
+        $boot = function () {
+            $th@card@is->bo@boot@ot();
+        };
+        $boot = $boot->bindTo($kernel, $kernel);
+        $boot();
+
+        $plain = function () {
+            $this->o@own@wn();
+        };
+        $plain();
+    }
+}
+"#
+        ),
+        &[
+            Query::goto("bound later", "boot"),
+            Query::hover("the card agrees", "card"),
+            Query::goto("never bound", "own"),
+        ],
+        expect![[r#"
+            bound later
+            - method App\Kernel::boot @ src/Kernel.php 8:24-8:28 (full 8:5-8:39)
+            the card agrees
+            - code: Kernel $this
+            never bound
+            - method App\Command::own @ src/Command.php 6:21-6:24 (full 6:5-6:35)
         "#]],
     );
 }

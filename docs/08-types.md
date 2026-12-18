@@ -4931,3 +4931,23 @@ new are the same contract read honestly: `str_replace()` and `preg_replace()` ov
 now `mixed` return `string|array` by their conditional return, and passing that where a `string` is
 declared is the partially-wrong union PHPStan reports at level 7. Symfony's coverage: 10 of 334 604
 member accesses no longer resolve (96.3 % either way).
+
+## A closure stored in a variable and bound later runs as what it was bound to
+
+The last of the three `impossible-instanceof` named. `closure_this_at` read a bind only where the
+closure is written in place -- the argument of `Closure::bind`, the receiver of `->bindTo()` -- and
+said so: a closure stored first was "a flow question this does not ask". Symfony's
+`DumpDataCollector` writes exactly that:
+`$fn = function () {...}; $fn = $fn->bindTo($dumper, $dumper);`, and read as the collector it is
+written in, its body was 13 findings -- `undefined-method DumpDataCollector::style()`,
+`inaccessible-member` on the dumper's protected members (the scope comes from `closure_this` too),
+and `$this instanceof HtmlDumper` "always false". Now the first `->bindTo()`, `->call()` or
+`Closure::bind()` on the variable after the assignment, in the same function, binds it; a variable
+handed on anywhere else is still not followed, and one never bound runs as its class. The `$this`
+hover card read the enclosing class directly and is now the same chain `this_held` uses -- the card
+said `Collector` beside an access resolving on the dumper.
+
+The first build walked the file twice per `$this` in an unbound closure and cost 3 % of Laravel's
+`check`. The file's call list -- which the view caches -- is asked first whether any call binds a
+variable at all, and the walk for the assignment happens only then: 8.27-8.39 s against 8.24-8.34.
+Symfony -13, nothing else moved.

@@ -25,7 +25,7 @@ impl IndexView<'_> {
     /// to be wrong, and nothing is the honest answer.
     pub(crate) fn closure_this(&self, offset: TextSize) -> Option<Option<Name>> {
         let hir = self.current()?.hir();
-        phrost_body::closure_this_at(hir, offset)
+        phrost_body::closure_this_at(hir, offset, &self.file_calls())
             .iter()
             .find_map(|source| match source {
                 phrost_body::ClosureThis::Passed(call) => {

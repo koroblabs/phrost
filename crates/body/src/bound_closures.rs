@@ -78,10 +78,19 @@ pub enum ClosureThis {
 /// A level whose callee says nothing is the reader's to step past, and a static closure has no
 /// `$this` to be told about, so the list stops at one.
 ///
-/// Only a closure written *in place* -- as the argument, or as the receiver of the bind. One
-/// stored in a variable first is bound by whoever calls with the variable, which is a flow question
-/// this does not ask.
-pub fn closure_this_at(hir: &FileHir, offset: TextSize) -> Vec<ClosureThis> {
+/// A closure written *in place* -- as the argument, or as the receiver of the bind -- and one stored
+/// in a variable that the same function binds afterwards: `$fn = function () {...}; $fn =
+/// $fn->bindTo($dumper, $dumper);`, which is how Symfony's `DumpDataCollector` reaches into a
+/// dumper. Read as the collector it was written in, `$this instanceof HtmlDumper` inside it was
+/// "always false". A variable handed on anywhere else is still a flow question this does not ask.
+///
+/// `calls` is the file's call sites, which the reader holds already: the stored-and-bound case
+/// asks them first, and walks the file for the assignment only when one of them binds a variable.
+pub fn closure_this_at(
+    hir: &FileHir,
+    offset: TextSize,
+    calls: &[crate::CallSite],
+) -> Vec<ClosureThis> {
     let mut found = Vec::new();
     for scope in Scope::chain_at(hir, offset).iter().rev() {
         if !scope.is_closure() {
@@ -89,6 +98,9 @@ pub fn closure_this_at(hir: &FileHir, offset: TextSize) -> Vec<ClosureThis> {
         }
         let inside = hir.body(scope.body()).range;
         let Some(call) = enclosing_call(hir, inside) else {
+            if let Some(bound) = bound_through_variable(hir, scope.body(), calls) {
+                found.push(bound);
+            }
             continue;
         };
         let written = call
@@ -106,7 +118,9 @@ pub fn closure_this_at(hir: &FileHir, offset: TextSize) -> Vec<ClosureThis> {
             });
         let Some((position, argument, kind)) = written else {
             // Not an argument: the receiver, for the two binds written on the closure itself.
-            if let Some(bound) = bound_as_receiver(hir, &call, scope.body()) {
+            if let Some(bound) = bound_as_receiver(hir, &call, scope.body())
+                .or_else(|| bound_through_variable(hir, scope.body(), calls))
+            {
                 found.push(bound);
             }
             continue;
@@ -141,6 +155,104 @@ pub fn closure_this_at(hir: &FileHir, offset: TextSize) -> Vec<ClosureThis> {
         }));
     }
     found
+}
+
+/// `$fn = function () {...};` and, later in the same function, `$fn->bindTo($object)`,
+/// `$fn->call($object)` or `Closure::bind($fn, $object)` -- the first of them, which is the one the
+/// code after it calls.
+fn bound_through_variable(
+    hir: &FileHir,
+    body: phrost_hir::BodyId,
+    calls: &[crate::CallSite],
+) -> Option<ClosureThis> {
+    // Which variables the file binds at all, before anything is walked: nearly every file binds
+    // none, and asking per `$this` in every closure walked the file twice each time -- 3 % on
+    // Laravel's `check`, which writes a great many closures and binds almost none of them.
+    let bound_names: Vec<&phrost_model::Name> = calls
+        .iter()
+        .filter_map(|call| bound_variable(hir, call).map(|(name, _)| name))
+        .collect();
+    if bound_names.is_empty() {
+        return None;
+    }
+    let mut stored = None;
+    crate::visit_every_expression(hir, &mut |hir, expr| {
+        if stored.is_some() {
+            return;
+        }
+        let ExprData::Assign {
+            target,
+            value,
+            range,
+            ..
+        } = hir.expr(expr)
+        else {
+            return;
+        };
+        let ExprData::Variable { name, .. } = hir.expr(*target) else {
+            return;
+        };
+        if !bound_names.contains(&name) {
+            return;
+        }
+        if let ExprData::Closure {
+            kind, body: own, ..
+        } = hir.expr(*value)
+            && *own == body
+            && !matches!(
+                kind,
+                ClosureKind::StaticClosure | ClosureKind::StaticArrowFunction
+            )
+        {
+            stored = Some((name.clone(), *range));
+        }
+    });
+    let (name, assigned) = stored?;
+    // The function the assignment is written in, so a bind in another one is not this variable.
+    let within = Scope::chain_at(hir, assigned.start())
+        .last()
+        .map(|scope| hir.body(scope.body()).range)?;
+    calls
+        .iter()
+        .filter(|call| call.range.start() > assigned.end() && within.contains_range(call.range))
+        .find_map(|call| {
+            let (variable, bound) = bound_variable(hir, call)?;
+            (*variable == name).then(|| ClosureThis::Bound {
+                at: call.range.start(),
+                value: bound
+                    .and_then(|bound| crate::path::path_of(hir, unwrapped(hir, bound.value))),
+            })
+        })
+}
+
+/// The variable a call binds and the argument it binds it to: `$fn->bindTo($x)`, `$fn->call($x)`,
+/// `Closure::bind($fn, $x)`.
+fn bound_variable<'c>(
+    hir: &'c FileHir,
+    call: &'c crate::CallSite,
+) -> Option<(&'c phrost_model::Name, Option<&'c crate::ArgumentSite>)> {
+    let local = |path: &'c crate::ValuePath| match (&path.root, path.steps.is_empty()) {
+        (crate::PathRoot::Local(local), true) => Some(local),
+        _ => None,
+    };
+    match &call.target {
+        crate::CallTarget::Member {
+            receiver,
+            name: method,
+        } if method.as_str().eq_ignore_ascii_case("bindTo")
+            || method.as_str().eq_ignore_ascii_case("call") =>
+        {
+            Some((local(receiver)?, call.arguments.first()))
+        }
+        _ if is_closure_bind(hir, call) => {
+            let first = call.arguments.first()?;
+            match hir.expr(unwrapped(hir, first.value)) {
+                ExprData::Variable { name, .. } => Some((name, call.arguments.get(1))),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// `Closure::bind(...)`, matched on its receiver as [`bound_scope_names`] does: `bind` is what a

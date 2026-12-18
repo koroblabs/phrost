@@ -139,7 +139,15 @@ impl IndexView<'_> {
         // enclosing class is not the answer.
         if site.name().as_str() == "this" {
             let narrowed = self.narrowed_this(offset);
-            let class = narrowed.clone().or_else(|| self.enclosing_class(offset));
+            // A closure something binds runs as what it was bound to, as `this_held` reads it --
+            // the card said the class the closure is written in while the access beside it
+            // resolved on the dumper it was bound to.
+            let class = narrowed
+                .clone()
+                .or_else(|| match self.closure_this(offset) {
+                    Some(bound) => bound,
+                    None => self.enclosing_class(offset),
+                });
             return Some(VariableInfo {
                 name: site.name().clone(),
                 file,
