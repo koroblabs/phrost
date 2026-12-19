@@ -92,6 +92,7 @@ mod a_keyless_array_beside_an_iterable_hint;
 mod a_kind_assertion_naming_a_template;
 mod a_kind_that_is_not_a_family;
 mod a_list_a_call_built_then_written;
+mod a_list_of_a_stored_union_keeps_its_brackets_apart;
 mod a_list_of_what_an_argument_holds;
 mod a_literal_written_on_one_path_of_several;
 mod a_lone_argument_is_the_value;

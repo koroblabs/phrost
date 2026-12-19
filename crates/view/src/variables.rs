@@ -429,6 +429,25 @@ impl IndexView<'_> {
         }
     }
 
+    /// Whether `[]` written after a rendered type would bind to all of it: not where a `|` or `&`
+    /// stands outside every bracket, nor after a leading `?` -- `int|string[]` is `int|(string[])`
+    /// to PHP and `?Row[]` an array that may be null.
+    fn brackets_bind(rendered: &str) -> bool {
+        if rendered.starts_with('?') {
+            return false;
+        }
+        let mut depth = 0usize;
+        for byte in rendered.bytes() {
+            match byte {
+                b'<' | b'(' | b'{' | b'[' => depth += 1,
+                b'>' | b')' | b'}' | b']' => depth = depth.saturating_sub(1),
+                b'|' | b'&' if depth == 0 => return false,
+                _ => {}
+            }
+        }
+        true
+    }
+
     /// A held type as a person would write it, spelled the way the reader of the text needs.
     ///
     /// [`Naming::Short`] for a hover card, which sits in the file that wrote the `use` lines;
@@ -548,12 +567,18 @@ impl IndexView<'_> {
             // tighter than `|`, `&` and `?`, so `int|string[]` is read by PHP as `int|(string[])` --
             // a different type, and one the value is not. The same rule the two type renderers
             // already state as `brackets_bind`.
-            Held::ListOf(inner) => Some(match &**inner {
-                Held::OneOf(_) | Held::AllOf(_) | Held::Nullable(_) => {
-                    format!("array<{}>", self.render_held(offset, hir, inner, naming)?)
-                }
-                _ => format!("{}[]", self.render_held(offset, hir, inner, naming)?),
-            }),
+            //
+            // Decided on the rendered element rather than on its `Held` arm, because a union
+            // arrives in three spellings and only one of them is `Held::OneOf`: an element read off
+            // a declared `DOMNodeList`'s bound -- `DOMNode|DOMNameSpaceNode`, interned -- rendered
+            // as `DOMNode|DOMNameSpaceNode[]`, which says "a node, or an array of namespaces".
+            Held::ListOf(inner) => {
+                let element = self.render_held(offset, hir, inner, naming)?;
+                Some(match Self::brackets_bind(&element) {
+                    true => format!("{element}[]"),
+                    false => format!("array<{element}>"),
+                })
+            }
             Held::MapOf { key, value } => Some(format!(
                 "array<{}, {}>",
                 self.render_held(offset, hir, key, naming)?,
