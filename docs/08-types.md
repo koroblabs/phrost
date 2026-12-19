@@ -5175,3 +5175,30 @@ A value partially applied -- `$make($id, ?)` -- stays unmodelled: no declaration
 parameters off. The values a partial application binds are visited like any argument, so a variable
 written there is read. Conformance `callables_partial_function_application` passes; no corpus writes
 the shape yet.
+
+## A replace function over a value nothing describes answers `mixed`
+
+Reported from the reference project the day after the join learned to keep an unknown operand
+(`6f924997`): `$value = $export[$name]` then `if (...) { $value = substr(...); }` joins as `mixed`
+now, where it used to read as the `string` the branch wrote, and `preg_replace('/\D/', '', $value)`
+over a `mixed` subject unsettles `($subject is string ? string|null : array<K, string>|null)` --
+both branches, `string|array|null`, and `strlen()` of it an `incompatible-argument` about an array
+nothing suggested. Two on that project, both of that shape. The join was right; the union built from
+`mixed` claimed more than `mixed` does, and `mixed` itself is reported nowhere.
+
+PHPStan's answer is a benevolent union -- accepted wherever one operand is -- and it gives one
+exactly here: its extensions for the replace family return that for a `mixed` subject. This layer
+has no benevolent union, and adding a spelling every reader would have to learn is the three
+spellings trap, so the answer is the `mixed` it came from, under three conditions that keep it to
+what PHPStan does: the callee is one of the runtime's own (declared in the stub set), the test tells
+a string from an array (`is string` or `is array`), and the argument is `mixed` or resolves to
+nothing (`Settled::Unknown`). A project's function declared the same way keeps the plain union,
+which PHPStan gives it too, and so does a branch naming a class, which has members to offer. A test
+on a flag stays a claim: `json_encode($data, $flags)` with flags nothing knows is `string|false` in
+PHPStan and here.
+
+Measured against the build before it: WordPress -60, Symfony -20, Laravel -3, BookStack -1, the
+reference project -2, psl unmoved, nothing new anywhere. Of the 83, 62 are `possibly-null-*`: a
+replace over an unknown subject also hands back a `null` on a PCRE failure, and PHPStan's benevolent
+union does not report that one either. One is a loss rather than that shape -- `mb_convert_encoding`
+over a `mixed` string in getid3 kept its `false` and now reads `mixed`.

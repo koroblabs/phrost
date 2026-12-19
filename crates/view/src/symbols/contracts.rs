@@ -85,6 +85,9 @@ enum Settled {
     One(phrost_sema::ReturnBranch),
     /// Any of these, which is what a call nothing settles gets: each branch read for this call.
     Any(Vec<phrost_sema::ReturnBranch>),
+    /// Any of these, left unsettled because the argument the test asks about is a value nothing is
+    /// known about -- `mixed`, or nothing resolved. See [`IndexView::held_of_settled`].
+    Unknown(Vec<phrost_sema::ReturnBranch>),
 }
 
 impl Settled {
@@ -972,7 +975,8 @@ impl IndexView<'_> {
             return Some(Self::one_of(held));
         }
 
-        let branch = self.settled_branch(at, contract, &entry.row.params)?;
+        // A method is never the runtime's replace family; see `settled_branch`.
+        let branch = self.settled_branch(at, contract, &entry.row.params, false)?;
         self.held_of_settled(at, branch, &entry.row.params, Some(scope))
     }
 
@@ -1029,7 +1033,12 @@ impl IndexView<'_> {
                 self.constant_entry_held(at, &params, table, *parameter, None)
             }
             _ => {
-                let branch = self.settled_branch(at, contract, &params)?;
+                let internal = self.function_location(fqn).is_some_and(|declared| {
+                    self.skeleton
+                        .file(declared.file)
+                        .is_some_and(|file| file.origin() == phrost_model::SourceOrigin::Stub)
+                });
+                let branch = self.settled_branch(at, contract, &params, internal)?;
                 // A free function has no enclosing class, so a relative type cannot appear in a
                 // branch.
                 self.held_of_settled(at, branch, &params, None)
@@ -1149,6 +1158,29 @@ impl IndexView<'_> {
     ) -> Option<Held> {
         match settled {
             Settled::One(branch) => self.held_of_branch(at, branch, params, scope),
+            // PHPStan's benevolent union, in the one vocabulary this layer has. `preg_replace($p,
+            // $r, $value)` with `$value` a `mixed` is a `string`, an array or a null, and the union
+            // says so -- but every check reads a union as a claim that each operand happens, and a
+            // `strlen()` of it was an `incompatible-argument` about an array nothing suggested. The
+            // `mixed` it came from says nothing and so is reported nowhere; a union built from it
+            // must not say more. So where no branch names a class the answer is that `mixed`: a
+            // scalar or array union offers nothing to complete, and claims what is not known. A
+            // branch naming a class keeps the union, which has members to offer, and member checks
+            // already read a union as "some operand".
+            Settled::Unknown(branches) => {
+                let joined = self.held_of_settled(at, Settled::Any(branches), params, scope)?;
+                let names_a_class = match self.union_operands(at.offset, at.hir, &joined) {
+                    Some(operands) => operands.iter().any(|operand| {
+                        self.class_of_held(at.offset, at.hir, &operand.held)
+                            .is_some()
+                    }),
+                    None => self.class_of_held(at.offset, at.hir, &joined).is_some(),
+                };
+                Some(match names_a_class {
+                    true => joined,
+                    false => Held::Builtin(BuiltinTy::Mixed),
+                })
+            }
             Settled::Any(branches) => {
                 let mut held = Vec::with_capacity(branches.len());
                 for branch in branches {
@@ -1195,11 +1227,15 @@ impl IndexView<'_> {
 
     /// Which branch of a conditional return type answers for this call -- or, where the call does not
     /// settle it, every branch it may take, each to be read for this call.
+    ///
+    /// `internal` is whether the callee is one of the runtime's own functions, declared in the
+    /// stub set -- the only ones a test over an unknown argument answers benevolently for.
     fn settled_branch(
         &self,
         at: &CallFacts<'_>,
         contract: &phrost_sema::Contract,
         params: &[phrost_sema::ParamRow],
+        internal: bool,
     ) -> Option<Settled> {
         if let phrost_sema::Contract::LiteralCases {
             argument,
@@ -1259,7 +1295,29 @@ impl IndexView<'_> {
             // else is a bare `null` -- answering it said the array is empty on every call with no
             // guard above it. A branch that is only the absence goes second, so the pair reads as
             // the other one made nullable.
-            return Some(Settled::of(vec![then.clone(), otherwise.clone()]));
+            // Only the runtime's own functions, and only a test telling a string from an array --
+            // `($subject is string ? string|null : array<K, string>|null)` is how every replace
+            // function is declared, in one spelling or the other, and the family PHPStan's own
+            // extensions give a benevolent union for a `mixed` subject. A project's function
+            // declared the same way is a plain union there, and here. A test on a flag or on null keeps both branches as claims:
+            // `json_encode($data, $flags)` with flags nothing knows is `string|false` there too,
+            // and the false is a finding.
+            let asks_for_an_array = matches!(
+                test,
+                phrost_sema::ConditionTest::OfKind(BuiltinTy::Array | BuiltinTy::String)
+            );
+            let unknown = internal
+                && asks_for_an_array
+                && match self.argument_held(at, params, *argument) {
+                    None => true,
+                    Some(held) => self.kind_of_held(at.hir, &held) == Some(BuiltinTy::Mixed),
+                };
+            return Some(
+                match (unknown, Settled::of(vec![then.clone(), otherwise.clone()])) {
+                    (true, Settled::Any(branches)) => Settled::Unknown(branches),
+                    (_, settled) => settled,
+                },
+            );
         };
         Some(Settled::One(match holds {
             true => then.clone(),

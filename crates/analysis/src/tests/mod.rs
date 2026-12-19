@@ -118,6 +118,7 @@ mod a_read_only_tag_written;
 mod a_receiver_a_call_changed;
 mod a_receiver_its_matched_chain_proves_there;
 mod a_record_missing_a_required_key;
+mod a_replace_over_a_value_nothing_describes;
 mod a_resource;
 mod a_result_the_declaration_says_to_keep;
 mod a_return_decided_by_the_shape_of_args;
