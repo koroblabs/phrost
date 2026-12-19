@@ -5546,3 +5546,18 @@ written out are `int`, any other written key a `string`, a computed one the kind
 `string` for any string, as PHPStan reads it, though PHP casts a decimal one -- and both for
 anything else. No finding moved on six projects; it is the second blocker the `[]` measurement above
 named.
+
+**A call inside an assignment did not overwrite what its by-reference argument held.**
+`$signature = null; $ok = openssl_sign($data, $signature, $key);` kept the `null`, because the walk
+that applies a callee's `@param-out` to a name something else had already bound reads only a call
+written as a statement of its own -- and nobody writes `openssl_sign` without keeping its result.
+The name with no earlier write was fine; it goes through the `ByReference` root, which visits every
+call. `statement_call` is now the one place the three readers of a call statement (the narrow walk,
+its index and the per-statement prefilter) take the call from: the statement, or the value of an
+assignment that is a call -- except an assignment to the subject, `$x = f($x)`, whose result writes
+over what the call left. psl −4 (`null-argument` on a signature filled that way), Laravel −2 and
+Symfony −4 (a `preg_split` result's `false` reported a second time after `$last = array_pop($words)`
+had already been reported for it, as PHPStan reports it once), Symfony +1 true (a `?bool &$flag`
+with no `@param-out` leaves `?bool`, which the statement form already said). Widening this walk once
+cost +30 %; this does not visit conditions, and measured +1 % serial on WordPress and +1.5 % on the
+reference project, within the noise of three runs.

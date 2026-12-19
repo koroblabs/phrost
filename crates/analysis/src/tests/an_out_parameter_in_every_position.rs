@@ -143,3 +143,48 @@ function run(string $s, bool $f, array $xs): void
         "#]],
     );
 }
+
+/// A name the body wrote before the call is a binding the walk over calls has to overwrite, and
+/// that walk read only a call written as a statement of its own -- so `$spec = null;
+/// $ok = sign($data, $spec);` kept the `null`, and every use after it was a `null-argument`.
+#[test]
+fn a_call_inside_an_assignment_overwrites_what_the_name_held() {
+    check(
+        r#"
+//- /src/app.php
+<?php
+
+/** @param-out string $signature */
+function sign(string $data, &$signature): bool {}
+
+/** @param-out int $count */
+function tally(array $rows, &$count): string {}
+
+function run(string $data, array $rows): void
+{
+    $signature = null;
+    $ok = sign($data, $signature);
+    $s@assigned@ignature;
+
+    $count = 'none';
+    $count = tally($rows, $count);
+    $c@overwritten@ount;
+}
+"#,
+        &[
+            Query::hover("the call's write replaces the null before it", "assigned"),
+            Query::hover(
+                "an assignment to the name writes over what the call left",
+                "overwritten",
+            ),
+        ],
+        expect![[r#"
+            the call's write replaces the null before it
+            - code: string $signature
+            - note: assigned
+            an assignment to the name writes over what the call left
+            - code: string $count
+            - note: assigned
+        "#]],
+    );
+}

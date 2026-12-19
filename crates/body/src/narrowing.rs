@@ -1338,9 +1338,10 @@ pub fn passed_to_calls(
                 if among.binary_search(&statement).is_err() || !speaks(statement) {
                     return;
                 }
-                let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
+                let Some(call) = statement_call(hir, statement, Some(subject)) else {
                     return;
                 };
+                let expr = &call;
                 // A call lowering knows fills the value is a binding of it, read where the name is
                 // bound (`Scope::written_back_before`) -- so it is already in what the reader holds,
                 // and a guard since may have narrowed it. Read again here it would put back what
@@ -1384,10 +1385,37 @@ pub fn passed_by_statement(
     leaves_receiver: &dyn Fn(&str) -> bool,
 ) -> Vec<PassedTo> {
     let mut checks = Vec::new();
-    if let StmtData::Expr { expr, .. } = hir.stmt(statement) {
-        collect_passed(hir, *expr, subject, leaves_receiver, &mut checks);
+    if let Some(call) = statement_call(hir, statement, Some(subject)) {
+        collect_passed(hir, call, subject, leaves_receiver, &mut checks);
     }
     checks
+}
+
+/// The call a statement makes, for a reader of what calls hand a value over: the statement itself
+/// when it is a call, and the value of an assignment when that is one -- `$process =
+/// proc_open($command, $spec, $pipes);` fills `$pipes` exactly as the bare call would, and reading
+/// only the bare call left `$pipes = [];` above it as what the name held after.
+///
+/// With `subject`, not an assignment to it: `$x = f($x)` writes the call's result over whatever
+/// the call left in `$x`, so the call has nothing lasting to say about it.
+fn statement_call(hir: &FileHir, statement: StmtId, subject: Option<&ValuePath>) -> Option<ExprId> {
+    let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
+        return None;
+    };
+    let ExprData::Assign { target, value, .. } = hir.expr(*expr) else {
+        return Some(*expr);
+    };
+    let calls = matches!(
+        hir.expr(*value),
+        ExprData::MethodCall { .. }
+            | ExprData::StaticCall { .. }
+            | ExprData::FunctionCall { .. }
+            | ExprData::New { .. }
+    );
+    let overwritten = subject.is_some_and(|subject| {
+        path_of(hir, *target).is_some_and(|target| crate::path::same_slot(&target, subject))
+    });
+    (calls && !overwritten).then_some(*value)
 }
 
 /// Which statement calls hand each path over, for the whole file -- the index behind
@@ -1422,9 +1450,10 @@ impl PassedPaths {
                 hir,
                 hir.body(scope.body()).statements,
                 &mut |hir, statement| {
-                    let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
+                    let Some(call) = statement_call(hir, statement, None) else {
                         return;
                     };
+                    let expr = &call;
                     if let Some(mut path) = receiver_left_changed(hir, *expr, leaves_receiver) {
                         path.may_be_absent = false;
                         let statements = passed.entry(path).or_default();
