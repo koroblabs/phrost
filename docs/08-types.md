@@ -5364,3 +5364,15 @@ phrost:
   makes that slot a number -- but a declared element is asked before any write into the slot, so the
   write is never seen (`$now[0] = 5` reads `string` too, where a literal-built array reads `int`).
   Open: putting the write first is a body walk on every keyed read, and wants a measurement.
+
+Laravel's 96 are docblocks narrower than the code almost to a line -- `@param string $name` tested
+with `is_null`, a `Collection<int, stdClass>` from the query builder tested with `is_array` -- which
+is the check doing what it says on a codebase whose docblocks are looser than its runtime, and the
+reason it stays asked-for. One was phrost: **a loop variable past its loop.**
+`foreach ($column as $name => $value)` inside an `is_array` arm that returns made the
+`@param mixed $value` below it the loop's `string`, because a `foreach` binding was found by
+position alone. An arm that always leaves binds nothing past it now -- the rule a write in it
+already followed -- and a loop the position is past joins its element with what the name held
+before, since it may not have run: `$chunk = null; foreach ($stream as $chunk) {} $chunk->isLast()`
+is a possible null, as PHPStan says. Four such findings on Symfony, every one of them that shape,
+and two member accesses newly resolved.
