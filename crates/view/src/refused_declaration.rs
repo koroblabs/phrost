@@ -36,7 +36,11 @@
 //! * a literal default the declared type does not admit, on a property, a parameter or a typed
 //!   constant -- `Cannot use string as default value for property C::$x of type int`. Only a
 //!   literal, since a constant expression is evaluated and checked later; an int where a float is
-//!   declared is converted, and a parameter's `= null` is the implicitly nullable type.
+//!   declared is converted, and a parameter's `= null` is the implicitly nullable type -- unless
+//!   the parameter promotes, where it is the property's default and the fatal.
+//!
+//! And one that is not a refusal: a parameter's implicitly nullable type, which PHP 8.4
+//! deprecated, reported apart on a project whose oldest PHP is 8.4 or later.
 //!
 //! About a parameter list, which is checked wherever one is written -- a function, a method, a
 //! closure, an arrow function -- because PHP refuses all four the same way:
@@ -93,6 +97,10 @@ pub struct RefusedDeclaration {
 /// What PHP objects to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refused {
+    /// `array $v = null` on a parameter that does not promote: PHP 8.4 deprecated reading the
+    /// default as a `?` on the type. Not a refusal, and the one variant that is not -- kept here
+    /// because it is found by the same walk over every parameter list, and reported apart.
+    ImplicitlyNullable,
     /// `readonly` with no native type.
     ReadonlyWithoutType,
     /// `readonly` with a default value.
@@ -174,12 +182,18 @@ impl IndexView<'_> {
         };
         let hir = open.hir();
         let mut out = Vec::new();
+        // PHP 8.4 deprecated the implicitly nullable parameter; on a project whose oldest PHP is
+        // before that, `array $v = null` is how the code is still written and loads quietly.
+        let implicit_null_deprecated = self
+            .skeleton
+            .php_at_least(phrost_model::PhpVersion::PHP_8_4);
 
         for (_, function) in hir.functions() {
             Self::refuse_params(
                 hir,
                 hir.param_list(function.params),
                 ParamsOf::Anything,
+                implicit_null_deprecated,
                 &mut out,
             );
             Self::refuse_type(
@@ -197,7 +211,13 @@ impl IndexView<'_> {
         if hir.has_bodies() {
             phrost_body::visit_every_expression(hir, &mut |hir, expr| {
                 if let phrost_hir::body::ExprData::Closure { params, .. } = hir.expr(expr) {
-                    Self::refuse_params(hir, hir.param_list(*params), ParamsOf::Anything, &mut out);
+                    Self::refuse_params(
+                        hir,
+                        hir.param_list(*params),
+                        ParamsOf::Anything,
+                        implicit_null_deprecated,
+                        &mut out,
+                    );
                 }
             });
         }
@@ -357,7 +377,13 @@ impl IndexView<'_> {
         }
 
         for (params, written_in) in params_of {
-            Self::refuse_params(hir, hir.param_list(params), written_in, &mut out);
+            Self::refuse_params(
+                hir,
+                hir.param_list(params),
+                written_in,
+                implicit_null_deprecated,
+                &mut out,
+            );
         }
         for (ty, written_as, name, range) in types_of {
             Self::refuse_type(hir, ty, written_as, &name, range, &mut out);
@@ -438,6 +464,7 @@ impl IndexView<'_> {
         hir: &phrost_hir::FileHir,
         ids: &[phrost_hir::ParamId],
         written_in: ParamsOf,
+        implicit_null_deprecated: bool,
         out: &mut Vec<RefusedDeclaration>,
     ) {
         let mut seen: Vec<&str> = Vec::with_capacity(ids.len());
@@ -461,15 +488,22 @@ impl IndexView<'_> {
             if param.name.as_str() == "this" {
                 refuse(Refused::ThisAsParameter);
             }
-            // A null default is left alone: on a parameter it makes the type implicitly nullable,
-            // deprecated since 8.4 and loaded all the same.
-            if let Some(literal) = Self::refused_literal(hir, param.type_ref, param.default_literal)
-                .filter(|literal| *literal != phrost_hir::DefaultLiteral::Null)
-            {
-                refuse(Refused::DefaultOfAnotherType {
+            // A null default on a parameter makes its type implicitly nullable: deprecated since
+            // 8.4 and loaded all the same. On a *promoted* one it is the property's default too,
+            // and a property is never implicitly nullable -- `private array $x = null` in a
+            // constructor is `Cannot use null as default value for parameter $x of type array`,
+            // run against PHP 8.6 to check.
+            match Self::refused_literal(hir, param.type_ref, param.default_literal) {
+                Some(phrost_hir::DefaultLiteral::Null) if param.promotion.is_none() => {
+                    if implicit_null_deprecated {
+                        refuse(Refused::ImplicitlyNullable);
+                    }
+                }
+                Some(literal) => refuse(Refused::DefaultOfAnotherType {
                     literal,
                     variable: true,
-                });
+                }),
+                None => {}
             }
             if param.is_variadic {
                 if at + 1 != ids.len() {

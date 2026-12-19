@@ -1540,3 +1540,16 @@ running it declares. What is left is Twig's rule for the ones whose result is th
 it -- `sort`, `filter`, `default`, `first` -- because their PHP says `array` and only the rule says
 it keeps the elements. On the reference project every one of the 1 388 filters and functions its
 templates call is answered, and 15 more variables are typed through them.
+
+- **`array $tags = null` is two rules, and which one depends on whether the parameter promotes.** On
+  an ordinary parameter the default makes the type nullable -- deprecated since 8.4, and the file
+  loads; on a promoted one the default is the _property's_, a property is never implicitly nullable,
+  and PHP 8.6 refuses the file: `Cannot use null as default value for parameter $x of type array`.
+  Both were skipped together by one `!= Null` filter written for the first. Run against PHP 8.6 over
+  a function, a closure, an arrow function, a method, `A&B`, `self`, `false` and a union, the
+  deprecation fires on each and only where the type does not already admit null --
+  `implicitly-nullable-parameter`, reported only on a project whose oldest PHP is 8.4 or later,
+  since before that `?array` and `= null` were two equally good spellings and code meant for both
+  writes the second. The hint names no `?` because `A&B` cannot take one; the null goes in as
+  `(A&B)|null`. Nothing on six projects -- the reference project, the one of them on 8.4, writes
+  none -- and it closes `historical_implicit_nullable_parameter` in the typing-conformance suite.

@@ -40,8 +40,9 @@ def install(clone):
     testsDir: $testsDir,
 );
 $mirChecker = new MirChecker(""", 1)
-    text = text.replace("$phpantomChecker, $mirChecker,", "$phpantomChecker, $phrostChecker, $mirChecker,", 1)
-    if "$phrostChecker, $mirChecker" not in text:
+    # Beside phpantom in the list of checkers, whatever follows it -- upstream adds engines there.
+    text = text.replace("$phpantomChecker, ", "$phpantomChecker, $phrostChecker, ", 1)
+    if "$phpantomChecker, $phrostChecker, " not in text or "$phrostChecker = new" not in text:
         sys.exit("conformance/src/main.php changed shape; register PhrostChecker by hand")
     open(main, "w").write(text)
 
