@@ -5259,3 +5259,13 @@ body may write any property, and silences the class rather than guessing -- Book
 BookStack 4, the reference project 47 (thirty of them Drupal forms that write `$this->application`
 in `buildForm()`, which PHPStan reports too), Symfony 1 423 -- 1 146 of them in its tests, because
 that checkout installs no PHPUnit and so has no `TestCase` for the seam to be about.
+
+**`gettype($x) === 'integer'` is `is_int($x)`**, and `switch (gettype($x))` reaches it through the
+comparison each `case` already is. The body cannot settle it alone -- a body holds no literal's text
+-- so the guard carries the literal (`Proved::TypeName`, `PathRoot::OfTypeName`) and the view reads
+which of the nine names it is, the way `NotIdenticalTo` already did. A name `gettype()` never
+answers, `'Integer'` included, proves nothing; nor does the failed side of `'resource'`, since a
+closed resource reads `'resource (closed)'`. The path that skipped a write learns nothing from it
+(`Otherwise::Unproved`), for the same reason. Measured: Laravel's
+`if (gettype($this->socket) !== 'resource') return false;` lost two false `possibly-null-argument`s,
+nothing else moved, and the conformance suite's false positive on the `switch` arm went with them.

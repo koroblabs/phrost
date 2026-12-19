@@ -946,6 +946,32 @@ impl IndexView<'_> {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
                 self.of_kind(offset, hir, held, *kind, *holds, *settled)
             }
+            // The same guard, with the kind spelled as `gettype()` spells it. A name it never
+            // answers proves nothing, and neither does the failed side of `'resource'`: a closed
+            // resource is still a resource and reads `'resource (closed)'`.
+            PathRoot::OfTypeName {
+                of,
+                at,
+                literal,
+                holds,
+            } => {
+                let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
+                let kind = match (self.literal_text(hir, *literal), *holds) {
+                    (Some("integer"), _) => Some(BuiltinTy::Int),
+                    (Some("double"), _) => Some(BuiltinTy::Float),
+                    (Some("string"), _) => Some(BuiltinTy::String),
+                    (Some("boolean"), _) => Some(BuiltinTy::Bool),
+                    (Some("array"), _) => Some(BuiltinTy::Array),
+                    (Some("object"), _) => Some(BuiltinTy::Object),
+                    (Some("NULL"), _) => Some(BuiltinTy::Null),
+                    (Some("resource" | "resource (closed)"), true) => Some(BuiltinTy::Resource),
+                    _ => None,
+                };
+                match kind {
+                    Some(kind) => self.of_kind(offset, hir, held, kind, *holds, true),
+                    None => held,
+                }
+            }
             // `=== null` named null outright, so there is nothing to look up: whatever the
             // declaration said, here the value is null and only null.
             PathRoot::Null { strictly: true, .. } => Held::Builtin(phrost_model::BuiltinTy::Null),

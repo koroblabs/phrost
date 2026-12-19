@@ -43,7 +43,7 @@ impl IndexView<'_> {
     }
 
     /// The text a string literal holds, where it is written plainly enough to read exactly.
-    fn literal_text<'t>(&'t self, hir: &FileHir, literal: ExprId) -> Option<&'t str> {
+    pub(crate) fn literal_text<'t>(&'t self, hir: &FileHir, literal: ExprId) -> Option<&'t str> {
         let ExprData::Literal { range, .. } = hir.expr(literal) else {
             return None;
         };

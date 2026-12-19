@@ -72,6 +72,7 @@ mod a_failure_a_literal_rules_out;
 mod a_flag_decides_what_comes_back;
 mod a_generator_the_body_yields;
 mod a_generic_class_with_no_constructor;
+mod a_gettype_comparison_is_a_kind_guard;
 mod a_global_constant;
 mod a_guard_comparing_the_class_by_name;
 mod a_guard_for_an_older_php;

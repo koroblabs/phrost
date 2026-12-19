@@ -1614,7 +1614,9 @@ impl Scope {
             | crate::narrowing::Proved::NotIdenticalTo { .. }
             | crate::narrowing::Proved::LooselyEqualTo { .. }
             | crate::narrowing::Proved::SentinelsRefusedBy { .. }
-            | crate::narrowing::Proved::MemberKind { .. } => Otherwise::Unproved,
+            | crate::narrowing::Proved::MemberKind { .. }
+            // The kind is spelled in a literal the body cannot read.
+            | crate::narrowing::Proved::TypeName { .. } => Otherwise::Unproved,
             // `if ($x !== null) { $x = ...; }`, `isset` and `!is_null` alike: the path around the
             // write is the one where the value was null. Stated as the kind, because that is the
             // spelling `rules_out_null` and the reader already know -- a strict null test and

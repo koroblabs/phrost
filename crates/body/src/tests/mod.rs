@@ -383,6 +383,14 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
             true => format!("({}) {}", kind.as_str(), render(hir, of)),
             false => format!("not ({}) {}", kind.as_str(), render(hir, of)),
         },
+        PathRoot::OfTypeName {
+            of, literal, holds, ..
+        } => format!(
+            "{}(gettype {:?}) {}",
+            if *holds { "" } else { "not " },
+            hir.expr(*literal).range(),
+            render(hir, of)
+        ),
         // The sentinels first, spelled as the kinds they are, so the one line says everything the
         // test ruled out.
         PathRoot::NoneOfKinds {

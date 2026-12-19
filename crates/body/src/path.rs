@@ -565,6 +565,16 @@ pub enum PathRoot {
         /// [`Proved::Kind`](crate::narrowing::Proved::Kind), where the difference is spelled out.
         settled: bool,
     },
+    /// `gettype($x) === 'integer'`: [`Self::OfKind`], with the kind spelled by a string literal
+    /// this crate cannot read -- a body holds no literal's text, and the view does. The literal
+    /// is one of the nine names `gettype()` answers; anything else names no kind and the guard
+    /// leaves the value as it was.
+    OfTypeName {
+        of: Box<ValuePath>,
+        at: phrost_model::TextSize,
+        literal: ExprId,
+        holds: bool,
+    },
     /// A test that held named no kind, and ruled out the sentinels `refused` names and every kind
     /// listed: `is_numeric($x)`, which leaves no null, `false`, object, array or callable. Read as
     /// [`Self::NotNull`] is, then as [`Self::OfKind`] on the side where the test failed for each
@@ -794,6 +804,7 @@ impl PathRoot {
             Self::NotOfClass { of, at, .. }
             | Self::OneOfClasses { of, at, .. }
             | Self::OfKind { of, at, .. }
+            | Self::OfTypeName { of, at, .. }
             | Self::NoneOfKinds { of, at, .. }
             | Self::KeyOf { of, at, .. }
             | Self::ElementOf { of, at, .. }

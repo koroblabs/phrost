@@ -1912,6 +1912,14 @@ pub(crate) enum Proved {
         /// listed. See [`in_array_of_non_objects`], which is the one claim here written that way.
         settled: bool,
     },
+    /// `gettype($x) === 'integer'` and the side where it failed: [`Self::Kind`], with the kind
+    /// spelled by a string literal this crate cannot read. See
+    /// [`PathRoot::OfTypeName`](crate::PathRoot::OfTypeName).
+    TypeName {
+        of: ValuePath,
+        literal: ExprId,
+        holds: bool,
+    },
     /// A test that held and names no single kind: which sentinels it ruled out, and the kinds no
     /// value passing it can be. `is_numeric($x)` leaves no null, `false`, object, array or
     /// callable. See [`RulesOut`].
@@ -2153,6 +2161,7 @@ impl Proved {
             | Self::NotClass { of, .. }
             | Self::OneOfClasses { of, .. }
             | Self::Kind { of, .. }
+            | Self::TypeName { of, .. }
             | Self::NoneOfKinds { of, .. }
             | Self::MemberKind { of, .. }
             | Self::KeyOf { of, .. }
@@ -2202,6 +2211,7 @@ impl Proved {
                 holds,
                 settled,
             },
+            Self::TypeName { literal, holds, .. } => Self::TypeName { of, literal, holds },
             Self::NoneOfKinds { refused, kinds, .. } => Self::NoneOfKinds { of, refused, kinds },
             Self::KeyOf { container, .. } => Self::KeyOf { of, container },
             Self::ElementOf { container, .. } => Self::ElementOf { of, container },
@@ -2320,6 +2330,12 @@ impl Proved {
                 kind,
                 holds,
                 settled,
+            },
+            Self::TypeName { of, literal, holds } => PathRoot::OfTypeName {
+                of: Box::new(of),
+                at,
+                literal,
+                holds,
             },
             Self::NoneOfKinds { of, refused, kinds } => PathRoot::NoneOfKinds {
                 of: Box::new(of),
@@ -2818,6 +2834,71 @@ fn exact_class_comparison(
     })
 }
 
+/// `gettype($x) === 'integer'` and `switch (gettype($x)) { case 'integer': }`: the value's kind,
+/// compared with the name `gettype()` gives it.
+///
+/// Loose equality reads the same: both sides are strings and none of the nine names is numeric.
+/// Which kind the literal names is the view's to read, since a body holds no literal's text.
+fn type_name_comparison(
+    hir: &FileHir,
+    operator: phrost_hir::body::CompareOp,
+    left: ExprId,
+    right: ExprId,
+    subject: Subject<'_>,
+) -> Option<impl FnOnce(bool) -> Option<Proved>> {
+    use phrost_hir::body::CompareOp;
+
+    let holds_when = match operator {
+        CompareOp::Identical | CompareOp::Equal => true,
+        CompareOp::NotIdentical | CompareOp::NotEqual => false,
+        _ => return None,
+    };
+    let (value, literal) =
+        [(left, right), (right, left)]
+            .into_iter()
+            .find_map(|(value, literal)| {
+                let ExprData::Literal {
+                    kind: phrost_hir::body::LiteralKind::String,
+                    ..
+                } = hir.expr(literal)
+                else {
+                    return None;
+                };
+                Some((type_name_of(hir, value)?, literal))
+            })?;
+    if !subject.wrote(hir, value) {
+        return None;
+    }
+    let of = path_of(hir, value)?;
+    Some(move |positive: bool| {
+        Some(Proved::TypeName {
+            of,
+            literal,
+            holds: positive == holds_when,
+        })
+    })
+}
+
+/// The value whose kind `gettype($x)` names.
+fn type_name_of(hir: &FileHir, expr: ExprId) -> Option<ExprId> {
+    let ExprData::FunctionCall { name, args, .. } = hir.expr(expr) else {
+        return None;
+    };
+    if !hir
+        .name_ref(*name)
+        .path
+        .as_str()
+        .trim_start_matches('\\')
+        .eq_ignore_ascii_case("gettype")
+    {
+        return None;
+    }
+    let [only] = hir.expr_list(*args) else {
+        return None;
+    };
+    positional_argument(hir, *only)
+}
+
 /// The value whose class an expression reads: `$x` in `$x::class` and in `get_class($x)`.
 fn class_of_value(hir: &FileHir, expr: ExprId) -> Option<ExprId> {
     match hir.expr(expr) {
@@ -3261,6 +3342,9 @@ fn proved_by_comparison(
 ) -> Option<Proved> {
     use phrost_hir::body::CompareOp;
     if let Some(proved) = exact_class_comparison(hir, operator, left, right, subject) {
+        return proved(positive);
+    }
+    if let Some(proved) = type_name_comparison(hir, operator, left, right, subject) {
         return proved(positive);
     }
     // Which side the subject is on decides the operator: `0 < $count` is `$count > 0`.
