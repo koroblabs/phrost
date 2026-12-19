@@ -5438,3 +5438,12 @@ interned as `?mixed`, seventeen answers on the reference project. `TypeTable::nu
 (cache v91). A class beside `mixed` is _not_ folded there, deliberately:
 `@return mixed|SettingService` is how a helper says what it usually returns, and navigation follows
 it.
+
+**A key of an interned `?array{...}` was nothing, the third spelling of a rule two had.** A
+docblock's written `?array{file: Doc}` and a built `Held::Nullable` both look through the null to
+read a field; a `Held::Stored` pointing at `TypeRef::Nullable(Shape)` -- the same docblock read from
+another file -- asked `shape_field` of the wrapper and got nothing. Found by reading why PHPStan's
+`File|int` at a site on the reference project was silence in phrost: every field of a method
+declared `?array{...}` was untyped wherever it was called from. `keyed_of_held` and `shape_values`
+unwrap it now; no finding moved, and the dumps gained answers on Symfony (`PhpStanExtractor` reaches
+`PhpDocNode`) and the reference project.

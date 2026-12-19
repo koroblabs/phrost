@@ -213,7 +213,11 @@ impl IndexView<'_> {
             Held::Record(fields) => (!fields.is_empty())
                 .then(|| Self::one_of(fields.iter().map(|(_, value)| value.clone()).collect())),
             Held::Stored { ty, scope } => {
-                let fields = self.skeleton.types().shape_keys(*ty);
+                let ty = match self.skeleton.types().get(*ty) {
+                    phrost_ty::TypeRef::Nullable(inner) => *inner,
+                    _ => *ty,
+                };
+                let fields = self.skeleton.types().shape_keys(ty);
                 let mut values = Vec::new();
                 for (_, ty, _) in &fields {
                     if !values.contains(ty) {
@@ -336,10 +340,17 @@ impl IndexView<'_> {
                 .find(|(named, _)| named.as_str() == key)
                 .map(|(_, value)| value.clone()),
             Held::Written(id) => Self::keyed_of_type_ref(hir, *id, key).map(Held::Written),
+            // Through a null, as the written spelling and `Held::Nullable` already go: a
+            // `@return ?array{file: Doc}` from another file keyed by `'file'` is the `Doc`, and
+            // reading it as nothing left every field of a nullable shape untyped.
             Held::Stored { ty, scope } => {
+                let ty = match self.skeleton.types().get(*ty) {
+                    phrost_ty::TypeRef::Nullable(inner) => *inner,
+                    _ => *ty,
+                };
                 self.skeleton
                     .types()
-                    .shape_field(*ty, key)
+                    .shape_field(ty, key)
                     .map(|(ty, _optional)| Held::Stored {
                         ty,
                         // The scope carries over, as it does for an element: `array{one: static}` keyed
