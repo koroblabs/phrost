@@ -2852,7 +2852,13 @@ fn filled_when_truthy(hir: &FileHir, call: ExprId, subject: Subject<'_>) -> Opti
     if !subject.wrote(hir, filled) {
         return None;
     }
-    path_of(hir, filled)
+    // What the call left, rather than the name: a guard resolves its claim where its condition
+    // starts, and `if (!preg_match($p, $s, $m))` starts at the `!`, before the call -- where the
+    // name still holds whatever `$m = [];` above put there.
+    Some(ValuePath::of(PathRoot::ByReference {
+        subject: Box::new(path_of(hir, filled)?),
+        at: hir.expr(call).range().start(),
+    }))
 }
 
 /// Whether `call` is one lowering knows fills `subject` by reference -- see

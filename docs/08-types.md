@@ -5520,3 +5520,19 @@ around every position before asking whether any guard of the shape existed; the 
 body's guards of that shape (`BodyFacts::flag_guards`), most bodies have none, and the cost is
 inside the noise. Corpora: BookStack -2, WordPress -1 (`$url ? ... : load_from_file($file)` below
 `if (!$url && !$file) return;`), nothing new anywhere.
+
+**`[]` as `array{}` was measured and not taken, and what it exposed is the list of what must come
+first.** The body reads an empty literal as the bare `array` (`path_of`), so
+`$kept = []; foreach (...) { $kept[] = $row; }` hovers as `array` while every element read knows it
+holds `Row`s. Keeping the literal's node -- `Held::Record([])`, which the writes since then fill the
+way they fill any other literal -- hovers `Row[]`, `int[]`, `array{0: Row}` as PHPStan would, and
+moved **+112 findings** on six projects (WordPress +67, Symfony +19, the reference project +11, psl
++10). Sampled: the `false`-returning getID3 helpers written into slots of an `$info = []` are true;
+the `impossible-key: array{} has no key ...` ones are not, and each names a blocker of its own -- a
+nested write `$decline[1][] = ...` does not fill key `1`; a string-typed variable key
+`$reasons[$reason] = true` fills `int|string` keys where PHPStan says `string`; and a guard around
+`if (!preg_match($p, $s, $m))` resolved `$m` at the `!`, before the call, where `$m = [];` was still
+the binding. The last was a live bug under the bare `array` too, only silent -- the claim answered
+`array` and nothing read it -- and is fixed: a filling call's claim is anchored on what the call
+left (`ByReference` at the call's start), not on the name. The patch for the rest is one line in
+`path_of` and the view's empty arm; re-measure it once the first two are closed.

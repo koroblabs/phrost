@@ -120,6 +120,15 @@ class Lines
         $e@compared_flag@lement;
     }
 
+    public function initialised(string $line): void
+    {
+        $pair = [];
+        if (!preg_match('/^(\w+)=(\w+)$/', $line, $pair)) {
+            return;
+        }
+        $p@initialised@air;
+    }
+
     public function emptied(string $line): void
     {
         preg_match('/^@(\w+)/', $line, $mention);
@@ -148,6 +157,7 @@ class Lines
             Query::variable_type("`!== false` admits no match", "not_false"),
             Query::variable_type("a cast flag", "flag"),
             Query::variable_type("a flag compared later", "compared_flag"),
+            Query::variable_type("initialised before the guarded call", "initialised"),
             Query::variable_type("against the empty array", "emptied"),
             Query::variable_type("a count of three", "counted"),
         ],
@@ -164,6 +174,8 @@ class Lines
             - array{0: string, 1: string}
             a flag compared later
             - array{0: string, 1: string, 2: string, 3: string}
+            initialised before the guarded call
+            - array{0: string, 1: string, 2: string}
             against the empty array
             - array{0: string, 1: string}
             a count of three
