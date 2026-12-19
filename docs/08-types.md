@@ -5029,3 +5029,30 @@ docblock narrower than the code that checks it -- `@param string|string[]` teste
 `@global MO[]` tested for `NOOP_Translations`, an inline `@var` that leaves out `InvalidTag` --
 which PHPStan reports too where PHPDoc types are treated as certain, and one not reproduced outside
 its project (`TransMethodVisitor`'s `$node->name` on `MethodCall|FuncCall`, read as `Expr`).
+
+## A property on a union of classes, and a docblock naming several subclasses
+
+`TransMethodVisitor` reproduced as soon as the probe held php-parser's own files rather than a
+paraphrase of them, and it was two bugs, each hiding the other.
+
+The first: a property read on a union took the type of the _first_ operand declaring it.
+`owner_of_member` answers "which class owns this name" with the first operand that has it, which is
+right for goto and wrong for a type -- `MethodCall|FuncCall` declares `$name` as `Identifier|Expr`
+and as `Name|Expr`, and reading only the first made `$node->name instanceof Name` always false.
+`member_through` now joins every declaring operand's property when two or more declare it, and an
+operand whose property says nothing makes the whole `mixed`, the rule a join already keeps. Methods
+on a union have the same shape and are not done here: their return goes through the contract readers
+on one owner.
+
+The second is why the paraphrase did not reproduce. A docblock naming a subclass of the native
+hint's class is read over the hint, and the rule asked it of the one class the docblock reduces to:
+`@var Identifier|Expr` beside `Node $name` names two classes that implement `Node` directly and
+share no parent, so the reduction found nothing and the hint won. A probe with an abstract base
+between them answered, which is why `Identifier|Expr` came back for the real files and `Node` for
+the paraphrase. The rule now asks it of each operand; a `null` among them is passed over, as it was.
+
+Measured: no finding moved on the six projects, the answer dump on Symfony changed only the order of
+union operands in 19 places, `check` on Symfony within noise, and `impossible-instanceof` went from
+33 to 32. Found beside it and left for its own step: inside a body a parameter's docblock naming a
+subclass of its hint is not read at all, and neither is a free function's `@return` naming one -- a
+method's return is.

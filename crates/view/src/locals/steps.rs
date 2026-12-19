@@ -46,15 +46,87 @@ impl IndexView<'_> {
         // project -- `$mock->expects($this->any())->method('x')->willReturn($y)` -- stopped after
         // the first call, and it was 11 of the 17 sites a comparison against intelephense found.
         let class = self.owner_of_member(offset, hir, held, kind, name)?;
+        if kind == MemberKind::Property
+            && let Some(joined) =
+                self.property_of_each_operand(offset, hir, held, name, called_on.as_ref())
+        {
+            return Some(joined);
+        }
+        self.member_held_through(offset, class.as_str(), kind, name, called_on, &arguments)
+    }
+
+    /// What a property holds on a union whose several classes declare it: each one's, joined.
+    ///
+    /// `None` when fewer than two operands declare it, which is every receiver that is not a union
+    /// and costs that receiver one `union_operands` that answers nothing. The owner
+    /// `owner_of_member` names is the *first* operand declaring the name, which is the right answer
+    /// for goto and the wrong one for a type: `MethodCall|FuncCall` declares `$name` twice, as
+    /// `Identifier|Expr` and as `Name|Expr`, and reading only the first made
+    /// `$node->name instanceof Name` "always false" on Symfony's own visitor. An operand whose
+    /// property says nothing makes the whole unknown, and unknown is `mixed` -- the rule a join
+    /// already keeps, since dropping it would claim more than the code does.
+    fn property_of_each_operand(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        held: &Held,
+        name: &str,
+        called_on: Option<&Name>,
+    ) -> Option<Held> {
+        let operands = self.union_operands(offset, hir, held)?;
+        let mut declaring: Vec<(Name, Held)> = Vec::new();
+        for operand in operands {
+            let Some(class) = operand.class else { continue };
+            if declaring.iter().any(|(seen, _)| *seen == class)
+                || self
+                    .members(class.as_str())
+                    .find(MemberKind::Property, name)
+                    .is_none()
+            {
+                continue;
+            }
+            declaring.push((class, operand.held));
+        }
+        if declaring.len() < 2 {
+            return None;
+        }
+        let each = declaring
+            .iter()
+            .map(|(class, operand)| {
+                let arguments = self.arguments_of_held(hir, operand);
+                self.member_held_through(
+                    offset,
+                    class.as_str(),
+                    MemberKind::Property,
+                    name,
+                    called_on.cloned(),
+                    &arguments,
+                )
+                .unwrap_or(Held::Builtin(phrost_model::BuiltinTy::Mixed))
+            })
+            .collect::<Vec<_>>();
+        Some(Self::one_of(each))
+    }
+
+    /// What a member holds on one class it was reached on, past the scope's view of it.
+    fn member_held_through(
+        &self,
+        offset: TextSize,
+        class: &str,
+        kind: MemberKind,
+        name: &str,
+        called_on: Option<Name>,
+        arguments: &[Held],
+    ) -> Option<Held> {
         // A member PHP would not let this scope touch is not what runs: the class's `__get`/`__call`
         // does, and what that hands back is not what the declaration says. See `MemberReach`.
-        if self.reaches_through_magic(offset, class.as_str(), kind, name) {
+        if self.reaches_through_magic(offset, class, kind, name) {
             return match kind {
-                MemberKind::Method => self.marked_method_held(class.as_str(), name),
+                MemberKind::Method => self.marked_method_held(class, name),
                 _ => None,
             };
         }
-        self.member_held_on(class.as_str(), kind, name, called_on, &arguments)
+        self.member_held_on(class, kind, name, called_on, arguments)
     }
 
     /// The branch of a method's declared union that an earlier call on the same receiver settles.

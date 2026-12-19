@@ -932,16 +932,41 @@ impl<'a> IndexView<'a> {
         // type", which sends the caller climbing to the interface above -- and `self` in an
         // interface's own `: self` means the interface, so a whole fluent chain lands one level too
         // high. That is what happened the first time this was written.
-        let (Some(doc_class), Some(native_class)) = (
-            self.class_of_stored(doc, None),
-            self.class_of_stored(native, None),
-        ) else {
+        let Some(native_class) = self.class_of_stored(native, None) else {
             return Some(chosen);
         };
-        match self.descends_from(doc_class.as_str(), native_class.as_str(), HIERARCHY_DEPTH) {
+        match self.each_class_descends(doc, native_class.as_str()) {
             true => Some(doc),
             false => Some(chosen),
         }
+    }
+
+    /// Whether every class a docblock names descends from the hint's class. A `null` among them is
+    /// passed over, as it was when the docblock was read as the one class it reduces to.
+    ///
+    /// Operand by operand rather than through the class a union reduces to: `@var Identifier|Expr`
+    /// beside `Node $name` names two classes that each implement `Node` and share no parent, so the
+    /// reduction found nothing and the hint won -- which is how php-parser declares the name of every
+    /// call node, and how `$node->name instanceof Name` came to read as always false.
+    fn each_class_descends(&self, doc: phrost_ty::TypeId, native_class: &str) -> bool {
+        use phrost_ty::TypeRef;
+        let types = self.skeleton.types();
+        let doc = match types.get(doc) {
+            TypeRef::Nullable(inner) => *inner,
+            _ => doc,
+        };
+        let operands = match types.get(doc) {
+            TypeRef::Union(parts) => types.operands(*parts).to_vec(),
+            _ => vec![doc],
+        };
+        operands.iter().all(|&operand| {
+            matches!(
+                types.get(operand),
+                TypeRef::Builtin(phrost_model::BuiltinTy::Null)
+            ) || self.class_of_stored(operand, None).is_some_and(|class| {
+                self.descends_from(class.as_str(), native_class, HIERARCHY_DEPTH)
+            })
+        })
     }
 
     /// The interned name of a class, for putting in a scope rather than for locating it.
