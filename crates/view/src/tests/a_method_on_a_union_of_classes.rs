@@ -52,3 +52,36 @@ function g($box): void {
         "#]],
     );
 }
+
+/// A guard naming a call's result narrows that call in the middle of a chain, where its result is
+/// a union: the join would otherwise read `getTypes()` on every class the declaration lists.
+#[test]
+fn a_guard_on_a_call_narrows_it_in_the_middle_of_a_chain() {
+    check_view(
+        r#"
+//- /src/a.php
+<?php
+class Type {}
+class Named extends Type {}
+class Union extends Type { /** @return list<Named> */ public function getTypes(): array {} }
+class Both extends Type { /** @return list<Type> */ public function getTypes(): array {} }
+class Func { public function getReturnType(): Named|Union|Both|null {} }
+function f(Func $r): void {
+    if ($r->getReturnType() instanceof Union) {
+        $a@guarded@ = $r->getReturnType()->getTypes();
+    }
+    $b@unguarded@ = $r->getReturnType()?->getTypes();
+}
+"#,
+        &[
+            Query::variable_type("under the guard", "guarded"),
+            Query::variable_type("without it", "unguarded"),
+        ],
+        expect![[r#"
+            under the guard
+            - array<int, Named>
+            without it
+            - array<int, Named>|array<int, Type>|null
+        "#]],
+    );
+}
