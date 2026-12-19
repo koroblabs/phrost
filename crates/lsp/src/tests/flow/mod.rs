@@ -10,6 +10,7 @@ mod a_blade_template;
 mod a_configuration_buffer_is_checked;
 mod a_constructor_reached_by_new;
 mod a_handler_named_after_prose;
+mod a_highlight_reaches_the_parameter_tag;
 mod a_livewire_template;
 mod a_stored_index_follows_the_framework;
 mod a_test_the_runner_catches;

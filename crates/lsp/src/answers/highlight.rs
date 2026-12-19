@@ -40,20 +40,39 @@ impl Backend {
         // differently, and that is most of what makes the feature worth having on a variable.
         // Everything else is `Text`, because for a class or a member the distinction is not recorded
         // and claiming `Read` for a declaration would colour the wrong one.
+        //
+        // And the docblock above a parameter, which references and rename both list: `@param string
+        // $text` names the variable, and a highlight that left it out answered a different question
+        // from the reference list one keystroke away. It is neither a read nor a write, so `Text`.
         if let ReferenceTarget::Local { name, at } = &target {
-            return Ok(Some(
-                view.local_occurrences(*at, name.as_str())
+            let occurrences = view.local_occurrences(*at, name.as_str());
+            let ranges: Vec<_> = occurrences.iter().map(|one| one.range).collect();
+            let mut drawn: Vec<_> = occurrences
+                .into_iter()
+                .map(|occurrence| {
+                    let kind = match occurrence.kind {
+                        OccurrenceKind::Read => DocumentHighlightKind::READ,
+                        // A compound assignment does both, and `WRITE` is the half a reader is
+                        // scanning for: the protocol has no kind that says both at once.
+                        OccurrenceKind::Write | OccurrenceKind::ReadWrite => {
+                            DocumentHighlightKind::WRITE
+                        }
+                    };
+                    (occurrence.range, kind)
+                })
+                .collect();
+            drawn.extend(
+                view.docblock_mentions(name.as_str(), &ranges)
                     .into_iter()
-                    .map(|occurrence| DocumentHighlight {
-                        range: convert::range_of(&text, &lines, occurrence.range),
-                        kind: Some(match occurrence.kind {
-                            OccurrenceKind::Read => DocumentHighlightKind::READ,
-                            // A compound assignment does both, and `WRITE` is the half a reader is
-                            // scanning for: the protocol has no kind that says both at once.
-                            OccurrenceKind::Write | OccurrenceKind::ReadWrite => {
-                                DocumentHighlightKind::WRITE
-                            }
-                        }),
+                    .map(|range| (range, DocumentHighlightKind::TEXT)),
+            );
+            drawn.sort_by_key(|(range, _)| range.start());
+            return Ok(Some(
+                drawn
+                    .into_iter()
+                    .map(|(range, kind)| DocumentHighlight {
+                        range: convert::range_of(&text, &lines, range),
+                        kind: Some(kind),
                     })
                     .collect(),
             ));
