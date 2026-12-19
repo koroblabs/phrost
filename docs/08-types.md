@@ -5536,3 +5536,13 @@ the binding. The last was a live bug under the bare `array` too, only silent -- 
 `array` and nothing read it -- and is fixed: a filling call's claim is anchored on what the call
 left (`ByReference` at the call's start), not on the name. The patch for the rest is one line in
 `path_of` and the view's empty arm; re-measure it once the first two are closed.
+
+**A key nothing names was keyed `int|string` whatever it was.** `$byId[$row->id()] = $row` after a
+literal made `array<int|string, Row>`, and `$seen[$name] = true` over a list of strings the same --
+where PHPStan says `array<int, Row>` and `array<string, true>`, and a return declared
+`array<int, string>` reads the second as wider than it is. `FilledSlot::Computed` now carries the
+key's path and the fold keeps which kinds of key went in (`Keys`): an append and an integer key
+written out are `int`, any other written key a `string`, a computed one the kind its value is --
+`string` for any string, as PHPStan reads it, though PHP casts a decimal one -- and both for
+anything else. No finding moved on six projects; it is the second blocker the `[]` measurement above
+named.

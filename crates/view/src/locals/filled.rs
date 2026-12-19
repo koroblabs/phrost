@@ -7,7 +7,7 @@
 
 use phrost_body::{FilledSlot, SlotFill};
 use phrost_hir::FileHir;
-use phrost_model::{BuiltinTy, Name};
+use phrost_model::{BuiltinTy, Name, TextSize};
 
 use crate::{resolve::Held, view::IndexView};
 
@@ -22,10 +22,60 @@ const FILLED_ENTRIES: usize = 16;
 enum Filling {
     Record(Vec<(Name, Held)>),
     List(Held),
-    /// Keyed by something nothing here can name, holding one of these.
-    Map(Held),
+    /// Keyed by something nothing here can name, holding one of these -- with which kinds of key
+    /// went in.
+    Map(Keys, Held),
     /// An array, and nothing more can be said.
     Bare,
+}
+
+/// The kinds of key a container keyed by what nothing names was given: PHP keys by `int` or by
+/// `string` and by nothing else.
+#[derive(Clone, Copy, Default)]
+struct Keys {
+    int: bool,
+    string: bool,
+}
+
+impl Keys {
+    const INT: Self = Self {
+        int: true,
+        string: false,
+    };
+    const EITHER: Self = Self {
+        int: true,
+        string: true,
+    };
+
+    /// The kind a key written out names: `0` is an `int` key, `'0'` too -- PHP casts it -- and
+    /// `'id'` a `string` one.
+    fn of_name(key: &Name) -> Self {
+        match phrost_model::is_an_integer_key(key.as_str()) {
+            true => Self::INT,
+            false => Self {
+                int: false,
+                string: true,
+            },
+        }
+    }
+
+    fn and(self, other: Self) -> Self {
+        Self {
+            int: self.int || other.int,
+            string: self.string || other.string,
+        }
+    }
+
+    fn held(self) -> Held {
+        match (self.int, self.string) {
+            (true, false) => Held::Builtin(BuiltinTy::Int),
+            (false, true) => Held::Builtin(BuiltinTy::String),
+            _ => IndexView::one_of(vec![
+                Held::Builtin(BuiltinTy::Int),
+                Held::Builtin(BuiltinTy::String),
+            ]),
+        }
+    }
 }
 
 impl IndexView<'_> {
@@ -66,10 +116,16 @@ impl IndexView<'_> {
                     Self::out_of_record(fields, key.as_ref(), fill.certain)
                 }
                 // A list with a hole in it is keyed rather than listed, and holds what it held.
-                (Filling::List(element) | Filling::Map(element), FilledSlot::Removed(_)) => {
-                    Filling::Map(element)
+                (Filling::List(element), FilledSlot::Removed(_)) => {
+                    Filling::Map(Keys::INT, element)
                 }
-                (Filling::Record(fields), slot) => Self::into_record(fields, slot, fill, value),
+                (Filling::Map(keys, element), FilledSlot::Removed(_)) => {
+                    Filling::Map(keys, element)
+                }
+                (Filling::Record(fields), slot) => {
+                    let key = self.key_written(hir, slot, fill.at, budget);
+                    Self::into_record(fields, slot, fill, value, key)
+                }
                 // An append keys the next integer, and a write through an element of a list
                 // replaces what one element holds and keys nothing new.
                 (Filling::List(element), FilledSlot::Appended | FilledSlot::Through(_)) => {
@@ -78,8 +134,13 @@ impl IndexView<'_> {
                         None => Filling::Bare,
                     }
                 }
-                (Filling::List(element) | Filling::Map(element), _) => {
-                    Self::beside(element, value, fill.compound)
+                (Filling::List(element), slot) => {
+                    let key = self.key_written(hir, slot, fill.at, budget);
+                    Self::beside(Keys::INT.and(key), element, value, fill.compound)
+                }
+                (Filling::Map(keys, element), slot) => {
+                    let key = self.key_written(hir, slot, fill.at, budget);
+                    Self::beside(keys.and(key), element, value, fill.compound)
                 }
             };
         }
@@ -93,11 +154,8 @@ impl IndexView<'_> {
             Filling::List(element) => {
                 Held::ListOf(Box::new(self.without_beside_mixed(hir, element)))
             }
-            Filling::Map(value) => Held::MapOf {
-                key: Box::new(Self::one_of(vec![
-                    Held::Builtin(BuiltinTy::Int),
-                    Held::Builtin(BuiltinTy::String),
-                ])),
+            Filling::Map(keys, value) => Held::MapOf {
+                key: Box::new(keys.held()),
                 value: Box::new(self.without_beside_mixed(hir, value)),
             },
             Filling::Bare => Held::Builtin(BuiltinTy::Array),
@@ -115,6 +173,7 @@ impl IndexView<'_> {
         slot: &FilledSlot,
         fill: &SlotFill,
         value: Option<Held>,
+        key: Keys,
     ) -> Filling {
         let named = match slot {
             FilledSlot::Named(key) | FilledSlot::Through(Some(key)) => Some(key.clone()),
@@ -134,11 +193,14 @@ impl IndexView<'_> {
                 && fields
                     .iter()
                     .all(|(key, _)| phrost_model::is_an_integer_key(key.as_str()));
+            let keys = fields
+                .iter()
+                .fold(key, |keys, (name, _)| keys.and(Keys::of_name(name)));
             let values = Self::one_of(fields.into_iter().map(|(_, value)| value).collect());
             return match (listed, value) {
                 (true, Some(value)) => Filling::List(Self::one_of(vec![values, value])),
                 (true, None) => Filling::Bare,
-                (false, value) => Self::beside(values, value, fill.compound),
+                (false, value) => Self::beside(keys, values, value, fill.compound),
             };
         };
         match fields.iter_mut().find(|(written, _)| *written == key) {
@@ -179,11 +241,48 @@ impl IndexView<'_> {
     /// A container keyed by what nothing here names, holding `held` and whatever this write put
     /// beside it. A compound write adds nothing new to the union; a value nothing could name ends
     /// it.
-    fn beside(held: Held, value: Option<Held>, compound: bool) -> Filling {
+    fn beside(keys: Keys, held: Held, value: Option<Held>, compound: bool) -> Filling {
         match (value, compound) {
-            (_, true) => Filling::Map(held),
-            (Some(value), false) => Filling::Map(Self::one_of(vec![held, value])),
+            (_, true) => Filling::Map(keys, held),
+            (Some(value), false) => Filling::Map(keys, Self::one_of(vec![held, value])),
             (None, false) => Filling::Bare,
         }
+    }
+
+    /// The kinds of key a write into a slot gave the container: an append an `int`, a key written
+    /// out the kind it names, and a computed one the kind its value is -- a `string` for any
+    /// string, as PHPStan reads it, though PHP casts one that spells a decimal integer. Both where
+    /// nothing says.
+    fn key_written(&self, hir: &FileHir, slot: &FilledSlot, at: TextSize, budget: u8) -> Keys {
+        match slot {
+            FilledSlot::Appended => Keys::INT,
+            FilledSlot::Named(key) | FilledSlot::Through(Some(key)) => Keys::of_name(key),
+            FilledSlot::Computed(Some(path)) => self
+                .resolve_path(at, hir, path, budget)
+                .map_or(Keys::EITHER, |held| self.keys_of(at, hir, &held)),
+            FilledSlot::Computed(None) | FilledSlot::Through(None) | FilledSlot::Removed(_) => {
+                Keys::EITHER
+            }
+        }
+    }
+
+    /// The kinds of key a value used as one gives: each operand's, and both for one that is
+    /// neither an `int` nor a string -- a `float`, a `bool`, a `null` or something unknown, which
+    /// PHP casts or refuses.
+    fn keys_of(&self, at: TextSize, hir: &FileHir, held: &Held) -> Keys {
+        let operands = match self.union_operands(at, hir, held) {
+            Some(operands) => operands.into_iter().map(|operand| operand.held).collect(),
+            None => vec![held.clone()],
+        };
+        operands.iter().fold(Keys::default(), |keys, operand| {
+            keys.and(match self.kind_of_held(hir, operand) {
+                Some(BuiltinTy::Int) => Keys::INT,
+                Some(BuiltinTy::String) => Keys {
+                    int: false,
+                    string: true,
+                },
+                _ => Keys::EITHER,
+            })
+        })
     }
 }

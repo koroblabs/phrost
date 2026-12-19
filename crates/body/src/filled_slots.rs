@@ -50,8 +50,9 @@ pub enum FilledSlot {
     Appended,
     /// `$row['id'] = $id`, `$row[0] = $first`.
     Named(Name),
-    /// `$map[$key] = $value`, a slot nothing here can name.
-    Computed,
+    /// `$map[$key] = $value`, a slot nothing here can name -- with the key's path, when it is one,
+    /// so a reader can say what kind of key went in.
+    Computed(Option<ValuePath>),
     /// `$rows[0]['id'] = $id`: one level further in than any slot of this one, so what the literal
     /// said about that slot no longer stands and nothing here can say what does -- only that it is
     /// an array now. The slot written through, when its key is written: `0` here, and nothing for
@@ -189,7 +190,7 @@ fn fills_in(
             }) if steps.is_empty() && written.as_str() == name => match (index, key) {
                 (None, _) => FilledSlot::Appended,
                 (Some(_), Some(key)) => FilledSlot::Named(key.clone()),
-                (Some(_), None) => FilledSlot::Computed,
+                (Some(index), None) => FilledSlot::Computed(path_of(hir, *index)),
             },
             _ => match through(hir, *base, name) {
                 Some(key) => FilledSlot::Through(key),

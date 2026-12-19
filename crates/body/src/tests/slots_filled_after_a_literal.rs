@@ -32,7 +32,7 @@ fn check(source: &str, variable: &str, expect: Expect) {
             let slot = match &fill.slot {
                 FilledSlot::Appended => "[]".to_owned(),
                 FilledSlot::Named(key) => format!("[{key}]"),
-                FilledSlot::Computed => "[?]".to_owned(),
+                FilledSlot::Computed(_) => "[?]".to_owned(),
                 FilledSlot::Through(Some(key)) => format!("[{key}][..]"),
                 FilledSlot::Through(None) => "[?][..]".to_owned(),
                 FilledSlot::Removed(Some(key)) => format!("unset [{key}]"),

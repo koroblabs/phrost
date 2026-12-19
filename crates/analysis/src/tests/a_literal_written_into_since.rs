@@ -37,6 +37,10 @@ function run(bool $flag, string $path, int $n, string $key): void
     $map[$key] = 2.5;
     $d@computed@ = $map;
 
+    $byNumber = [0 => 'zero'];
+    $byNumber[$n] = 'more';
+    $i@int_key@ = $byNumber;
+
     $tree = ['children' => [], 'id' => $n];
     $tree['children'][] = $path;
     $e@through@ = $tree;
@@ -70,7 +74,11 @@ fn the_writes_since_the_literal_are_part_of_what_it_holds() {
                 "an append that may not have run grows a list",
                 "maybe_appended",
             ),
-            Query::hover("a key nothing names makes a map", "computed"),
+            Query::hover(
+                "a key nothing names makes a map, keyed as its value is",
+                "computed",
+            ),
+            Query::hover("an int key keys by int", "int_key"),
             Query::hover(
                 "a write through a slot leaves an array in that slot",
                 "through",
@@ -94,8 +102,11 @@ fn the_writes_since_the_literal_are_part_of_what_it_holds() {
             an append that may not have run grows a list
             - code: array<int|non-falsy-string> $c
             - note: assigned
-            a key nothing names makes a map
-            - code: array<int|string, int|float> $d
+            a key nothing names makes a map, keyed as its value is
+            - code: array<string, int|float> $d
+            - note: assigned
+            an int key keys by int
+            - code: array<int, non-falsy-string> $i
             - note: assigned
             a write through a slot leaves an array in that slot
             - code: array{children: array, id: int} $e

@@ -76,7 +76,7 @@ impl IndexView<'_> {
                 },
                 // A key nothing here can name may be this one, so what it wrote is one more thing
                 // the slot may hold.
-                FilledSlot::Computed => join(held, value()?)?,
+                FilledSlot::Computed(_) => join(held, value()?)?,
                 // A write through this slot, or through one that may be it, leaves an array there.
                 FilledSlot::Through(None) => {
                     join(held, Held::Builtin(phrost_model::BuiltinTy::Array))?
