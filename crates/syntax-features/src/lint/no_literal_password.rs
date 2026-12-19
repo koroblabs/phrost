@@ -375,7 +375,7 @@ function fixtures(): array
 {
     return [
         'services.weather_api_key' => 'api_key',
-        'client_secret' => 'secret',
+        'client_secret' => 'dummy',
         'sync_token' => '"0042-feed7"',
         'reset_token' => 'required',
         'password' => '$2y$12$WAYSE1/.81VXhNQdPoZUee0WqGCD.ODRdE.UfyfZWTK9L2WCHEePS',
@@ -400,11 +400,23 @@ function sign_in(): array
     return [
         'password' => 'Password$123',
         'current_password' => 'harbor-light',
+        'db_password' => 'secret',
+        'admin_password' => 'changeme',
+        'jwt_secret' => 'secret',
+        'root_password' => 'root',
+        'staging_password' => 'test',
+        'api_secret' => '"Tr0ub4dor-3xyz"',
     ];
 }
 "#;
 
     expect![[r#"
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
         Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
         Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
     "#]]

@@ -1586,14 +1586,16 @@ What is left on both projects is test fixtures and seeders -- `'Password$123'`, 
 which is the rule working as its own note says it should. Symfony, WordPress, psl and the reference
 project did not move; Laravel lost one validation rule.
 
-**A second pass took out what names its slot rather than filling it.** A placeholder word
-(`'secret'`, `'test'`, `'api_key'`) or the tail of the name it stands under
-(`'mail.api_key' => 'api_key'`); a value quoted twice (`'"0042-feed7"'`), which is how HTTP writes
-an entity tag and WebDAV a sync token; a bcrypt or argon2 hash, which is how a password is kept
-_out_ of code and which an earlier version of this note listed among the fixtures it was right to
-keep; and a single presence rule, `'token' => 'required'`. Symfony -57, Laravel -38, Monica 27 ->
-14, every one of them read. Where the line falls is a choice, and the one taken is that a word every
-codebase uses as a placeholder is not sensitive data in any slot -- so
-`$form['_password'] = 'foobar'` goes quiet in a test that does sign in with it, while `'admin123'`
-and `'Password$123'`, which read as somebody's real password, stay. Only whole values:
-`'Password123!'` holds a placeholder word and is reported.
+**A second pass took out what names its slot rather than filling it** -- and an independent review,
+asked to refute the first cut, put half of it back. What stays out: a bcrypt or argon2 hash in the
+modular crypt format, alphabet checked, which is how a password is kept _out_ of code and which an
+earlier version of this note listed among the fixtures it was right to keep; a lone presence rule,
+`'token' => 'required'`; a placeholder word (`'api_key'`, `'test'`, `'dummy'`) or the tail of the
+key it stands under (`'mail.api_key' => 'api_key'`), but **never under a password's own name**,
+where a short word is exactly the weak password the rule exists for; and a quoted value only under a
+name that says it is a sync token or an entity tag (`'synctoken' => '"00001-abcd1"'`). What the
+review showed the first cut silencing, and what is reported again: `'db_password' => 'secret'` -- a
+framework's documented default -- `'admin_password' => 'changeme'`, `'jwt_secret' => 'secret'`, and
+`'api_secret' => '"Tr0ub4dor-3xyz"'` quoted the way a `.env` line quotes it. `secret`, `password`,
+`changeme`, `admin` and `root` stay reported in every slot. Symfony -22, Laravel -26, Monica 27 ->
+17, every one read; most of what is left is literal passwords a test signs in with.
