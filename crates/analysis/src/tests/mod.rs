@@ -263,6 +263,7 @@ mod element_writes;
 mod emptied_collectors;
 mod engine_variables;
 mod enums;
+mod every_argument_a_variadic_takes;
 mod existence_checks;
 mod extra_arguments;
 mod features;

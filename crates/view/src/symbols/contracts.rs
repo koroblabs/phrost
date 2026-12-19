@@ -242,6 +242,45 @@ impl IndexView<'_> {
         Some(Held::Class(self.class_location(&branch.then)?.fqn))
     }
 
+    /// The part of `held` a parameter's native type takes, or nothing when it takes none of it.
+    ///
+    /// A plain kind -- `array $arrays` -- keeps what is of that kind, the way `is_array()` would:
+    /// `array_merge($events, $more)` over a `getParameter()` that may be a `bool` or a `string` is
+    /// an array whatever was passed, since anything else throws. Any other native type keeps the
+    /// value and takes off only the null or `false` it refuses. No native type keeps it all.
+    fn what_the_parameter_takes(
+        &self,
+        at: &CallFacts<'_>,
+        params: &[phrost_sema::ParamRow],
+        parameter: u16,
+        held: Held,
+    ) -> Option<Held> {
+        let Some(native) = params
+            .get(usize::from(parameter))
+            .and_then(|param| param.ty)
+        else {
+            return Some(held);
+        };
+        if let phrost_ty::TypeRef::Builtin(
+            kind @ (BuiltinTy::Array
+            | BuiltinTy::String
+            | BuiltinTy::Int
+            | BuiltinTy::Float
+            | BuiltinTy::Object),
+        ) = *self.skeleton.types().get(native)
+        {
+            return Some(self.of_kind(at.offset, at.hir, held, kind, true, true));
+        }
+        let held = match self.type_admits(native, BuiltinTy::Null) {
+            true => held,
+            false => self.without_null(held)?,
+        };
+        match self.type_admits(native, BuiltinTy::False) {
+            true => Some(held),
+            false => self.without_false(held),
+        }
+    }
+
     /// Whether a method's declared return type is a union that lists `named` among its operands.
     ///
     /// The check that keeps [`Self::returned_by_default`] a selector. A union and nothing else: a
@@ -2386,10 +2425,18 @@ impl IndexView<'_> {
                         //
                         // Weakened rather than refused, because `array` is what this answered
                         // before records existed and it is still true of the result.
-                        Some(match held {
+                        let held = match held {
                             Held::Record(_) => Held::Builtin(phrost_model::BuiltinTy::Array),
                             held => held,
-                        })
+                        };
+                        // What the parameter's native type refuses never arrives: PHP throws a
+                        // `TypeError` first, so what comes back is the rest of the argument.
+                        // `array_merge([], $parts)` with `$parts` a `list<string>|false` is an
+                        // array of strings and a `false` passed where an array is taken -- which
+                        // the argument check reports, and which used to be reported a second time
+                        // as a `false` the result might be. The native hint only: a `@param T`
+                        // is a template, and refuses nothing.
+                        self.what_the_parameter_takes(at, params, parameter, held)
                     })
                     .collect::<Vec<_>>();
                 if unknowable {

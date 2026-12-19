@@ -303,17 +303,16 @@ impl IndexView<'_> {
                 if argument.spread {
                     break;
                 }
-                // A variadic ends the pairing; a *defaulted* parameter does not. It used to end
-                // it here and nowhere else -- `incompatible_arguments` pairs the same arguments
-                // against the same parameters and has never stopped at one -- so every argument
+                // Neither a variadic nor a *defaulted* parameter ends the pairing. Each used to,
+                // here and nowhere else -- `incompatible_arguments` pairs the same arguments
+                // against the same parameters and has never stopped at either -- so every argument
                 // from the first optional parameter onwards went unchecked for a sentinel.
                 // `date('F jS', strtotime($when))` is the shape: `strtotime` gives `int|false`,
                 // `date`'s second parameter is `?int $timestamp = null`, and nothing was said.
                 // Measured against PHPStan on the reference checkout, 13 of its `argument.type`
-                // findings are exactly that pair.
-                if param.is_variadic() {
-                    break;
-                }
+                // findings are exactly that pair. The variadic is the same rule a step later:
+                // `array_merge([], $parts)` with `$parts` a `list<string>|false` passes a `false`
+                // where an array is taken, and said nothing.
                 // Overwritten, not read -- see `overwritten_by_the_runtime`.
                 if self.overwritten_by_the_runtime(hir, call, param) {
                     continue;
@@ -475,8 +474,15 @@ fn paired<'a>(
             Some(name) => params
                 .iter()
                 .find(|param| param.name().as_str() == name.as_str()),
+            // Past the last parameter, a variadic one takes every argument left: `merge([], $a,
+            // $b)` hands `$b` to `...$arrays` as surely as `$a`. Paired only with the first, the
+            // rest were checked by nothing.
             None => {
-                let found = params.get(position);
+                let found = params.get(position).or_else(|| {
+                    params
+                        .last()
+                        .filter(|param| param.is_variadic() && position >= params.len())
+                });
                 position += 1;
                 found
             }

@@ -5619,3 +5619,23 @@ puts the `false` in its result rather than reporting the argument. Cost, serial 
 +2.3 % (5.84 -> 5.98 s user), the reference project +0.5 %. Of that, the binding-side work is about
 0.08 s and the collections now typed are the rest; walking every assigned value of every body to
 learn what each write reads cost another 0.1 s until it was built only when a carried write asks.
+
+**A variadic took one argument, and a templated function handed back what its parameter refuses.**
+The pairing of arguments with parameters advanced past a variadic like any other, so
+`merge([], $parts)` paired the `[]` with `...$arrays` and `$parts` with nothing; the sentinel check
+stopped at a variadic outright. Both now pair every argument from the variadic's position on with
+it. And `@return array<K, V>` beside `@param array<K, V> ...$arrays` is a template bound to the
+argument's own type, which handed the argument back whole -- `false` included, so
+`array_merge([], ...$chunks)` over a `preg_split` result reported a `false` the _result_ might be,
+at the `return`, where PHP would have thrown at the call. The branch now keeps what the parameter's
+native type takes: a plain kind filters the way `is_array()` does (a `getParameter()` that may be a
+`bool` merges into an array), any other native type sheds the null or `false` it refuses, and a
+parameter with no native type keeps everything, since a `@param T` refuses nothing. A
+`Held::Written` union -- a docblock of the file being read -- had no way to shed a `false` at all;
+`without_false` reads it now as `without_null` always did. Symfony +25, WordPress +14, Laravel +13,
+psl +1, BookStack -6, the reference project unchanged: the false moved from the result to the
+argument that carried it (BookStack's six were that, downstream of `glob()`), and the rest are
+arguments past a variadic's first that nothing had checked -- `sprintf` with an array among its
+values, Laravel's `wildcardsCache` declared `array<string, Closure|string>` and holding arrays, a
+psl fixture passing two strings to `pipe()` under a `@psalm-suppress`. Serial `check` on WordPress
++1 %.

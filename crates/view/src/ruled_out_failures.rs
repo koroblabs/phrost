@@ -113,7 +113,7 @@ impl IndexView<'_> {
     /// what a stub's `@return DOMElement|false` becomes is an interned union, and that reader only
     /// ever looked through the `?` wrapper the type table lifts a null into. Two sentinels reached
     /// by two readers, and this is the second one's half.
-    fn without_false(&self, held: Held) -> Option<Held> {
+    pub(crate) fn without_false(&self, held: Held) -> Option<Held> {
         Some(match held {
             Held::Builtin(BuiltinTy::False) => return None,
             Held::OneOf(operands) => {
@@ -151,6 +151,29 @@ impl IndexView<'_> {
                 }
                 _ => Held::Stored { ty, scope },
             },
+            // A docblock of the file being read, `list<string>|false`, operand by operand and all
+            // the way down for the reason `without_null` gives: the parser nests a union.
+            Held::Written(id) => {
+                let Some(hir) = self.current().map(|open| open.hir()) else {
+                    return Some(Held::Written(id));
+                };
+                match hir.type_ref(id) {
+                    phrost_hir::TypeRefData::Builtin(BuiltinTy::False) => return None,
+                    phrost_hir::TypeRefData::Union(parts) => {
+                        let rest = hir
+                            .type_ref_list(*parts)
+                            .to_vec()
+                            .into_iter()
+                            .filter_map(|part| self.without_false(Held::Written(part)))
+                            .collect::<Vec<_>>();
+                        match rest.is_empty() {
+                            true => return None,
+                            false => Self::one_of(rest),
+                        }
+                    }
+                    _ => Held::Written(id),
+                }
+            }
             other => other,
         })
     }
