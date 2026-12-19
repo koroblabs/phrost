@@ -410,14 +410,25 @@ pub fn goto_type_definition(view: &IndexView<'_>, offset: TextSize) -> Vec<Navig
             let class = match &cursor {
                 // What reading the member gives you. A property's declared type and a method's
                 // return type are the same question asked of the same stored field.
+                //
+                // Several classes are each where the type is written, as they are for a local.
                 Some(phrost_view::CursorTarget::MemberAccess {
                     owner, name, kind, ..
                 })
                 | Some(phrost_view::CursorTarget::MemberDeclaration {
                     owner, name, kind, ..
-                }) => view
-                    .member_class(owner.as_str(), *kind, name.as_str())
-                    .or_else(|| view.member_element_class(owner.as_str(), *kind, name.as_str())),
+                }) => {
+                    let several = view.member_type_classes(owner.as_str(), *kind, name.as_str());
+                    if !several.is_empty() {
+                        return several
+                            .iter()
+                            .filter_map(|class| view.class_location(class.as_str()))
+                            .map(|location| target_of(location).asked_from(origin))
+                            .collect();
+                    }
+                    view.member_class(owner.as_str(), *kind, name.as_str())
+                        .or_else(|| view.member_element_class(owner.as_str(), *kind, name.as_str()))
+                }
                 // A class named where a class goes, a `self`, or a catalog key that resolved to
                 // one. All three already name a type, so the answer is that type.
                 Some(phrost_view::CursorTarget::RelativeClass { class, .. })

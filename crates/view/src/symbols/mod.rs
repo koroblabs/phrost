@@ -306,8 +306,58 @@ impl<'a> IndexView<'a> {
         let Held::Stored { ty, scope } = self.member_held(class_fqn, kind, name)? else {
             return None;
         };
+        // A class-string holds a class rather than an element of one, the rule `element_class`
+        // states for a local; several are `member_type_classes`'s to list.
+        if let Some(named) = self.classes_a_stored_class_string_names(ty, scope.as_ref()) {
+            return match named.as_slice() {
+                [one] => Some(one.clone()),
+                _ => None,
+            };
+        }
         let element = self.element_of_stored(ty)?;
         self.class_of_stored(element, scope.as_ref())
+    }
+
+    /// Every class a member's type names when it names more than one: the operands of a union of
+    /// classes, or the classes a class-string holds. Empty otherwise.
+    ///
+    /// [`Self::member_class`] reduces a union to the parent its operands share, which is where a
+    /// member is looked up and not where the *type* is declared -- the same split
+    /// [`VariableInfo::classes`](crate::VariableInfo::classes) makes for a local, so that one value
+    /// held by a property and by a local jumps to the same places.
+    pub fn member_type_classes(&self, class_fqn: &str, kind: MemberKind, name: &str) -> Vec<Name> {
+        let Some(Held::Stored { ty, scope }) = self.member_held(class_fqn, kind, name) else {
+            return Vec::new();
+        };
+        let types = self.skeleton.types();
+        let named = self
+            .classes_a_stored_class_string_names(ty, scope.as_ref())
+            .or_else(|| {
+                let ty = match types.get(ty) {
+                    phrost_ty::TypeRef::Nullable(inner) => *inner,
+                    _ => ty,
+                };
+                let phrost_ty::TypeRef::Union(parts) = types.get(ty) else {
+                    return None;
+                };
+                types
+                    .operands(*parts)
+                    .to_vec()
+                    .into_iter()
+                    .filter(|part| {
+                        !matches!(
+                            types.get(*part),
+                            phrost_ty::TypeRef::Builtin(phrost_model::BuiltinTy::Null)
+                        )
+                    })
+                    .map(|part| self.class_of_stored(part, scope.as_ref()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        match named.len() {
+            0 | 1 => Vec::new(),
+            _ => named,
+        }
     }
 
     /// Whether `class_fqn` declares this member itself rather than inheriting it.

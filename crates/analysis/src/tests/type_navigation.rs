@@ -436,3 +436,72 @@ final class Reports
         "#]],
     );
 }
+
+/// The table of letters again, with the class-string written by `subject` and read at `used`: a
+/// `?` over it, a union of class-strings, and a property -- three places one value can be written,
+/// each landing where the local above does.
+fn several_class_strings(subject: &str, used: &str, expect: Expect) {
+    let fixture = format!(
+        r#"
+//- /src/Letters.php
+<?php
+namespace App;
+
+abstract class Letter {{}}
+final class Welcome extends Letter {{}}
+final class Farewell extends Letter {{}}
+
+final class Letters
+{{
+    /** @var class-string<Welcome|Farewell> */
+    private string $kind = Welcome::class;
+
+    {subject}
+    public function make(?string $class): Letter
+    {{
+        return {used};
+    }}
+}}
+"#
+    );
+    check(&fixture, "here", expect);
+}
+
+#[test]
+fn a_nullable_class_string_of_several_classes_lands_on_each_of_them() {
+    several_class_strings(
+        "/** @param ?class-string<Welcome|Farewell> $class */",
+        "new $cl@here@ass()",
+        expect![[r#"
+            definition: parameter class @ src/Letters.php 14:34-14:40
+            type: class App\Welcome @ src/Letters.php 5:13-5:20
+            type: class App\Farewell @ src/Letters.php 6:13-6:21
+        "#]],
+    );
+}
+
+#[test]
+fn a_union_of_class_strings_lands_on_each_class() {
+    several_class_strings(
+        "/** @param class-string<Welcome>|class-string<Farewell> $class */",
+        "new $cl@here@ass()",
+        expect![[r#"
+            definition: parameter class @ src/Letters.php 14:34-14:40
+            type: class App\Welcome @ src/Letters.php 5:13-5:20
+            type: class App\Farewell @ src/Letters.php 6:13-6:21
+        "#]],
+    );
+}
+
+#[test]
+fn a_property_holding_several_class_strings_lands_on_each_class() {
+    several_class_strings(
+        "",
+        "new ($this->ki@here@nd)()",
+        expect![[r#"
+        definition: property kind @ src/Letters.php 11:20-11:25
+        type: class App\Welcome @ src/Letters.php 5:13-5:20
+        type: class App\Farewell @ src/Letters.php 6:13-6:21
+    "#]],
+    );
+}

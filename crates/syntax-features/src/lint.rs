@@ -279,9 +279,12 @@ fn is_credential_shaped(name: &str, value: &str) -> bool {
         return false;
     }
     // A word of a natural language: `'password' => '密码'` and `'password' => 'contraseña'` are a
-    // translation catalog naming the field, 34 of 62 findings on one Laravel application. Every
-    // generated credential -- base64, hex, bcrypt, an API key -- is ASCII by construction.
-    if !value.is_ascii() || looks_like_validation_rules(value) {
+    // translation catalog naming the field, 34 of 62 findings on one Laravel application. Only a
+    // *word* -- letters, no digit and no symbol: `'Grüße2024!'` is somebody's password whatever
+    // script its letters are in. A plain ASCII word stays reported, because `'marigold'` is a
+    // fixture's password as often as it is anything else, and an ASCII word is the shape a
+    // translation into another script never has.
+    if (!value.is_ascii() && is_a_word(value)) || looks_like_validation_rules(value) {
         return false;
     }
     if value.eq_ignore_ascii_case(name) {
@@ -317,22 +320,60 @@ fn is_credential_shaped(name: &str, value: &str) -> bool {
             .any(|prefix| value.to_ascii_lowercase().starts_with(prefix))
 }
 
+/// Letters, with nothing a person adds to make a password strong: no digit, and no ASCII
+/// punctuation but the hyphen, apostrophe and full stop a word or a label can hold.
+///
+/// Letters of any script, and anything else outside ASCII -- `。` closes a sentence in the scripts
+/// that write no spaces.
+fn is_a_word(value: &str) -> bool {
+    value.chars().any(char::is_alphabetic)
+        && value.chars().all(|one| {
+            !one.is_ascii() || one.is_ascii_alphabetic() || matches!(one, '-' | '\'' | '.' | ' ')
+        })
+}
+
+/// A word, or a sentence in a script that is mostly not ASCII: `'忘记密码?'` and
+/// `'パスワードは6文字以上…'` hold a `?` and a digit, which a word does not, and are still a
+/// message. Asked only inside a message catalog -- `'Grüße2024!'` is mostly ASCII and stays judged.
+fn is_a_message(value: &str) -> bool {
+    let foreign = value.chars().filter(|one| !one.is_ascii()).count();
+    is_a_word(value) || foreign > value.chars().count() - foreign
+}
+
 /// A pipe-separated list of validation rules: `'password' => 'required|string|max:255'` says what
 /// a submitted password must look like, not what it is.
 ///
-/// Every rule a lowercase word, optionally followed by `:` and its arguments, and at least two of
-/// them -- one word alone is a shape a password can have, and `|` between lowercase words is not
-/// one a generated credential takes.
+/// At least two rules, every one a lowercase word whose arguments after `:` are lowercase too, and
+/// one of them a rule nearly every list of them holds. Lowercase words between pipes alone are a
+/// passphrase someone could choose (`'correct|horse|battery'`), and an argument with capitals in it
+/// is a shape a key takes (`'hmac:Kx9fQ2|v:1'`).
 fn looks_like_validation_rules(value: &str) -> bool {
+    const COMMON: &[&str] = &[
+        "required",
+        "nullable",
+        "sometimes",
+        "string",
+        "confirmed",
+        "min",
+        "max",
+        "bail",
+        "filled",
+        "present",
+    ];
     let mut rules = value.split('|');
+    let mut common = false;
     let well_formed = |rule: &str| {
-        let word = rule.split_once(':').map_or(rule, |(word, _)| word);
+        let (word, arguments) = rule.split_once(':').unwrap_or((rule, ""));
+        common |= COMMON.contains(&word);
         !word.is_empty()
             && word
                 .bytes()
                 .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+            && arguments.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b",._-".contains(&byte)
+            })
     };
-    rules.clone().count() >= 2 && rules.all(well_formed)
+    rules.clone().count() >= 2 && rules.all(well_formed) && common
 }
 
 /// A slash-separated run of lowercase words: a route, a config path, a key into a secret store.
@@ -539,7 +580,16 @@ fn is_a_written_string(expression: &Expression<'_>) -> bool {
 /// these two, but nothing here should assume an order it does not need. A finding with no secondary
 /// annotation is reported rather than dropped -- a filter that cannot judge a value must not act as
 /// though it judged it and found nothing wrong.
-fn password_finding_is_credential_shaped(text: &str, issue: &Issue, name_span: Span) -> bool {
+///
+/// `in_a_catalog` is asked only of a value that reads as a message, and only then: a file that is a
+/// table of messages (see `MessageCatalog`) makes `'Passwort'` a label, and says nothing about
+/// `'Ledger2026!'` sitting in a settings file that happens to return mostly sentences.
+fn password_finding_is_credential_shaped(
+    text: &str,
+    issue: &Issue,
+    name_span: Span,
+    in_a_catalog: impl FnOnce() -> bool,
+) -> bool {
     let Some(value_span) = issue
         .annotations
         .iter()
@@ -549,10 +599,9 @@ fn password_finding_is_credential_shaped(text: &str, issue: &Issue, name_span: S
         return true;
     };
 
-    is_credential_shaped(
-        annotation_text(text, name_span),
-        annotation_text(text, value_span),
-    )
+    let value = annotation_text(text, value_span);
+    is_credential_shaped(annotation_text(text, name_span), value)
+        && !(is_a_message(unwrapped(value)) && in_a_catalog())
 }
 
 pub fn lint(
@@ -634,8 +683,9 @@ pub fn lint(
                 return None;
             }
             if code == "no-literal-password"
-                && (!password_finding_is_credential_shaped(text, &issue, span)
-                    || *catalog.get_or_insert_with(|| MessageCatalog::is(program)))
+                && !password_finding_is_credential_shaped(text, &issue, span, || {
+                    *catalog.get_or_insert_with(|| MessageCatalog::is(program))
+                })
             {
                 return None;
             }

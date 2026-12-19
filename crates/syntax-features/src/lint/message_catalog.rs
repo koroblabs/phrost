@@ -1,4 +1,4 @@
-//! A file that is a table of messages, and so holds no credential whatever its keys are called.
+//! A file that is a table of messages, where a word beside a key called `password` is a label.
 //!
 //! A translation catalog names every field of every form in its language, so `'password' =>
 //! 'Passwort'` is a label and `'user_api_token' => 'API-Token'` is a column heading. Neither value
@@ -8,10 +8,11 @@
 //! 41 `no-literal-password` findings left after the value rules were catalog entries in a language
 //! whose word for password is ASCII.
 //!
-//! A configuration file that hardcodes a secret is a different shape, which is what makes the rule
-//! safe: it reads the environment (`env('APP_KEY', ...)`), calls something, or holds a value that is
-//! not a string, and any one of those makes it not a catalog. So is a file mostly of single words,
-//! which is what a table of settings looks like.
+//! The file only ever excuses a *message* -- a word, or a sentence mostly outside ASCII. A settings
+//! file can return nothing but strings, most of them with spaces -- a sender's name, a subject
+//! line -- and a `'Ledger2026!'` beside them is a password whatever its neighbours are, so a value
+//! with a digit or a symbol in ASCII text is judged on its own. The caller asks this only of a
+//! value that reads as a message.
 
 use mago_syntax::cst::{ArrayElement, Expression, Literal, Program, Statement};
 

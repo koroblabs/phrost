@@ -9,7 +9,10 @@
 use phrost_hir::{ExprId, FileHir, TypeRefData, body::ClassTarget};
 use phrost_model::{BuiltinTy, Name, RelativeTy, TextSize};
 
-use crate::{resolve::HIERARCHY_DEPTH, view::IndexView};
+use crate::{
+    resolve::{HIERARCHY_DEPTH, RelativeScope},
+    view::IndexView,
+};
 
 impl IndexView<'_> {
     /// The class a written class reference names: `new Foo`, `Foo::`, `self::`.
@@ -410,6 +413,9 @@ impl IndexView<'_> {
     /// a `::` and a `new` need one table to look in. A reader asking where the *type* is declared
     /// wants all of them: `self::KINDS[$kind]` over a table of `Welcome::class` and
     /// `Farewell::class` is a `class-string<Welcome|Farewell>`, and the shared parent is neither.
+    ///
+    /// All three places a union can stand are read: inside the argument, around several
+    /// class-strings (`class-string<A>|class-string<B>`), and under a `?`.
     pub(crate) fn classes_a_class_string_names(
         &self,
         offset: TextSize,
@@ -430,13 +436,41 @@ impl IndexView<'_> {
                 }
                 Some(named)
             }
-            Held::Written(id) => {
-                let TypeRefData::Generic { base, args, .. } = hir.type_ref(*id) else {
-                    return None;
-                };
-                if !matches!(hir.type_ref(*base), TypeRefData::Builtin(BuiltinTy::String)) {
-                    return None;
+            Held::Written(id) => self.classes_a_written_class_string_names(offset, hir, *id),
+            Held::Stored { ty, scope } => {
+                self.classes_a_stored_class_string_names(*ty, scope.as_ref())
+            }
+            _ => None,
+        }
+    }
+
+    fn classes_a_written_class_string_names(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        id: phrost_hir::TypeRefId,
+    ) -> Option<Vec<Name>> {
+        match hir.type_ref(id) {
+            TypeRefData::Nullable(inner) => {
+                self.classes_a_written_class_string_names(offset, hir, *inner)
+            }
+            TypeRefData::Union(parts) => {
+                let mut named = Vec::new();
+                for part in hir.type_ref_list(*parts).to_vec() {
+                    if matches!(hir.type_ref(part), TypeRefData::Builtin(BuiltinTy::Null)) {
+                        continue;
+                    }
+                    for class in self.classes_a_written_class_string_names(offset, hir, part)? {
+                        if !named.contains(&class) {
+                            named.push(class);
+                        }
+                    }
                 }
+                Some(named)
+            }
+            TypeRefData::Generic { base, args, .. }
+                if matches!(hir.type_ref(*base), TypeRefData::Builtin(BuiltinTy::String)) =>
+            {
                 let [argument] = hir.type_ref_list(*args) else {
                     return None;
                 };
@@ -449,17 +483,45 @@ impl IndexView<'_> {
                     .map(|operand| self.class_of_type_ref(offset, hir, operand))
                     .collect()
             }
-            Held::Stored { ty, scope } => {
-                let types = self.skeleton.types();
-                let phrost_ty::TypeRef::Generic { base, args, .. } = types.get(*ty) else {
-                    return None;
-                };
-                if !matches!(
+            _ => None,
+        }
+    }
+
+    /// [`Self::classes_a_class_string_names`] for a stored type, which is what a member's
+    /// declaration holds.
+    pub(crate) fn classes_a_stored_class_string_names(
+        &self,
+        ty: phrost_ty::TypeId,
+        scope: Option<&RelativeScope>,
+    ) -> Option<Vec<Name>> {
+        let types = self.skeleton.types();
+        match types.get(ty) {
+            phrost_ty::TypeRef::Nullable(inner) => {
+                self.classes_a_stored_class_string_names(*inner, scope)
+            }
+            phrost_ty::TypeRef::Union(parts) => {
+                let mut named = Vec::new();
+                for part in types.operands(*parts).to_vec() {
+                    if matches!(
+                        types.get(part),
+                        phrost_ty::TypeRef::Builtin(BuiltinTy::Null)
+                    ) {
+                        continue;
+                    }
+                    for class in self.classes_a_stored_class_string_names(part, scope)? {
+                        if !named.contains(&class) {
+                            named.push(class);
+                        }
+                    }
+                }
+                Some(named)
+            }
+            phrost_ty::TypeRef::Generic { base, args, .. }
+                if matches!(
                     types.get(*base),
                     phrost_ty::TypeRef::Builtin(BuiltinTy::String)
-                ) {
-                    return None;
-                }
+                ) =>
+            {
                 let [argument] = types.operands(*args) else {
                     return None;
                 };
@@ -469,7 +531,7 @@ impl IndexView<'_> {
                 };
                 operands
                     .into_iter()
-                    .map(|operand| self.class_of_stored(operand, scope.as_ref()))
+                    .map(|operand| self.class_of_stored(operand, scope))
                     .collect()
             }
             _ => None,

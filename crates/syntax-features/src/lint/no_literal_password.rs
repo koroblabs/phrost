@@ -286,6 +286,7 @@ return [
     'throttle' => 'Zu viele Versuche. Bitte in :seconds Sekunden erneut versuchen.',
     'password' => 'Kennwort',
     'fields' => [
+        'forgot_password' => '忘记密码?',
         'api_token' => 'API-Schlüssel',
         'current_password' => 'Aktuelles Kennwort',
     ],
@@ -325,6 +326,39 @@ return [
     "#]]
     .assert_eq(
         &[reads_the_environment, a_table_of_settings]
+            .into_iter()
+            .map(|source| render(&security_findings(source)))
+            .collect::<String>(),
+    );
+}
+
+/// What the three narrowings above must not reach: letters outside ASCII beside a digit or a symbol,
+/// a password with digits in a file of mostly sentences, a key whose rule-like argument has
+/// capitals, and lowercase words between pipes that name no rule.
+#[test]
+fn a_password_the_narrowings_resemble_is_still_reported() {
+    let sources = [
+        "<?php\n\n$password = 'Grüße2024!';\n",
+        r#"<?php
+
+return [
+    'from_name' => 'Ledger Support',
+    'subject' => 'Your monthly invoice',
+    'password' => 'Ledger2026!',
+];
+"#,
+        "<?php\n\n$fixture = ['secret' => 'hmac:Kx9fQ2pL8vR3|v:1'];\n",
+        "<?php\n\n$fixture = ['password' => 'correct|horse|battery|staple'];\n",
+    ];
+
+    expect![[r#"
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+    "#]]
+    .assert_eq(
+        &sources
             .into_iter()
             .map(|source| render(&security_findings(source)))
             .collect::<String>(),

@@ -1562,15 +1562,25 @@ thirty more in `lang/*/`, plus two `'password' => 'required|string'` validation 
 second application with forty languages, had 91 such entries out of 133. Three rules, each a shape a
 generated credential cannot take, and each its own test:
 
-- **Not ASCII.** base64, hex, bcrypt and an API key are ASCII by construction; `Lösenord` is a word.
-  The length test counts characters now, since `密码` is six bytes and two characters.
-- **Lowercase rule names between pipes**, at least two of them. One word alone stays reported --
-  `'marigold'` is a password a fixture could hold.
-- **A file that is one returned array of strings, most of them prose**, is a message catalog, and
-  `'password' => 'Passwort'` there is a label even though the value alone cannot be told from a weak
-  password. A configuration file is not one: it reads `env()`, or its values are single words, and
-  `clockwork.php`'s `'authentication_password' => 'VerySecretPassword'` stays reported for that
-  reason.
+- **Not ASCII, and a word.** base64, hex, bcrypt and an API key are ASCII by construction;
+  `Lösenord` is a word. Only a word -- no digit, no ASCII symbol -- because `'Grüße2024!'` is a
+  password in any script. The length test counts characters now, since `密码` is six bytes and two
+  characters.
+- **Lowercase rule names between pipes**, at least two, arguments lowercase too, and one of them a
+  rule nearly every list holds (`required`, `string`, `min`...). One word alone stays reported --
+  `'marigold'` is a password a fixture could hold -- and so do `'correct|horse|battery'` and a
+  `'hmac:Kx9fQ2|v:1'` whose argument has capitals.
+- **A message in a file that is one returned array of strings, most of them prose.** There
+  `'password' => 'Passwort'` is a label even though the value alone cannot be told from a weak
+  password. The file excuses only a value that reads as a message -- a word, or a sentence mostly
+  outside ASCII like `'忘记密码?'` -- never `'Ledger2026!'`, whatever its neighbours are. A
+  configuration file is usually not a catalog anyway: it reads `env()`, or its values are single
+  words, and `clockwork.php`'s `'authentication_password' => 'VerySecretPassword'` stays reported.
+
+The first version of the last two excused the whole file and any non-ASCII value, and an independent
+review that was asked to refute it found four passwords it would have silenced. Each is a test now.
+A security rule's narrowing is judged by what it lets through, which a corpus that holds no such
+password cannot show.
 
 What is left on both projects is test fixtures and seeders -- `'Password$123'`, `'admin123'`, a
 bcrypt hash in a factory -- which is the rule working as its own note says it should. Symfony,
