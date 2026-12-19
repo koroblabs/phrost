@@ -187,7 +187,13 @@ impl TypeTable {
     /// Interns `?T`. Already-nullable stays as it is, so a docblock and a native hint that agree
     /// about nullability cannot produce a different node from either one alone.
     pub fn nullable(&mut self, inner: TypeId) -> TypeId {
-        if matches!(self.get(inner), TypeRef::Nullable(_)) {
+        // And `?mixed` is `mixed`: null is one of the values `mixed` already admits, and the
+        // wrapper made every reader of a `@return mixed|null` treat the value as a possible null on
+        // top of being anything -- Drupal's `RouteMatch::getParameter()` is written that way.
+        if matches!(
+            self.get(inner),
+            TypeRef::Nullable(_) | TypeRef::Builtin(BuiltinTy::Mixed)
+        ) {
             return inner;
         }
         self.intern(TypeRef::Nullable(inner))

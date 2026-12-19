@@ -5432,4 +5432,9 @@ reaches it as a `Held::Written` pointing at the word -- so a queue a loop append
 elements to read `array{0: mixed}|mixed`, the record a claim where there was none.
 `without_beside_mixed` finishes the unions built by readers holding the file (`filled_in`,
 `shape_values`); no finding moved on six projects, and the two answers that did were Laravel's
-`?mixed`, which is not a type.
+`?mixed`, which is not a type. The interned constructor had the same gap one level down:
+`@return mixed|null` on an interface method -- Drupal's `RouteMatchInterface::getParameter()` --
+interned as `?mixed`, seventeen answers on the reference project. `TypeTable::nullable` folds it now
+(cache v91). A class beside `mixed` is _not_ folded there, deliberately:
+`@return mixed|SettingService` is how a helper says what it usually returns, and navigation follows
+it.
