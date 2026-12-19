@@ -23,8 +23,9 @@ use crate::parameters::Parameter;
 /// What each parameter becomes, by the RFC: a value binds it, `?` and `name: ?` leave it open, and
 /// `...` leaves open every parameter nothing else mentioned. Without `...` a parameter nothing
 /// mentions takes its default and is gone from the closure -- which is how `formatPair('id:', ?)`
-/// takes one argument and not two. A variadic parameter is open only through `...` or a hole in
-/// its own position: positional values past it are bound into it.
+/// takes one argument and not two. A variadic parameter collects the positional values past it; each
+/// hole among them is one required parameter of its type, and the variadic itself stays open only
+/// through `...`.
 pub(crate) fn still_open(
     hir: &FileHir,
     of: &ValuePath,
@@ -35,45 +36,55 @@ pub(crate) fn still_open(
     };
     let mut open = vec![None::<bool>; parameters.len()];
     let variadic = parameters.iter().position(Parameter::is_variadic);
+    // Each `?` in the variadic's place is one argument, so `tag('n', ?, ?)` on `int ...$sizes`
+    // takes exactly two `int`s, not any number of them.
+    let mut variadic_holes = 0;
     let mut position = 0;
     let mut rest = false;
     for slot in slots {
-        let (at, keeps) = match slot {
-            PartialSlot::Rest => {
-                rest = true;
-                continue;
-            }
+        match slot {
+            PartialSlot::Rest => rest = true,
             PartialSlot::Bound | PartialSlot::Hole => {
-                let at = match variadic {
-                    Some(variadic) if position >= variadic => variadic,
-                    _ => position,
-                };
+                let hole = matches!(slot, PartialSlot::Hole);
+                match variadic {
+                    Some(variadic) if position >= variadic => variadic_holes += usize::from(hole),
+                    _ => {
+                        if let Some(state) = open.get_mut(position) {
+                            *state = Some(hole);
+                        }
+                    }
+                }
                 position += 1;
-                (Some(at), matches!(slot, PartialSlot::Hole))
             }
-            PartialSlot::NamedBound(name) | PartialSlot::NamedHole(name) => (
-                parameters
+            PartialSlot::NamedBound(name) | PartialSlot::NamedHole(name) => {
+                let hole = matches!(slot, PartialSlot::NamedHole(_));
+                if let Some(state) = parameters
                     .iter()
-                    .position(|parameter| parameter.name() == name),
-                matches!(slot, PartialSlot::NamedHole(_)),
-            ),
-        };
-        if let Some(state) = at.and_then(|at| open.get_mut(at)) {
-            // A variadic parameter takes many values; a hole among them is what keeps it open.
-            *state = Some(state.unwrap_or(false) || keeps);
+                    .position(|parameter| parameter.name() == name)
+                    .and_then(|at| open.get_mut(at))
+                {
+                    *state = Some(hole);
+                }
+            }
         }
     }
-    parameters
-        .into_iter()
-        .zip(open)
-        .filter(|(parameter, state)| match state {
+    let mut kept = Vec::with_capacity(parameters.len() + variadic_holes);
+    for (parameter, state) in parameters.into_iter().zip(open) {
+        if parameter.is_variadic() {
+            for _ in 0..variadic_holes {
+                kept.push(parameter.one_of_many());
+            }
             // `f(1, 2, ...)` on `int ...$xs` binds two and still collects the rest.
-            Some(false) => rest && parameter.is_variadic(),
-            Some(true) => true,
-            None => rest,
-        })
-        .map(|(parameter, _)| parameter)
-        .collect()
+            if rest || state == Some(true) {
+                kept.push(parameter);
+            }
+            continue;
+        }
+        if state.unwrap_or(rest) {
+            kept.push(parameter);
+        }
+    }
+    kept.into_boxed_slice()
 }
 
 /// The slots written by the expression a callable's never-made call came from, and `None` for a

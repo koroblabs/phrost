@@ -5228,3 +5228,18 @@ asked of the judgement, which answers for what a value may be _passed as_ and ta
 `string[]`. It cannot see `@param list<int>` over `?array`: lowering puts the hint's null back into
 a docblock that says what a container holds (`keeping_the_null`), so the written type is gone before
 any check reads it -- and PHPStan and phpantom both miss that case too.
+
+Four more, from an adversarial read of the first version. **A pipe into a one-hole partial
+application is the call it makes**: `$users |> array_map(fn ($u) => $u->name(), ?)` lowered as the
+closure called with `$users`, so the callback took its enclosing call to be an invoked closure and
+read the whole list as `$u`; `pipe` now fills the hole with the piped value when the parentheses are
+positional values around exactly one `?`, checked before anything is lowered so a list that does not
+qualify is lowered once. **A partial application is a boundary for `enclosing_call`**: a closure
+bound in `array_map(array_map(fn ($r) => ..., ?), $groups)` was attributed to the outer call and
+typed as an element of `$groups`; it belongs to the inner one, whose hole nothing has filled, and
+now says nothing. **Each `?` in a variadic's place is one required parameter** of its type
+(`Parameter::one_of_many`), not the variadic again. And **a value bound to a by-reference parameter
+is bound where it is written**, which needed `locals_never_bound` to stop being a second copy of
+`argument_bindings`: the copy knew neither a partial application nor a call through a value, and the
+second half was two false `unbound-variable`s in Symfony's `String` component,
+`$match($regexp, $this->string, $matches, ...)` with `$match` holding `'preg_match'`.

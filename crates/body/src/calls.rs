@@ -264,7 +264,8 @@ fn class_target_range(hir: &FileHir, class: &ClassTarget) -> TextRange {
 ///
 /// What a callback's parameter needs: the closure is an argument of a call, and the call is what
 /// says where its elements come from. Strictly containing, so a call written *inside* the closure is
-/// not mistaken for the one it was passed to.
+/// not mistaken for the one it was passed to. A partial application is a boundary and no call site:
+/// the narrowest one holding `inner` answers nothing -- see [`call_expressions`].
 pub fn enclosing_call(hir: &FileHir, inner: TextRange) -> Option<CallSite> {
     let calls = call_expressions(hir);
     let holding = |(range, _): &&(TextRange, ExprId)| {
@@ -302,6 +303,11 @@ fn call_expressions(hir: &FileHir) -> &CallExpressions {
         let mut calls = Vec::new();
         Scope::visit_every_expression(hir, &mut |hir, expr| {
             let data = hir.expr(expr);
+            // A partial application holds the values it binds the way a call holds its arguments,
+            // so it is a boundary: a closure bound in `array_map(fn ($r) => $r->id, ?)` belongs to
+            // that `array_map`, not to whatever call the partial application is itself passed to.
+            // It is no call site, so asking past it answers nothing -- what fills the hole is
+            // decided later, by whoever calls the closure it builds.
             if matches!(
                 data,
                 ExprData::MethodCall { .. }
@@ -309,6 +315,14 @@ fn call_expressions(hir: &FileHir) -> &CallExpressions {
                     | ExprData::FunctionCall { .. }
                     | ExprData::New { .. }
                     | ExprData::IndirectCall { .. }
+                    | ExprData::CallableFunction {
+                        partial: Some(_),
+                        ..
+                    }
+                    | ExprData::CallableMember {
+                        partial: Some(_),
+                        ..
+                    }
             ) {
                 calls.push((data.range(), expr));
             }

@@ -55,6 +55,25 @@ impl Parameter {
         }
     }
 
+    /// One value of a variadic parameter, as a required parameter of its own: what a partial
+    /// application's `?` in the variadic's place leaves open.
+    pub(crate) fn one_of_many(&self) -> Self {
+        match self {
+            Self::Declared(row) => {
+                let mut row = row.clone();
+                row.is_variadic = false;
+                row.has_default = false;
+                Self::Declared(row)
+            }
+            Self::Closure(data) => {
+                let mut data = data.clone();
+                data.is_variadic = false;
+                data.has_default = false;
+                Self::Closure(data)
+            }
+        }
+    }
+
     pub(crate) fn is_variadic(&self) -> bool {
         match self {
             Self::Declared(row) => row.is_variadic,

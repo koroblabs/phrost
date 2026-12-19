@@ -64,6 +64,17 @@ pub(crate) fn argument_bindings<'h>(
         | ExprData::FunctionCall { args, .. }
         | ExprData::IndirectCall { args, .. }
         | ExprData::New { args, .. } => *args,
+        // A partial application binds its values when it is written, and one bound to a
+        // by-reference parameter is captured by reference there -- `preg_match('/a/', ?, $m)`
+        // makes `$m` the way `use (&$m)` would.
+        ExprData::CallableFunction {
+            partial: Some(partial),
+            ..
+        }
+        | ExprData::CallableMember {
+            partial: Some(partial),
+            ..
+        } => partial.args,
         _ => return,
     };
     for &argument in hir.expr_list(args) {

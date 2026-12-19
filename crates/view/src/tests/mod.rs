@@ -33,6 +33,7 @@ mod a_class_a_callback_fills;
 mod a_class_a_loader_aliases;
 mod a_class_the_call_names;
 mod a_class_whose_body_states_its_table;
+mod a_closure_inside_a_partial_application;
 mod a_closure_made_from_a_callable;
 mod a_closure_signature;
 mod a_collection_made_from_a_container;

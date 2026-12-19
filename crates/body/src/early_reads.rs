@@ -210,7 +210,13 @@ impl Scan {
             | ExprData::StaticCall { .. }
             | ExprData::FunctionCall { .. }
             | ExprData::IndirectCall { .. }
-            | ExprData::New { .. } => {
+            | ExprData::New { .. }
+            | ExprData::CallableFunction {
+                partial: Some(_), ..
+            }
+            | ExprData::CallableMember {
+                partial: Some(_), ..
+            } => {
                 crate::binding::argument_bindings(hir, expr, &mut |name, range| {
                     self.record(name.clone(), range);
                 });

@@ -228,14 +228,19 @@ impl<'p> Lowerer<'_, 'p> {
         use mago_syntax::cst::PartialApplication;
 
         let input = self.expression(pipe.input);
-        let args = self.builder.alloc_expr_list(&[input]);
         // Nothing here decides a type off a literal: what is piped is a value, and `'x' |> f(...)`
         // is not a thing anybody writes.
         let literal_arguments = Box::default();
 
+        // `f(...)` takes the piped value as its only argument, and PHP 8.6's `f($a, ?)` takes it in
+        // the one hole -- `$users |> array_map(fn ($u) => $u->name(), ?)` *is*
+        // `array_map(fn ($u) => $u->name(), $users)`, and lowered as the closure called with the
+        // value, a callback written inside it read the whole piped list as its parameter. Any
+        // other partial -- a named hole, a `...`, two holes -- stays the closure it builds.
         if let Expression::PartialApplication(partial) = pipe.callable
-            && partial.is_first_class_callable()
+            && let Some(ids) = self.piped_arguments(partial.get_argument_list(), input)
         {
+            let args = self.builder.alloc_expr_list(&ids);
             match partial {
                 PartialApplication::Function(application) => match application.function {
                     Expression::Identifier(identifier) => {
@@ -286,9 +291,47 @@ impl<'p> Lowerer<'_, 'p> {
 
         ExprData::IndirectCall {
             callee: self.expression(pipe.callable),
-            args,
+            args: self.builder.alloc_expr_list(&[input]),
             range,
         }
+    }
+
+    /// The arguments a pipe's callable is called with, when its parentheses leave exactly one place
+    /// for the piped value: `(...)`, or positional values around one `?`.
+    ///
+    /// The shape is checked before anything is lowered, so a list that does not qualify is lowered
+    /// once, by the closure it builds, and never twice.
+    fn piped_arguments(
+        &mut self,
+        list: &PartialArgumentList<'p>,
+        input: ExprId,
+    ) -> Option<Vec<ExprId>> {
+        if list.is_first_class_callable() {
+            return Some(vec![input]);
+        }
+        let positional = list.arguments.iter().all(|argument| {
+            matches!(
+                argument,
+                PartialArgument::Positional(_) | PartialArgument::Placeholder(_)
+            )
+        });
+        let holes = list
+            .arguments
+            .iter()
+            .filter(|argument| matches!(argument, PartialArgument::Placeholder(_)))
+            .count();
+        if !positional || holes != 1 {
+            return None;
+        }
+        Some(
+            list.arguments
+                .iter()
+                .map(|argument| match argument {
+                    PartialArgument::Positional(positional) => self.positional_argument(positional),
+                    _ => input,
+                })
+                .collect(),
+        )
     }
 
     pub(crate) fn arguments(&mut self, list: Option<&ArgumentList<'p>>) -> IdSlice<ExprId> {

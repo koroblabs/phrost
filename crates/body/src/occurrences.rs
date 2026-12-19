@@ -539,22 +539,12 @@ fn collect_bindings(
         }
         // Any argument that is a bare variable. A by-reference parameter fills it and the call site
         // does not say which are: `preg_match`, `sscanf`, `settype`, `array_push`, and every
-        // hand-written `&$out` in the project.
-        ExprData::MethodCall { args, .. }
-        | ExprData::StaticCall { args, .. }
-        | ExprData::FunctionCall { args, .. }
-        | ExprData::New { args, .. } => {
-            for &argument in hir.expr_list(*args) {
-                let value = match hir.expr(argument) {
-                    ExprData::Argument { value, .. } => *value,
-                    _ => argument,
-                };
-                if let Some(bound) = bound_by(hir, value) {
-                    into.insert(bound.name().clone());
-                }
-            }
-        }
-        _ => {}
+        // hand-written `&$out` in the project. The one reader of which arguments those are, which
+        // this used to be a second copy of -- one that knew neither a call through a value nor a
+        // partial application, so `matches('/a/', ?, $m)` reported the `$m` it binds.
+        _ => crate::binding::argument_bindings(hir, expr, &mut |name, _| {
+            into.insert(name.clone());
+        }),
     });
 
     // `foreach ($rows as $key => $row)` and `catch (T $e)`, which are bindings the expression walk
