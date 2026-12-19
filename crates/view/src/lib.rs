@@ -80,6 +80,7 @@ mod keys;
 mod literal_returns;
 mod locals;
 mod location;
+mod merged_records;
 mod named_arguments;
 mod names;
 mod namespace_paths;

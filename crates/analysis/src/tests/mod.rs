@@ -90,6 +90,7 @@ mod a_member_of_the_composing_class;
 mod a_member_on_part_of_a_union;
 mod a_member_only_a_template_calls;
 mod a_member_reached_on_object;
+mod a_merge_of_records;
 mod a_method_a_subclass_implements;
 mod a_method_a_test_double_is_configured_with;
 mod a_method_a_trait_alias_names;

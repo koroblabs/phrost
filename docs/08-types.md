@@ -5639,3 +5639,15 @@ arguments past a variadic's first that nothing had checked -- `sprintf` with an 
 values, Laravel's `wildcardsCache` declared `array<string, Closure|string>` and holding arrays, a
 psl fixture passing two strings to `pipe()` under a `@psalm-suppress`. Serial `check` on WordPress
 +1 %.
+
+**`array_merge` of records is a record.** A template bound to an argument's own type weakens a
+record to the bare `array` on purpose -- a shape passed somewhere is too precise to carry across a
+call that may have put more in -- and that left the one call whose result _is_ known key by key
+reading as nothing: a later string key overwrites an earlier one and integer keys are renumbered
+from zero, which no docblock can state. `merged_records` applies that rule when every argument is a
+record (or a union of records naming the same keys, the element of a list of literal rows) and none
+is spread or named; anything else keeps the declaration. No finding moved on six projects. What
+changed is the words of one: Laravel's `datetimeAndPrecisionProvider` merges `{method, type}` with
+`{userPrecision, grammarPrecision, expected}` and declares `{method, type, user, grammar, expected}`
+-- reported before, as a return of the second row only; now as the merged row, which shows the
+docblock names keys the code never writes.

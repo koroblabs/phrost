@@ -178,6 +178,14 @@ impl IndexView<'_> {
                     self.narrowed_by_what_the_call_wrote(location.fqn.as_str(), &at)
                 {
                     Held::Builtin(narrowed)
+                } else if let Some(merged) =
+                    // PHP's own rule for merging arrays whose keys are all written out, which no
+                    // declaration can state. See `merged_records`.
+                    budget.checked_sub(1).and_then(|budget| {
+                        self.merged_records(offset, hir, location.fqn.as_str(), *call, budget)
+                    })
+                {
+                    merged
                 } else {
                     let returned =
                         match self.returned_by_function_contract(location.fqn.as_str(), &at) {
