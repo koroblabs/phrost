@@ -1087,6 +1087,18 @@ one rule most often ends up with two constructors.
   feature not built. It may also be a feature refused, and the refusal is worth the same sentence
   the build would have been.
 
+- **The `?? NULL` rule proved things about the container and nothing about the value it was written
+  to test.** `is_array($d['items'] ?? NULL) ? $d['items'] : []` -- the idiom application code reads
+  a decoded payload with, 90 sites on the reference project and 60 in Symfony -- left the
+  then-branch's `$d['items']` as whatever the payload declared, usually `mixed`, while the note
+  below had settled only that `$d` was not null. The value _is_ the coalesce wherever it is set and
+  not null, so a claim read about the coalesce holds of it on both sides of the guard, and
+  `Proved::reaimed` moves it there. Re-aimed rather than read about the coalesce's own path: a
+  failing `is_array` read that way would put the right operand's null into a value that never held
+  one. No finding moved on six corpora, which is the expected answer for a narrowing whose subject
+  was `mixed` -- 26 assignments on the reference project and 16 in Symfony gained a type, and the
+  next check that reads one is where it pays.
+
 - **A guard proves things about every value it was read _through_, and one of those values was
   `$this` -- which took the check thread's stack down.** `isset($row['vin'])` cannot be true if
   `$row` is null, so the guard rules the container out as much as the element; without that rule,

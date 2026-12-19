@@ -2185,6 +2185,54 @@ pub(crate) enum Proved {
 }
 
 impl Proved {
+    /// The same claim, about `to` wherever it was about `from`.
+    ///
+    /// For a guard read about one expression and true of another: a test of `$row['k'] ?? NULL`
+    /// is read about the coalesce, and holds of `$row['k']` itself -- see
+    /// [`proved_over_a_null_coalesce`].
+    fn reaimed(mut self, from: &ValuePath, to: &ValuePath) -> Self {
+        self.reaim(from, to);
+        self
+    }
+
+    fn reaim(&mut self, from: &ValuePath, to: &ValuePath) {
+        let swap = |path: &mut ValuePath| {
+            if path == from {
+                *path = to.clone();
+            }
+        };
+        match self {
+            Self::EitherOf(parts) => parts.iter_mut().for_each(|part| part.reaim(from, to)),
+            Self::KeyOf { of, container } | Self::ElementOf { of, container } => {
+                swap(of);
+                swap(container);
+            }
+            Self::SentinelsRefusedBy { of, other } => {
+                swap(of);
+                swap(other);
+            }
+            Self::Asserted { receiver, .. } => swap(receiver),
+            Self::AssertedMember { of, receiver, .. } => {
+                swap(of);
+                swap(receiver);
+            }
+            Self::Class { of, .. }
+            | Self::NotNull { of, .. }
+            | Self::NotEmptyString { of, .. }
+            | Self::Null { of, .. }
+            | Self::NotClass { of, .. }
+            | Self::OneOfClasses { of, .. }
+            | Self::Kind { of, .. }
+            | Self::TypeName { of, .. }
+            | Self::NoneOfKinds { of, .. }
+            | Self::HoldsKey { of, .. }
+            | Self::MemberKind { of, .. }
+            | Self::NotIdenticalTo { of, .. }
+            | Self::LooselyEqualTo { of, .. }
+            | Self::AssertedArgument { of, .. } => swap(of),
+        }
+    }
+
     /// Two claims about one value, from one condition that proves both.
     ///
     /// An contract is *composed* rather than ranked, because what it proves is written on the method
@@ -4137,7 +4185,14 @@ fn null_coalesces(hir: &FileHir) -> &[phrost_model::TextRange] {
     })
 }
 
-/// What a guard written over `$row['vin'] ?? NULL` proves about `$row`.
+/// What a guard written over `$row['vin'] ?? NULL` proves about `$row['vin']`, and about `$row`.
+///
+/// About the left operand itself, on both sides: `is_array($data['items'] ?? NULL)` holds of the
+/// coalesce, and the coalesce *is* `$data['items']` wherever that is set and not null -- so the
+/// claim holds of it too, and where it is absent a read of it is a null the claim was also about.
+/// The idiom is how code reads a decoded payload, `is_array($d['x'] ?? NULL) ? $d['x'] : []`, and
+/// reading only the container left the then-branch's `$d['x']` as `mixed` -- 90 sites on one
+/// Drupal project, 60 in Symfony.
 ///
 /// `??` is the third construct that reads through a null instead of warning about one: when the
 /// container is null the operator hands back the right operand, so a guard that rules a null out of
@@ -4158,12 +4213,6 @@ fn proved_over_a_null_coalesce(
     positive: bool,
     flags: Flags<'_>,
 ) -> Option<Proved> {
-    // Nothing to prove on the failing side: a guard that did not hold leaves the container null, the
-    // key absent, or the value null, and those are not one answer.
-    if !positive {
-        return None;
-    }
-
     // The prefilter: the file's `?? NULL`s are known once, and a condition holding none of them --
     // which is nearly every condition -- is not walked. This was asked of every sub-condition of
     // every guard at every position, and walking each was a tenth of checking a long file.
@@ -4189,14 +4238,39 @@ fn proved_over_a_null_coalesce(
         if !path_of(hir, *right).is_some_and(|it| it.names_null()) {
             return;
         }
-        if let Some(mine) = subject.reached_through(hir, *left)
-            && let Some(result) = path_of(hir, id)
-        {
-            found = Some((mine, result));
+        let Some(result) = path_of(hir, id) else {
+            return;
+        };
+        if subject.is(hir, *left) {
+            if let Some(itself) = path_of(hir, *left) {
+                found = Some((itself, result, true));
+            }
+        } else if let Some(mine) = subject.reached_through(hir, *left) {
+            found = Some((mine, result, false));
         }
     });
 
-    let (mine, result) = found?;
+    let (mine, result, itself) = found?;
+    if itself {
+        // The left operand itself. Its own path, rather than the coalesce's, is what the claim is
+        // about: read about the coalesce, a failing `is_array` would put the right operand's null
+        // into a value that may never have held one.
+        return Some(
+            proved_about(
+                hir,
+                condition,
+                Subject::Expression(&result),
+                positive,
+                flags,
+            )?
+            .reaimed(&result, &mine),
+        );
+    }
+    // Nothing to prove about a container on the failing side: a guard that did not hold leaves it
+    // null, the key absent, or the value null, and those are not one answer.
+    if !positive {
+        return None;
+    }
     rules_out_null(&proved_about(
         hir,
         condition,
