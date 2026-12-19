@@ -1293,6 +1293,15 @@ pub enum ReturnBranchData {
     /// container of those -- so the list of lists was a template nothing declares, and erased to a
     /// bare `array`. Not for a list of a type the declaration writes out, which is a plain return.
     ListOf(Box<ReturnBranchData>),
+    /// A union in a slot, one branch per operand: `static<TKey, TValue|TMergeValue>` on every
+    /// collection's `merge()`, whose elements are what the receiver held and what the argument
+    /// holds.
+    ///
+    /// Only where an operand needs the call -- a union the declaration wrote out in full is a
+    /// [`Self::Ty`] -- and every operand has to answer, because a union with one dropped is
+    /// narrower than the truth: read as a written type, `TMergeValue` named nothing and fell out,
+    /// and `$pages->concat($chapters)` held only pages.
+    OneOf(Box<[ReturnBranchData]>),
 }
 
 /// One conditional slot: the fields [`ContractData::ConditionalReturn`] carries, about a slot

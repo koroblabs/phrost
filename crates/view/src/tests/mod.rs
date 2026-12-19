@@ -170,6 +170,7 @@ mod a_type_predicate_that_settles_it;
 mod a_typed_constant_its_value_refines;
 mod a_union_beside_mixed;
 mod a_union_bound_two_ways;
+mod a_union_in_a_returned_slot;
 mod a_union_of_intersections;
 mod a_union_renders_flat;
 mod a_union_told_apart_by_a_property;

@@ -1150,22 +1150,19 @@ What is left after the refusals and the four above. Small, and none of it is blo
 - **A conditional return whose test is about an array's contents.**
   `@return ($array is array<Foo> ? Foo : Bar)`. `ConditionTestData` deliberately records only tests
   an argument can settle, and this is a claim about what the array holds.
-- **A template inside a union inside a generic's _return_ argument.** The parameter half is done
-  (`declares` now reads the element and key positions, so `@param array<K, T|null>` binds `T` where
-  only `@param array<K, T>` did); the return half is not, and it is where the population is.
-  `argument_branch` matches a bare `Type::Reference`, so a union argument binds nothing, becomes a
-  plain `Ty`, and `returns_an_applied_class` then declines the whole contract for having no slot a
-  call settles -- the return falls back to the bare `array` hint. Measured over five trees, 66 sites
-  in 26 files, and the shape is not the one the report showed: **46 are a union of two templates**
-  (`@return Collection<TValue|TRejectedValue>`, Laravel 34 of them), 8 are a template beside a
-  sentinel, the rest a template beside a class. Only the sentinel eight are reachable without new
-  vocabulary, through the `absent`/`Absence` field that already carries exactly this for a top-level
-  return -- two constructors of one rule again. The other 46 need `ReturnBranchData::OneOf`, which
-  is a variant in two enums, the converter, the cache codec, the dump renderer and the resolver:
-  five crates. Unranked because the parameter half, which looked like the same bug, moved
-  **nothing** -- coverage 48 830/49 420 on the reference project and 167 441/202 880 on Laravel,
-  byte-identical either way, and no finding on any corpus. Counting what the return half would fix
-  is only meaningful with that in mind.
+- ~~**A template inside a union inside a generic's _return_ argument.**~~ **Done 2026-12-20, and it
+  was a lie rather than a gap.** `static<TKey, TValue|TMergeValue>` lowered its union slot as a
+  written type, the method's template in it named nothing, and the reader dropped it -- so
+  `$pages->concat($chapters)` on BookStack read `Collection<int, Page>`, narrower than the truth,
+  which is the direction that reports correct code. A union slot is now `ReturnBranchData::OneOf`,
+  one branch per operand, wherever an operand needs the call, and every operand has to answer or the
+  slot is left to its bound. `merge`, `concat`, `pad`, `zip` and `crossJoin` all take it. No finding
+  moved on six corpora; 16 assignments changed type on BookStack and 4 on Laravel, every one a bare
+  `Collection` or the receiver's elements alone becoming both halves. Left: a slot naming a method
+  template that **no parameter binds** -- `@return static<TKey, TOther>` with `TOther` nowhere else
+  -- still hands the receiver back. A declaration that malformed is rare, and the honest answer
+  there is the bound. And an empty `collect()` holds `mixed`, so merging into one reads
+  `Collection<int, mixed>` where PHPStan, starting from `never`, reads the models.
 - ~~**Chained calls through a parenthesized `new`.**~~ **Not a gap, measured 2026-09-11.**
   `(new Foo())->a()->b('x')->` offers every member, and goto answers at each hop. Left here as a
   refutation rather than deleted, because an entry that reads as open is worked on again.

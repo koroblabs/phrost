@@ -783,6 +783,14 @@ fn render_branch(skeleton: &crate::ProjectSkeleton, branch: &phrost_sema::Return
         phrost_sema::ReturnBranch::ListOf(inner) => {
             format!("a list of {}", render_branch(skeleton, inner))
         }
+        phrost_sema::ReturnBranch::OneOf(operands) => format!(
+            "one of ({})",
+            operands
+                .iter()
+                .map(|operand| render_branch(skeleton, operand))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         phrost_sema::ReturnBranch::Applied { class, arguments } => format!(
             "{} of {}",
             skeleton.types().render_qualified(*class),

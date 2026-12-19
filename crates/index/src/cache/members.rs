@@ -696,6 +696,13 @@ fn write_branch(out: &mut Writer<'_>, branch: ReturnBranch) {
             out.u8(16);
             write_branch(out, *inner);
         }
+        ReturnBranch::OneOf(operands) => {
+            out.u8(19);
+            out.u32(u32::try_from(operands.len()).unwrap_or(u32::MAX));
+            for operand in operands {
+                write_branch(out, operand);
+            }
+        }
         ReturnBranch::Applied { class, arguments } => {
             out.u8(12);
             write_ty(out, Some(class));
@@ -794,6 +801,14 @@ fn read_branch(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Return
         16 => Some(ReturnBranch::ListOf(Box::new(read_branch(
             input, interner,
         )?))),
+        19 => {
+            let count = input.u32()?;
+            let mut operands = Vec::with_capacity(count.min(16) as usize);
+            for _ in 0..count {
+                operands.push(read_branch(input, interner)?);
+            }
+            Some(ReturnBranch::OneOf(operands.into_boxed_slice()))
+        }
         17 => Some(ReturnBranch::KeyedTypes {
             keys: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
             value: u16::try_from(input.u32()?).unwrap_or(u16::MAX),

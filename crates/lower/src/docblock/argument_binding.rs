@@ -482,6 +482,29 @@ impl Lowerer<'_, '_> {
             }
         }
 
+        // A union in the slot, read operand by operand: `static<TKey, TValue|TMergeValue>` holds
+        // what the receiver held and what the argument holds. Lowered whole it was a written type,
+        // the method's template in it named nothing, and the reader dropped it -- `merge()` and
+        // `concat()` answered the receiver's elements alone. Only where an operand needs the call;
+        // a union every operand of which is written out is the plain type it was.
+        if let [_, _, ..] = flat_union(argument).as_slice() {
+            let mut operands = Vec::new();
+            for operand in flat_union(argument) {
+                operands.push(
+                    self.argument_branch(
+                        document, text, params, written, operand, base, templates,
+                    )?,
+                );
+            }
+            if !operands
+                .iter()
+                .all(|operand| matches!(operand, phrost_hir::ReturnBranchData::Ty(_)))
+            {
+                return Some(phrost_hir::ReturnBranchData::OneOf(
+                    operands.into_boxed_slice(),
+                ));
+            }
+        }
         let written = slice(text, argument.span());
         if let Some((parameter, evaluated)) =
             self.bound_by_a_parameter_evaluated(document, text, params, written)

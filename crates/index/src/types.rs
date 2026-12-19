@@ -413,6 +413,12 @@ impl TypeLowerer<'_> {
             phrost_hir::ReturnBranchData::ListOf(inner) => {
                 phrost_sema::ReturnBranch::ListOf(Box::new(self.branch(inner)))
             }
+            phrost_hir::ReturnBranchData::OneOf(operands) => phrost_sema::ReturnBranch::OneOf(
+                operands
+                    .iter()
+                    .map(|operand| self.branch(operand))
+                    .collect(),
+            ),
             phrost_hir::ReturnBranchData::Applied { class, arguments } => {
                 phrost_sema::ReturnBranch::Applied {
                     class: self.lower(*class),

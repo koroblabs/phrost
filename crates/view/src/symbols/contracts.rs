@@ -2745,6 +2745,15 @@ impl IndexView<'_> {
             phrost_sema::ReturnBranch::ListOf(inner) => Some(Held::ListOf(Box::new(
                 self.held_of_branch(at, *inner, params, scope)?,
             ))),
+            // A union in a slot, every operand read at this call. One that answers nothing leaves
+            // the slot to its bound: dropped, the union would be narrower than the truth.
+            phrost_sema::ReturnBranch::OneOf(operands) => {
+                let mut held = Vec::with_capacity(operands.len());
+                for operand in operands.into_vec() {
+                    held.push(self.held_of_branch(at, operand, params, scope.clone())?);
+                }
+                Some(Self::one_of(held))
+            }
             // A class with arguments inside another's slot: `static<int, TValue>` for each group
             // of a `groupBy()`. The class under the call's scope, as the outer one is.
             phrost_sema::ReturnBranch::Applied { class, arguments } => {

@@ -392,6 +392,8 @@ pub enum ReturnBranch {
     Unfilled,
     /// A list of what another branch reads. See [`phrost_hir::ReturnBranchData::ListOf`].
     ListOf(Box<ReturnBranch>),
+    /// A union in a slot. See [`phrost_hir::ReturnBranchData::OneOf`].
+    OneOf(Box<[ReturnBranch]>),
 }
 
 /// The resolved half of [`phrost_hir::ConditionalBranchData`].

@@ -361,3 +361,48 @@ fn a_conditional_slot_and_a_nested_class_are_stored() {
 fn a_conditional_slot_survives_the_cache() {
     super::cache::check_round_trip(GROUPED);
 }
+
+const MERGED: &str = r#"
+//- /src/Coll.php
+<?php
+namespace App;
+
+/** @template TKey @template TValue */
+class Coll
+{
+    /**
+     * @template TMergeValue
+     * @param iterable<TKey, TMergeValue> $items
+     * @return static<TKey, TValue|TMergeValue>
+     */
+    public function merge($items) {}
+}
+"#;
+
+/// A slot that is a union of the receiver's template and the call's: every collection's `merge()`.
+/// Stored as one branch per operand, so the argument's half is not lost to a written type.
+#[test]
+fn a_union_slot_is_stored_operand_by_operand() {
+    check_index(
+        MERGED,
+        expect![[r#"
+        state ready
+        file src/Coll.php [User]
+          class App\Coll @ 5:7-5:11
+          App\Coll is class
+          App\Coll template TKey
+          App\Coll::method merge($items)  public return names its own template returns static of what names a slot of argument 0, one of (\App\TValue, what argument 0 holds)  @ 12:21-12:26 (full 12:5-12:37)
+        catalog
+          [class] app\coll -> src/Coll.php (App\Coll)
+        namespaces
+          app -> App x1
+        declared keys
+        dispatched keys
+    "#]],
+    );
+}
+
+#[test]
+fn a_union_slot_survives_the_cache() {
+    super::cache::check_round_trip(MERGED);
+}
