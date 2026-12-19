@@ -5425,3 +5425,11 @@ position also drops it for the first pass, where it holds --
 `if (false === $data = fread()) break; while ('' !== $data) { fwrite($out, $data); $data = substr(...); }`
 read `$data` as maybe false. The carried join already arrives at the loop's start, after the guard,
 and outranks it.
+
+**`mixed` beside other operands, in its written spelling, was a degenerate form nobody folded.**
+`Held::one_of` drops a built `mixed`'s companions, but it has no file, and a `mixed $var` parameter
+reaches it as a `Held::Written` pointing at the word -- so a queue a loop appends a parameter's
+elements to read `array{0: mixed}|mixed`, the record a claim where there was none.
+`without_beside_mixed` finishes the unions built by readers holding the file (`filled_in`,
+`shape_values`); no finding moved on six projects, and the two answers that did were Laravel's
+`?mixed`, which is not a type.
