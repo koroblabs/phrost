@@ -139,6 +139,7 @@ mod a_signed_number;
 mod a_slot_filled_in_a_branch;
 mod a_slot_of_a_foreach_target_read_by_a_variable;
 mod a_slot_the_call_settles;
+mod a_slot_written_after_a_declared_element;
 mod a_string_that_holds_something;
 mod a_string_that_names_a_class;
 mod a_subclass_a_guard_narrows_to_keeps_its_arguments;

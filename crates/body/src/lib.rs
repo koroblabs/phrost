@@ -75,7 +75,9 @@ pub use self::{
     elements::{ElementWrite, element_written},
     existence::{ExistenceTests, existence_tests},
     extractable::{Extractable, extractable_at, literal_at},
-    filled_slots::{FilledSlot, SlotFill, slots_filled_in_scope, slots_filled_since},
+    filled_slots::{
+        FilledSlot, SlotFill, slot_written_in_scope, slots_filled_in_scope, slots_filled_since,
+    },
     flow::{falls_off_end, unreachable_regions},
     iteration::{IteratedSubject, iterated_subjects},
     keyed_elements::{KeyedElement, keyed_element_at, keyed_elements, keyed_siblings_at},

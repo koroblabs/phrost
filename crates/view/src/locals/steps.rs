@@ -547,6 +547,9 @@ impl IndexView<'_> {
                         _ => crate::resolve::Subscript::Unknown,
                     };
                     match self.indexed_of_held(offset, hir, &held, named_key(step), subscript) {
+                        Some(indexed) if index == 0 => {
+                            self.written_since_binding(offset, hir, path, &held, indexed, budget)?
+                        }
                         Some(indexed) => indexed,
                         // The declaration says nothing about this slot, which for an array built one
                         // slot at a time is every slot: `$rows = []` describes nothing and the writes

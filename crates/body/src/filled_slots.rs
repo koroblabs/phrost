@@ -32,8 +32,9 @@ pub struct SlotFill {
     /// there.
     pub at: TextSize,
     pub slot: FilledSlot,
-    /// What went in, as written. `None` for a value that is not a path, and for a compound write,
-    /// whose result depends on what the slot held.
+    /// What went in, as written. `None` for a value that is not a path. For a compound write it is
+    /// the whole expression's -- `$x['n'] + 1` over what the slot held at the write -- which a reader
+    /// folding writes into a literal does not use, because that slot's old value is the literal's.
     pub value: Option<ValuePath>,
     /// `$x['n'] += 1`: the slot is rewritten in terms of itself.
     pub compound: bool,
@@ -91,6 +92,31 @@ pub fn slots_filled_since(
     fills_in(hir, facts, &scope, offset, name, since, never)
 }
 
+/// Whether anything in scope writes `name[key]` by that literal key -- anywhere, reached or not,
+/// compound or not, since a loop brings a write below the position round to it.
+///
+/// The prefilter for a reader that asks about one slot on every subscript it resolves: a lookup in
+/// the body's index of writes by root and a look at each target, with none of the reach questions
+/// [`slots_filled_in_scope`] answers per write. Almost every subscript answers no here.
+pub fn slot_written_in_scope(hir: &FileHir, offset: TextSize, name: &str, key: &str) -> bool {
+    let facts = BodyFacts::of(hir);
+    Scope::chain_at(hir, offset).iter().any(|scope| {
+        facts
+            .writes_that_may_root_at(scope.body(), Some(name))
+            .any(|site| {
+                site.root.as_ref().is_some_and(|root| root.as_str() == name)
+                    && matches!(
+                        hir.expr(site.expr),
+                        ExprData::Assign { target, .. } | ExprData::CompoundAssign { target, .. }
+                            if matches!(
+                                hir.expr(*target),
+                                ExprData::Index { key: Some(written), .. } if written.as_str() == key
+                            )
+                    )
+            })
+    })
+}
+
 /// The same for a variable that was not bound by an assignment this scope holds -- a parameter, a
 /// loop's variable, a value handed over from a call -- searched for in the innermost scope that
 /// declares `name` as a parameter, or else the innermost one around `offset`. `since` is where the
@@ -144,7 +170,7 @@ fn fills_in(
         }
         let (target, value, compound) = match hir.expr(site.expr) {
             ExprData::Assign { target, value, .. } => (*target, Some(*value), false),
-            ExprData::CompoundAssign { target, .. } => (*target, None, true),
+            ExprData::CompoundAssign { target, .. } => (*target, Some(site.expr), true),
             _ => continue,
         };
         // A whole write after the literal would have been the binding, or a conditional one that

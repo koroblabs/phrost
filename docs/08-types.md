@@ -5363,7 +5363,17 @@ phrost:
 - **A slot write after a declared element.** `explode()` gives `list<string>`, and `$now[1] += ...`
   makes that slot a number -- but a declared element is asked before any write into the slot, so the
   write is never seen (`$now[0] = 5` reads `string` too, where a literal-built array reads `int`).
-  Open: putting the write first is a body walk on every keyed read, and wants a measurement.
+  Closed by reading the writes into _that_ slot since the container was bound
+  (`written_since_binding`), for a subscript by a literal key on a local that is not an object --
+  `$form['foo'] = 'bar'` is `offsetSet`, and `$form['foo']` still the field. A compound write
+  carries its own expression (`$now[1] + substr(...)`, so `int|float`); a computed key may be this
+  one and joins what it wrote. The cost was the prefilter: asking `slots_filled_in_scope` first,
+  with its reach question per write, measured about +2 % on Symfony's serial `check`; a look at each
+  write's target key (`slot_written_in_scope`) is within noise, and the perf sweep on the reference
+  project moved nothing past it. It found the reference project's `getRetailSales()` documented as
+  returning `file: int` and putting `File::load(...)` there, and five `possibly-*` across WordPress
+  and Symfony that are a `preg_replace`, `fread` or `decompress` result written into a slot -- each
+  one what PHPStan says too.
 
 Laravel's 96 are docblocks narrower than the code almost to a line -- `@param string $name` tested
 with `is_null`, a `Collection<int, stdClass>` from the query builder tested with `is_array` -- which

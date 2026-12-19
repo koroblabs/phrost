@@ -29,5 +29,6 @@ mod narrowing;
 mod path;
 mod produced_by;
 mod rewritten;
+mod slot_since;
 mod steps;
 mod subclass;
