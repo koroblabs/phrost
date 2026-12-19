@@ -1703,6 +1703,16 @@ impl IndexView<'_> {
                         .reduce(|seen, one| seen.string_join(one).unwrap_or(seen)),
                     false => None,
                 };
+                // A record is a fourth spelling of `array` to `scalar_named`, which is right for
+                // what an operator produces and wrong here: two records are two different arrays,
+                // and a record beside a bare `array` is one of its values rather than the operand
+                // to keep. Read as a repeat, the bare one went -- `array $cmd` joined with the
+                // `[$cmd]` a branch wrote read as only ever holding that one element, which is the
+                // more specific claim of the two and the one the code does not make.
+                let bare_array = operands.iter().any(|held| {
+                    !matches!(held, Held::Record(_))
+                        && self.scalar_named(hir, held) == Some(BuiltinTy::Array)
+                });
                 let kept = operands
                     .into_vec()
                     .into_iter()
@@ -1710,7 +1720,9 @@ impl IndexView<'_> {
                         !(empty_beside_an_array
                             && matches!(held, Held::Record(fields) if fields.is_empty()))
                     })
+                    .filter(|held| !(bare_array && matches!(held, Held::Record(_))))
                     .filter_map(|held| match (self.scalar_named(hir, &held), string) {
+                        _ if matches!(held, Held::Record(_)) => Some(held),
                         (Some(scalar), Some(joined)) if scalar.is_string() => {
                             match seen.contains(&joined) {
                                 true => None,

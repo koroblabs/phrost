@@ -5312,3 +5312,30 @@ them, none of which any default-on check had spoken about:
 
 After them: Laravel 96, WordPress 69, Symfony 15, BookStack 1, the reference project 0. Conformance
 344/349, with the `switch (gettype(...))` test passing whole.
+
+Reading the fifteen on Symfony one by one found three more, each the "more specific than the code"
+reduction §8.1 names:
+
+- **A record read as a repeat of `array`.** `without_repeated_scalars` asks `scalar_named`, which
+  calls a record a fourth spelling of `array` -- right for what an operator produces, wrong for a
+  join. `array $cmd` joined with the `[$cmd]` a branch wrote dropped the bare `array` as the repeat,
+  and `ProcessHelper` read `$cmd[0]` as always the one `Process`. Beside a bare `array` a record is
+  one of its values and goes; two records are two arrays and both stay.
+- **A whole literal written on one path of several.** `element_written` took the last literal
+  assigned to the container as what every element holds, whether or not it ran on every path: after
+  `$hosts = $this->getHosts(); if (...) { $hosts = [$host]; }` every host was that one client, and
+  `RedisTagAwareAdapter` called a `Predis` method on the branch that had ruled `Predis` out. A
+  literal that only may have run now blurs the answer instead of giving it, the way a write through
+  the container already did. One on _each_ path answers nothing yet rather than the last of them: a
+  union of records has no element to the reader, and teaching it one exposed `isset($parts[$part])`
+  failing to take the null off a slot read by variable key -- three new `possibly-null` on Symfony's
+  `HttpClientTrait`, so the two have to land together.
+- **A loop condition blind to the body.** A write below a read in a loop body already counted as
+  carried round from the pass before (`carried_from`); a `while` condition, and a `for` condition
+  and step, run again before every pass too and did not.
+  `$h = NULL; while ($h === NULL) { $h = next(); }` read `$h` in the condition as certainly null --
+  `ErrorHandler`'s loop guard as always false. Not yet past a `for` init writing the same name: the
+  carried write arrives at the loop's start, the init's certain write sits after it, and telling the
+  arrival from where the reader looks is its own change.
+
+Symfony 15 -> 13, and on default checks Symfony -2 (both false positives), nothing new anywhere.

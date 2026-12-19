@@ -119,6 +119,13 @@ pub(crate) struct Guard {
     pub(crate) positive: bool,
 }
 
+/// Whether a shared branch runs once -- a `catch` -- or again on every pass of a loop, and then what
+/// of the loop's header runs again with it.
+enum Pass {
+    Once,
+    Repeats { again: Option<TextRange> },
+}
+
 /// One branch a write can sit in, and what a position elsewhere means for the write.
 ///
 /// Each variant is one arm of the `match` in `reach::reaching_statements` or `record_branches`,
@@ -149,6 +156,16 @@ enum Node {
         /// ... $lowest = $grade; }` is how every find-the-best loop in PHP is written, and reading
         /// only the writes above the cursor answered that `$lowest` was certainly null.
         repeats: bool,
+        /// The part of a loop's header that runs again before every pass -- a `while` condition,
+        /// a `for` condition and step -- which a write in the body reaches on the pass after it as
+        /// surely as a read below that write does. `$h = NULL; while ($h === NULL) { $h = next(); }`
+        /// read `$h` in the condition as certainly null, and the guard there as always true.
+        ///
+        /// Not yet past a `for` init that writes the same name: the carried write arrives at the
+        /// loop's start, which is where the reader resolves what the name held before it, and the
+        /// init's certain write sits after that and outranks it -- a limit shared with a read in
+        /// the body, and one that needs the arrival and the lookup position told apart.
+        again: Option<TextRange>,
     },
     /// A loop header's per-pass parts -- `foreach` targets, `for` conditions and step -- which are
     /// as conditional as the body they run for, without ruling anything out.
@@ -639,12 +656,16 @@ impl BodyFacts {
                 construct,
                 repeats,
                 escapes,
+                again,
                 ..
             } = &self.nodes[node]
             else {
                 continue;
             };
-            if *repeats && range.contains_inclusive(offset) {
+            if *repeats
+                && (range.contains_inclusive(offset)
+                    || again.is_some_and(|again| again.contains_inclusive(offset)))
+            {
                 carried = Some(construct.start());
                 continue;
             }
@@ -785,6 +806,7 @@ impl BodyFacts {
                     leaves,
                     escapes,
                     repeats,
+                    ..
                 } => {
                     if range.contains_inclusive(offset) {
                         inside_a_loop |= *repeats;
@@ -1102,6 +1124,7 @@ impl BodyFacts {
                             escapes: Leaving::of(hir, *branch, true),
                             // An `if` arm runs once; only a loop body comes round again.
                             repeats: false,
+                            again: None,
                         });
                         self.branch(hir, one, *branch, chain, node);
                     }
@@ -1124,13 +1147,22 @@ impl BodyFacts {
                     }
                     self.expression(hir, one, *value, chain);
                     chain.pop();
-                    self.shared_branch(hir, one, *body, construct, chain, true);
+                    // The subject is read once, and the targets are written rather than read.
+                    self.shared_branch(
+                        hir,
+                        one,
+                        *body,
+                        construct,
+                        chain,
+                        Pass::Repeats { again: None },
+                    );
                 }
                 StmtData::While {
                     condition, body, ..
                 } => {
                     self.expression(hir, one, *condition, chain);
-                    self.shared_branch(hir, one, *body, construct, chain, true);
+                    let again = Some(hir.expr(*condition).range());
+                    self.shared_branch(hir, one, *body, construct, chain, Pass::Repeats { again });
                 }
                 StmtData::For {
                     init,
@@ -1147,13 +1179,16 @@ impl BodyFacts {
                         from,
                     });
                     chain.push(header);
+                    let mut again: Option<TextRange> = None;
                     for list in [conditions, step] {
                         for &id in hir.expr_list(*list) {
                             self.expression(hir, one, id, chain);
+                            let range = hir.expr(id).range();
+                            again = Some(again.map_or(range, |again| again.cover(range)));
                         }
                     }
                     chain.pop();
-                    self.shared_branch(hir, one, *body, construct, chain, true);
+                    self.shared_branch(hir, one, *body, construct, chain, Pass::Repeats { again });
                 }
                 StmtData::Block { body, .. } => self.statements(hir, one, *body, chain),
                 StmtData::Try {
@@ -1173,7 +1208,7 @@ impl BodyFacts {
                             hir.catch(catch).body,
                             construct,
                             chain,
-                            false,
+                            Pass::Once,
                         );
                     }
                     self.statements(hir, one, *finally, chain);
@@ -1246,10 +1281,14 @@ impl BodyFacts {
         branch: IdSlice<StmtId>,
         construct: TextRange,
         chain: &mut Vec<usize>,
-        repeats: bool,
+        pass: Pass,
     ) {
         let Some(range) = branch_range(hir, branch) else {
             return;
+        };
+        let (repeats, again) = match pass {
+            Pass::Once => (false, None),
+            Pass::Repeats { again } => (true, again),
         };
         let node = self.push(Node::Branch {
             range,
@@ -1258,6 +1297,7 @@ impl BodyFacts {
             leaves: Leaving::of(hir, branch, false),
             escapes: Leaving::of(hir, branch, true),
             repeats,
+            again,
         });
         self.branch(hir, one, branch, chain, node);
     }
@@ -1355,6 +1395,7 @@ impl BodyFacts {
                 // A branch inside one expression -- a ternary arm, the right of `??` or `&&`.
                 // None of them repeats.
                 repeats: false,
+                again: None,
             });
         }
         for (expr, range, root, inside) in sites {

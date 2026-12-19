@@ -70,6 +70,12 @@ pub fn element_written(
     // flag made every write for the rest of the body invisible -- so `strlen($order['Field2'])` on
     // the next line was judged against nothing at all.
     let mut through: Option<TextSize> = None;
+    // A whole literal written on only some of the paths to the read, which is no answer: the path
+    // that skipped it holds whatever the container held before. `$hosts = $this->getHosts(); if
+    // (...) { $hosts = [$host]; }` read every host as the one in the literal -- and Symfony's
+    // `RedisTagAwareAdapter` then called a `Predis` method on the branch that ruled `Predis` out.
+    // Its position, for the reason `through` keeps one: a write after it still answers.
+    let mut blurred: Option<TextSize> = None;
     // A parameter arrives full, so a write into one of its slots is one contributor among however
     // many the caller put there. Noted before the walk because it is the one source no statement in
     // this scope shows.
@@ -115,12 +121,13 @@ pub fn element_written(
                 // A write in a branch the offset is not in did not run: an `if`/`elseif` chain that
                 // rewrites `$callback` in one arm says nothing about the arm beside it. Every other
                 // reader of a write asks this first; this walk did not ask at all.
-                let ran = facts.writes(scope.body()).iter().any(|site| {
-                    site.expr == *expr && facts.reach_of(hir, site, offset, &|_, _| false).is_some()
-                });
-                if !ran {
+                let Some(reach) = facts.writes(scope.body()).iter().find_map(|site| {
+                    (site.expr == *expr)
+                        .then(|| facts.reach_of(hir, site, offset, &|_, _| false))
+                        .flatten()
+                }) else {
                     return;
-                }
+                };
                 let at = hir.expr(*expr).range().start();
                 if found.as_ref().is_some_and(|(seen, _, _)| *seen > at) {
                     return;
@@ -135,8 +142,16 @@ pub fn element_written(
 
                 // A write whose value this layer cannot name leaves an earlier one standing: it says
                 // the slot was filled and not with what, and the earlier answer is still the only one.
-                if let Some((written, into_a_slot)) = written {
-                    found = Some((at, written, into_a_slot));
+                match (written, reach) {
+                    (Some((_, false)), crate::reach::Reach::Possible(_)) => {
+                        if blurred.is_none_or(|seen| seen < at) {
+                            blurred = Some(at);
+                        }
+                    }
+                    (Some((written, into_a_slot)), _) => {
+                        found = Some((at, written, into_a_slot));
+                    }
+                    (None, _) => {}
                 }
             },
         );
@@ -144,6 +159,7 @@ pub fn element_written(
 
     found
         .filter(|(at, _, _)| through.is_none_or(|stale| stale < *at))
+        .filter(|(at, _, _)| blurred.is_none_or(|blurred| blurred < *at))
         .filter(|(_, _, into_a_slot)| !(*into_a_slot && foreign))
         .map(|(at, value, _)| ElementWrite { at, value })
 }
