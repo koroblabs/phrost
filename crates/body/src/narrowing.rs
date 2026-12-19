@@ -2387,6 +2387,12 @@ impl Proved {
         }
     }
 
+    /// Whether this claim is about what another claim left, rather than about a value as it was.
+    pub(crate) fn nests(&self) -> bool {
+        self.subject()
+            .is_some_and(|of| of.steps.is_empty() && of.root.narrows().is_some())
+    }
+
     /// The value this claim is about, as its own path says -- which may be another claim's root.
     fn subject(&self) -> Option<&ValuePath> {
         match self {

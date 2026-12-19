@@ -58,7 +58,7 @@ final class M {
             a union beside its parent class
             - B|O|T
             an assignment in the condition
-            - ?B|int
+            - B|int|null
             a nullable union inside a union
             - B|null
         "#]],

@@ -299,7 +299,7 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
                             format!(" minus {}", class_target(hir, *class)),
                         crate::path::Otherwise::NotOfKind(kind) =>
                             format!(" minus {}", kind.as_str()),
-                        crate::path::Otherwise::Asserted(path) =>
+                        crate::path::Otherwise::Reread(path) =>
                             format!(" as {}", render(hir, path)),
                     }
                 ),

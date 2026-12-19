@@ -1087,6 +1087,23 @@ one rule most often ends up with two constructors.
   feature not built. It may also be a feature refused, and the refusal is worth the same sentence
   the build would have been.
 
+- **Two bugs that cancelled, found by fixing a rendering.** Flattening an interned union inside a
+  join (so `$f ? $payload['k'] : ''` stopped rendering `list<int>|string|string`) moved a Symfony
+  `possibly-null-iteration` from reported to silent -- on a property declared `string|iterable|null`
+  and assigned `null`, so the finding was true. The cause was older than the change:
+  `narrowed_union` took a nullable union apart through `union_operands`, which drops the null by
+  design, and only the _operand_ arm put it back -- so `! is_string($this->body)` read `iterable`
+  whenever the union arrived at the top, as a property read does. Fixing that put a null into
+  WordPress's `null === $x || true === $x` join and Laravel's `is_null($f) || is_array($f)` one,
+  because the path around such a write was stated as the guard's _outer_ claim alone; the inner one
+  lives in the claim's path, and the vocabulary has a word for each and none for both. The null rule
+  had been missing from those joins all along and nobody saw it, because the first bug threw the
+  null away regardless. The nested claim now travels as `Otherwise::Reread`, the path a reader in
+  the branch not taken resolves, which is what `@phpstan-assert` claims already did. Net: Laravel -3
+  (all false positives), Symfony +4 (all true: a nullable property and `parse_url`'s host). Exactly
+  the "reduction that makes an answer look more specific" shape in §8.1, met through a rendering fix
+  rather than a reduction.
+
 - **The `?? NULL` rule proved things about the container and nothing about the value it was written
   to test.** `is_array($d['items'] ?? NULL) ? $d['items'] : []` -- the idiom application code reads
   a decoded payload with, 90 sites on the reference project and 60 in Symfony -- left the

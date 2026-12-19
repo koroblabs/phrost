@@ -66,7 +66,7 @@ class Runner
         &[Query::variable_type("after `??`", "coalesce")],
         expect![[r#"
             after `??`
-            - ?string|false
+            - string|false|null
         "#]],
     );
 }

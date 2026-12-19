@@ -1512,7 +1512,7 @@ impl IndexView<'_> {
             // resolved. What it points at is the same value `held` was read from, with the tag on
             // top -- so it replaces rather than narrows, and falls back to `held` where the callee
             // carries no tag after all.
-            phrost_body::Otherwise::Asserted(path) => Some(match budget.checked_sub(1) {
+            phrost_body::Otherwise::Reread(path) => Some(match budget.checked_sub(1) {
                 Some(budget) => self.resolve_path(offset, hir, path, budget).unwrap_or(held),
                 None => held,
             }),
@@ -1671,8 +1671,51 @@ impl IndexView<'_> {
                     .unwrap_or(0);
                 narrowed.remove(keep)
             }
-            _ => self.without_repeated_scalars(hir, Self::one_of(narrowed)),
+            _ => {
+                let flat = self.operands_of_unions(offset, hir, narrowed);
+                self.without_repeated_scalars(hir, Self::one_of(flat))
+            }
         })
+    }
+
+    /// Each operand that is a union written or interned, as its operands.
+    ///
+    /// [`Self::one_of`] flattens a built union and cannot see into the other two spellings, having
+    /// no type table: `$f ? $payload['k'] : ''` on an `array<string, list<int>|string>` joined an
+    /// interned `list<int>|string` with a literal, and rendered `array<int, int>|string|string` --
+    /// the repeat [`Self::without_repeated_scalars`] exists to drop, hidden one level down where it
+    /// could not compare it. The null an interned union keeps outside it comes back as an operand.
+    fn operands_of_unions(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        operands: Vec<Held>,
+    ) -> Vec<Held> {
+        let mut flat = Vec::with_capacity(operands.len());
+        for held in operands {
+            let nullable = match &held {
+                Held::Nullable(_) => true,
+                Held::Stored { ty, .. } => matches!(
+                    self.skeleton.types().get(*ty),
+                    phrost_ty::TypeRef::Nullable(_)
+                ),
+                _ => false,
+            };
+            let Some(parts) = (match &held {
+                Held::Written(_) | Held::Stored { .. } | Held::Nullable(_) => {
+                    self.union_operands(offset, hir, &held)
+                }
+                _ => None,
+            }) else {
+                flat.push(held);
+                continue;
+            };
+            flat.extend(parts.into_iter().map(|part| part.held));
+            if nullable {
+                flat.push(Held::Builtin(BuiltinTy::Null));
+            }
+        }
+        flat
     }
 
     /// Drops an operand that is a scalar another operand already named.

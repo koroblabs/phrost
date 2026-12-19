@@ -119,6 +119,7 @@ mod a_needle_a_strict_search_found;
 mod a_new_of_one_of_several_class_names;
 mod a_normalised_value;
 mod a_null_an_element_is_written_to;
+mod a_nullable_union_keeps_its_null;
 mod a_number_class_under_arithmetic;
 mod a_pair_handed_to_a_callable;
 mod a_pair_invoked_where_it_stands;

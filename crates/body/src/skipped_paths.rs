@@ -82,7 +82,7 @@ impl Scope {
     fn held_on(path: &Path) -> Otherwise {
         let stated = || {
             path.iter()
-                .filter(|claim| !matches!(claim, Otherwise::Unproved | Otherwise::Asserted(_)))
+                .filter(|claim| !matches!(claim, Otherwise::Unproved | Otherwise::Reread(_)))
         };
         stated()
             .rev()
@@ -90,7 +90,7 @@ impl Scope {
             .or_else(|| stated().next_back())
             .or_else(|| {
                 path.iter()
-                    .rfind(|claim| matches!(claim, Otherwise::Asserted(_)))
+                    .rfind(|claim| matches!(claim, Otherwise::Reread(_)))
             })
             .cloned()
             .unwrap_or(Otherwise::Unproved)

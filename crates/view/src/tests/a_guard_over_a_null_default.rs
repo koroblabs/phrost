@@ -48,7 +48,7 @@ final class Intake
             failing side
             - string
             a default that is not null
-            - array<int, int>|string|string
+            - array<int, int>|string
         "#]],
     );
 }

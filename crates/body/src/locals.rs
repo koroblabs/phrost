@@ -1699,8 +1699,8 @@ impl Scope {
                 // `SlidingWindowLimiter` is the shape: one arm replaces the value when it is not a
                 // `SlidingWindow` and the next when `isExpired()` says so, and the class is the
                 // half worth carrying.
-                Some(had) if matches!(proved, Otherwise::Asserted(_)) => had,
-                Some(Otherwise::Asserted(_)) => proved,
+                Some(had) if matches!(proved, Otherwise::Reread(_)) => had,
+                Some(Otherwise::Reread(_)) => proved,
                 // Two skipped paths that prove different things, which is what an `if`/`elseif`
                 // chain normalising a union produces: each arm replaces a different alternative, so
                 // the path around all of them is where the value already was one of the others.
@@ -1883,6 +1883,11 @@ impl Scope {
 
     /// A claim about the value, in the vocabulary the path around a write is described in.
     pub(crate) fn otherwise_of(proved: crate::narrowing::Proved, from: TextSize) -> Otherwise {
+        // A claim about what another claim left -- see [`Otherwise::Reread`]. Stated as the outer
+        // half alone, the inner half was lost.
+        if proved.nests() {
+            return Otherwise::Reread(Box::new(ValuePath::of(proved.root(from))));
+        }
         match proved {
             crate::narrowing::Proved::NotNull { refused, .. } => Otherwise::NotNull { refused },
             // The key is the container's declaration's to read, so the path around a write keeps
@@ -1939,7 +1944,7 @@ impl Scope {
             asserted @ (crate::narrowing::Proved::Asserted { .. }
             | crate::narrowing::Proved::AssertedArgument { .. }
             | crate::narrowing::Proved::AssertedMember { .. }) => {
-                Otherwise::Asserted(Box::new(ValuePath::of(asserted.root(from))))
+                Otherwise::Reread(Box::new(ValuePath::of(asserted.root(from))))
             }
             _ => Otherwise::Unproved,
         }

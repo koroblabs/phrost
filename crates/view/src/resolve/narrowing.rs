@@ -168,6 +168,27 @@ impl IndexView<'_> {
         held: Held,
         keep: &dyn Fn(UnionOperand) -> Option<Held>,
     ) -> Held {
+        // A nullable union at the top, in either spelling, is the union and its null -- the rule
+        // the operand arm below has, and the top had not: [`Self::union_operands`] takes the null
+        // off to answer what the value is one of, so a guard that kept every non-null survivor
+        // dropped the null with the wrapper. `! is_string($this->body)` on a `string|iterable|null`
+        // property read as `iterable`, and the `foreach` under it was not reported.
+        if let Some(split) = self.nullable_union_inside(&held) {
+            return self.narrowed_union(offset, hir, split, keep);
+        }
+        if let Held::Nullable(inner) = &held {
+            let null = Held::Builtin(phrost_model::BuiltinTy::Null);
+            let split = match &**inner {
+                // Flat, because an operand that is itself a built union is judged whole below.
+                Held::OneOf(operands) => Some(operands.iter().cloned().chain([null]).collect()),
+                inner if self.union_inside(inner) => Some(vec![inner.clone(), null]),
+                _ => None,
+            };
+            if let Some(split) = split {
+                let split = Held::OneOf(split.into_boxed_slice());
+                return self.narrowed_union(offset, hir, split, keep);
+            }
+        }
         let Some(operands) = self.union_operands(offset, hir, &held) else {
             return held;
         };

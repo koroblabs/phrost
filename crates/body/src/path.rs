@@ -946,7 +946,13 @@ pub enum Otherwise {
     /// file and the claim cannot be stated in this vocabulary. What it points at is the value
     /// before the branch with the assertion on top, which is exactly what the skipped path holds --
     /// so the reader resolves it instead of narrowing what it already has.
-    Asserted(Box<ValuePath>),
+    ///
+    /// And a claim nested over another, for the same reason: `if (null === $x || true === $x) {
+    /// $x = ''; }` fails as two claims, the value not null and not `true`, composed into one whose
+    /// inner half lives in its path. This vocabulary has a word for each and none for both, so
+    /// stating the outer one dropped the null rule -- which went unseen while a narrowing lost every
+    /// nullable union's null on its own and gave the right answer by accident.
+    Reread(Box<ValuePath>),
 }
 
 impl Otherwise {
@@ -965,7 +971,7 @@ impl Otherwise {
             | Self::NotEmptyString
             | Self::NotOfClass(_)
             | Self::NotOfKind(_)
-            | Self::Asserted(_) => false,
+            | Self::Reread(_) => false,
         }
     }
 }
