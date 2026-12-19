@@ -84,14 +84,21 @@ impl IndexView<'_> {
             };
         }
         match filling {
-            Filling::Record(fields) => Held::Record(fields.into_boxed_slice()),
-            Filling::List(element) => Held::ListOf(Box::new(element)),
+            Filling::Record(fields) => Held::Record(
+                fields
+                    .into_iter()
+                    .map(|(key, value)| (key, self.without_beside_mixed(hir, value)))
+                    .collect(),
+            ),
+            Filling::List(element) => {
+                Held::ListOf(Box::new(self.without_beside_mixed(hir, element)))
+            }
             Filling::Map(value) => Held::MapOf {
                 key: Box::new(Self::one_of(vec![
                     Held::Builtin(BuiltinTy::Int),
                     Held::Builtin(BuiltinTy::String),
                 ])),
-                value: Box::new(value),
+                value: Box::new(self.without_beside_mixed(hir, value)),
             },
             Filling::Bare => Held::Builtin(BuiltinTy::Array),
         }

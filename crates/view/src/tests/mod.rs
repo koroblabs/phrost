@@ -162,6 +162,7 @@ mod a_throw_where_a_value_goes;
 mod a_type_only_the_body_says;
 mod a_type_predicate_that_settles_it;
 mod a_typed_constant_its_value_refines;
+mod a_union_beside_mixed;
 mod a_union_bound_two_ways;
 mod a_union_of_intersections;
 mod a_union_renders_flat;

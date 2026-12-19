@@ -182,6 +182,12 @@ impl IndexView<'_> {
         hir: &FileHir,
         held: &Held,
     ) -> Option<Held> {
+        self.every_shape_value(offset, hir, held)
+            .map(|values| self.without_beside_mixed(hir, values))
+    }
+
+    /// [`Self::shape_values`] before a `mixed` among the values is read as what it makes the whole.
+    fn every_shape_value(&self, offset: TextSize, hir: &FileHir, held: &Held) -> Option<Held> {
         // One of several shapes, in any of a union's three spellings -- a built one, a docblock's
         // `array{...}|array{...}` in this file, an interned one: what any of them holds under the
         // key. Every operand has to be a shape, since an operand that is not says nothing about
@@ -196,14 +202,14 @@ impl IndexView<'_> {
                     Some(BuiltinTy::Null | BuiltinTy::False) => {
                         Some(Held::Builtin(BuiltinTy::Null))
                     }
-                    _ => self.shape_values(offset, hir, &operand.held),
+                    _ => self.every_shape_value(offset, hir, &operand.held),
                 })
                 .collect::<Option<Vec<_>>>()?;
             return Some(Self::one_of(values));
         }
         match held {
             Held::Object(_) => None,
-            Held::Nullable(inner) => self.shape_values(offset, hir, inner),
+            Held::Nullable(inner) => self.every_shape_value(offset, hir, inner),
             Held::Record(fields) => (!fields.is_empty())
                 .then(|| Self::one_of(fields.iter().map(|(_, value)| value.clone()).collect())),
             Held::Stored { ty, scope } => {

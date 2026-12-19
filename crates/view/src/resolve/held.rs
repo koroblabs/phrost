@@ -217,6 +217,26 @@ impl IndexView<'_> {
     ///
     /// And `never` drops out of a union with anything else in it, because it is the type of a
     /// value that does not arrive: `$row ?? throw new NotFound()` is the row, not `Row|never`.
+    /// A union with `mixed` among its operands, as the `mixed` it is -- in every spelling `mixed`
+    /// arrives in.
+    ///
+    /// [`Self::one_of`] folds a built `mixed` and cannot fold a written one, having no file to read:
+    /// a `mixed $var` parameter is a [`Held::Written`] pointing at the word, and a union of a record
+    /// with it rendered `array{0: mixed}|mixed` -- a claim about the record where there was none. A
+    /// reader that builds a union from values it resolved in this file finishes it here.
+    pub(crate) fn without_beside_mixed(&self, hir: &phrost_hir::FileHir, held: Held) -> Held {
+        match &held {
+            Held::OneOf(operands)
+                if operands
+                    .iter()
+                    .any(|operand| self.kind_of_held(hir, operand) == Some(BuiltinTy::Mixed)) =>
+            {
+                Held::Builtin(BuiltinTy::Mixed)
+            }
+            _ => held,
+        }
+    }
+
     pub(crate) fn one_of(operands: Vec<Held>) -> Held {
         let mut operands = operands
             .into_iter()
@@ -239,6 +259,15 @@ impl IndexView<'_> {
         let never = |held: &Held| matches!(held, Held::Builtin(BuiltinTy::Never));
         if operands.iter().any(|held| !never(held)) {
             operands.retain(|held| !never(held));
+        }
+        // `mixed` is every type already, null included, so beside it every other operand says
+        // nothing: `array{0: mixed}|mixed` is `mixed`, and a reader handed the union took the
+        // record for a claim. The rule `union_of` has, in the constructor every union goes through.
+        if operands
+            .iter()
+            .any(|held| matches!(held, Held::Builtin(BuiltinTy::Mixed)))
+        {
+            return Held::Builtin(BuiltinTy::Mixed);
         }
 
         if !operands.iter().any(Held::is_null) {
