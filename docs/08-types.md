@@ -5329,7 +5329,16 @@ reduction §8.1 names:
   the container already did. One on _each_ path answers nothing yet rather than the last of them: a
   union of records has no element to the reader, and teaching it one exposed `isset($parts[$part])`
   failing to take the null off a slot read by variable key -- three new `possibly-null` on Symfony's
-  `HttpClientTrait`, so the two have to land together.
+  `HttpClientTrait`, so the two have to land together. **Landed together, and the guard was not the
+  bug.** `shape_values` answered for one shape, and a union of them only in the built spelling: a
+  docblock's `array{a: ?string}|array{b: int}` read by `$p[$k]` was nothing, and so was the _guard's
+  own_ read of the slot -- `NotNull` asks what the value was before it, got nothing, and never ran,
+  while the read below it went through a container the `isset` had narrowed and so came back a
+  rebuilt union with the null still in it. Every operand through `union_operands` now, and
+  `parse_url()`'s unchecked `false` on one path is a null in the slot (PHP reads `false[$k]` as
+  null), which is what the `isset` then takes off. Of the three, two went and the third stayed and
+  is right: a `preg_replace_callback()` result handed to another one is `?string`, as it is without
+  any array around it.
 - **A loop condition blind to the body.** A write below a read in a loop body already counted as
   carried round from the pass before (`carried_from`); a `while` condition, and a `for` condition
   and step, run again before every pass too and did not.

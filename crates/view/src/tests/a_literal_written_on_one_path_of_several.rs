@@ -2,11 +2,8 @@
 //! holds: the path that skipped it holds whatever the container held before. Symfony's
 //! `RedisTagAwareAdapter` writes `$hosts = $this->getHosts();` and then `$hosts = [$host];` behind
 //! an `instanceof`, and reading the literal as the answer typed every host as that one client. A
-//! literal written after the branch still answers. One on each path answers nothing yet rather
-//! than the last of them, which it used to: a union of records has no element to the reader, and
-//! teaching it one exposed a guard by variable key that does not reach the slot -- `isset($parts[
-//! $part])` leaves the null on Symfony's `HttpClientTrait`. Silence is the honest half until both
-//! land together.
+//! literal written after the branch still answers, and one on each path is what either of them
+//! holds rather than the last of them, which it used to be.
 
 use expect_test::expect;
 
@@ -66,7 +63,7 @@ function after(Pen $p, Cup $u, bool $c): void
             a literal on one path
             - (no type)
             a literal on each path, not the last of them
-            - (no type)
+            - Pen|Cup
             a literal after the branch
             - Cup
         "#]],

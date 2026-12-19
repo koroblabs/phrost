@@ -83,6 +83,7 @@ mod a_join_of_one_kind_settles_a_kind_test;
 mod a_join_over_a_value_no_path_describes;
 mod a_key_a_catalog_does_not_list;
 mod a_key_a_container_was_found_to_hold;
+mod a_key_nothing_names_on_one_of_several_shapes;
 mod a_key_of_a_container_filled_by_slot;
 mod a_keyless_array_beside_an_iterable_hint;
 mod a_kind_assertion_naming_a_template;

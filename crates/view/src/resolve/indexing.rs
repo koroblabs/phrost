@@ -182,6 +182,25 @@ impl IndexView<'_> {
         hir: &FileHir,
         held: &Held,
     ) -> Option<Held> {
+        // One of several shapes, in any of a union's three spellings -- a built one, a docblock's
+        // `array{...}|array{...}` in this file, an interned one: what any of them holds under the
+        // key. Every operand has to be a shape, since an operand that is not says nothing about
+        // what is in the slot and the answer would leave it out.
+        if let Some(operands) = self.union_operands(offset, hir, held) {
+            let values = operands
+                .iter()
+                .map(|operand| match operand.kind {
+                    // PHP reads a null or a `false` by any key as null, so a sentinel beside the
+                    // shapes -- `parse_url()`'s, on a path nobody checked -- is a null in the slot,
+                    // which is what an `isset` of it then takes off.
+                    Some(BuiltinTy::Null | BuiltinTy::False) => {
+                        Some(Held::Builtin(BuiltinTy::Null))
+                    }
+                    _ => self.shape_values(offset, hir, &operand.held),
+                })
+                .collect::<Option<Vec<_>>>()?;
+            return Some(Self::one_of(values));
+        }
         match held {
             Held::Object(_) => None,
             Held::Nullable(inner) => self.shape_values(offset, hir, inner),
