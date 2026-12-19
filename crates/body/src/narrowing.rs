@@ -1354,7 +1354,9 @@ pub fn passed_to_calls(
                 // read here as exactly that, a guard. `sort($term); $term = implode(',', $term);`
                 // left the by-reference `array` standing over the string written after it, and
                 // every check downstream read the name as the array it no longer was.
-                let ends = hir.stmt(statement).range().end();
+                // From the call rather than the statement: an `if` whose condition was the call
+                // ends past its branches, and a write in one of them is after the call too.
+                let ends = hir.expr(call).range().end();
                 if scope.assigned_between(
                     hir,
                     Subject::Expression(subject),
@@ -1396,26 +1398,44 @@ pub fn passed_by_statement(
 /// proc_open($command, $spec, $pipes);` fills `$pipes` exactly as the bare call would, and reading
 /// only the bare call left `$pipes = [];` above it as what the name held after.
 ///
+/// And the condition of an `if`, when it is the call or its negation: `if (!$rules->apply($log,
+/// $reasons)) { return; }` ran the call on every path past it, whichever branch was taken. Nothing
+/// deeper in a condition -- the right of an `&&` may not have run, and the walk serves an
+/// `@assert` too, which a call under an `||` does not establish.
+///
 /// With `subject`, not an assignment to it: `$x = f($x)` writes the call's result over whatever
 /// the call left in `$x`, so the call has nothing lasting to say about it.
 fn statement_call(hir: &FileHir, statement: StmtId, subject: Option<&ValuePath>) -> Option<ExprId> {
-    let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
-        return None;
+    let expr = match hir.stmt(statement) {
+        StmtData::Expr { expr, .. } => expr,
+        StmtData::If { condition, .. } => {
+            let call = match hir.expr(*condition) {
+                ExprData::Not { value, .. } => *value,
+                _ => *condition,
+            };
+            return is_call(hir, call).then_some(call);
+        }
+        _ => return None,
     };
     let ExprData::Assign { target, value, .. } = hir.expr(*expr) else {
         return Some(*expr);
     };
-    let calls = matches!(
-        hir.expr(*value),
-        ExprData::MethodCall { .. }
-            | ExprData::StaticCall { .. }
-            | ExprData::FunctionCall { .. }
-            | ExprData::New { .. }
-    );
+    let calls = is_call(hir, *value);
     let overwritten = subject.is_some_and(|subject| {
         path_of(hir, *target).is_some_and(|target| crate::path::same_slot(&target, subject))
     });
     (calls && !overwritten).then_some(*value)
+}
+
+/// Whether an expression is a call of a kind a value can be handed to.
+fn is_call(hir: &FileHir, expr: ExprId) -> bool {
+    matches!(
+        hir.expr(expr),
+        ExprData::MethodCall { .. }
+            | ExprData::StaticCall { .. }
+            | ExprData::FunctionCall { .. }
+            | ExprData::New { .. }
+    )
 }
 
 /// Which statement calls hand each path over, for the whole file -- the index behind

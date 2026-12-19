@@ -188,3 +188,46 @@ function run(string $data, array $rows): void
         "#]],
     );
 }
+
+/// The condition of an `if` ran on every path past it, so a call written there fills its argument
+/// for the code after the `if` as a statement would -- and a write in one of its branches is after
+/// the call, so the call has the last word only where that branch did not run.
+#[test]
+fn a_call_in_the_condition_of_an_if_overwrites_what_the_name_held() {
+    check(
+        r#"
+//- /src/app.php
+<?php
+
+/** @param-out int $count */
+function tally(array $rows, &$count): bool {}
+
+function run(array $rows): void
+{
+    $count = 'none';
+    if (!tally($rows, $count)) {
+        return;
+    }
+    $c@negated@ount;
+
+    $total = 'none';
+    if (tally($rows, $total)) {
+        echo 'counted';
+    }
+    $t@either_branch@otal;
+}
+"#,
+        &[
+            Query::hover("past an if whose condition was the negated call", "negated"),
+            Query::hover("past an if whichever branch ran", "either_branch"),
+        ],
+        expect![[r#"
+            past an if whose condition was the negated call
+            - code: int $count
+            - note: assigned
+            past an if whichever branch ran
+            - code: int $total
+            - note: assigned
+        "#]],
+    );
+}

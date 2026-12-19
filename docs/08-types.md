@@ -5561,3 +5561,20 @@ had already been reported for it, as PHPStan reports it once), Symfony +1 true (
 with no `@param-out` leaves `?bool`, which the statement form already said). Widening this walk once
 cost +30 %; this does not visit conditions, and measured +1 % serial on WordPress and +1.5 % on the
 reference project, within the noise of three runs.
+
+**...and neither did a call written as the condition of an `if`.**
+`$type = 1; if (!$rules->apply($log, $reasons, $type)) { return; }` is how a populator that also
+reports success is written, and the walk saw the `if` as a statement holding no call.
+`statement_call` takes the condition when it is the call or its negation -- nothing deeper, since
+the right of an `&&` may not have run and the same walk serves `@assert`, which a call under an `||`
+does not establish -- and the "written since" test now starts at the call's end rather than the
+statement's, so a write in one of the `if`'s branches still takes the last word from the call. No
+finding moved on six projects (the bare `array` such a name usually starts as hid it); it is one of
+the blockers the `[]` measurement above named, and three more were found re-running it: an empty
+array beside a record with keys was folded away by the join
+(`$d = ['a' => 1]; if ($reset) { $d = []; }` read as surely holding `a`), a by-reference parameter
+with no `@param-out` kept a caller's `array{}` as it keeps a `sort`ed `int[]` -- where `$out = [];`
+is a declaration exactly as `$out = null;` is -- and a call in a branch or a loop that may have
+filled the name is not joined with the literal at all (`parse_str` under an `if`, `array_push` in a
+`foreach`). The last is a `MaybeWritten` write the walk has no constructor for, and is what stands
+between `[]` and `array{}` now.
