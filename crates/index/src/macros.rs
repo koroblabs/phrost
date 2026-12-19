@@ -93,6 +93,7 @@ impl ProjectSkeleton {
             let ExprData::Literal {
                 kind: LiteralKind::String,
                 range: at,
+                ..
             } = hir.expr(named)
             else {
                 continue;

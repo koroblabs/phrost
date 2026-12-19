@@ -143,6 +143,7 @@ impl IndexView<'_> {
                 ExprData::Literal {
                     kind: LiteralKind::String,
                     range,
+                    ..
                 } if *range == quoted => self.reading_of(call, rule),
                 _ => None,
             }
@@ -195,6 +196,7 @@ impl IndexView<'_> {
         let ExprData::Literal {
             kind: LiteralKind::String,
             range,
+            ..
         } = hir.expr(call.arguments.first()?.value)
         else {
             return None;
@@ -361,6 +363,7 @@ impl Elements<'_> {
         let ExprData::Literal {
             kind: LiteralKind::String,
             range,
+            ..
         } = self.hir.expr(first)
         else {
             return None;
@@ -487,6 +490,7 @@ impl Elements<'_> {
         let ExprData::Literal {
             kind: LiteralKind::String,
             range,
+            ..
         } = self.hir.expr(value)
         else {
             return None;

@@ -215,6 +215,7 @@ impl IndexView<'_> {
         let phrost_hir::body::ExprData::Literal {
             kind: phrost_hir::body::LiteralKind::String,
             range,
+            ..
         } = hir.expr(expr)
         else {
             return false;

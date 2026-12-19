@@ -132,6 +132,7 @@ impl IndexView<'_> {
                 let ExprData::Literal {
                     kind: LiteralKind::String,
                     range,
+                    ..
                 } = hir.expr(argument.value)
                 else {
                     return None;

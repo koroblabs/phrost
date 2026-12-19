@@ -132,6 +132,7 @@ impl ProjectSkeleton {
                         ExprData::Literal {
                             kind: LiteralKind::String,
                             range,
+                            ..
                         } => crate::dispatch::unquoted(text, *range),
                         _ => None,
                     })
@@ -172,6 +173,7 @@ impl ProjectSkeleton {
                                     ExprData::Literal {
                                         kind: LiteralKind::String,
                                         range,
+                                        ..
                                     } => crate::dispatch::unquoted(text, *range).map(Box::from),
                                     _ => None,
                                 })
@@ -229,6 +231,7 @@ impl ProjectSkeleton {
                         ExprData::Literal {
                             kind: LiteralKind::String,
                             range,
+                            ..
                         } => crate::dispatch::unquoted(text, *range),
                         _ => None,
                     },
@@ -289,6 +292,7 @@ impl ProjectSkeleton {
             ExprData::Literal {
                 kind: LiteralKind::String,
                 range,
+                ..
             } => crate::dispatch::unquoted(text, *range)?,
             _ => return None,
         };
@@ -460,6 +464,7 @@ impl ProjectSkeleton {
             ExprData::Literal {
                 kind: LiteralKind::String,
                 range: key,
+                ..
             } if args.len() >= 2 => Some(RenderSite {
                 template: SHARED.into(),
                 data: range.start(),

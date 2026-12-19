@@ -524,6 +524,7 @@ impl Reader<'_> {
             ExprData::Literal {
                 kind: LiteralKind::String,
                 range,
+                ..
             } => Some((self.unquoted(*range)?, Self::inside(*range))),
             ExprData::ClassConstAccess {
                 class: ClassTarget::Named(named),
@@ -549,6 +550,7 @@ impl Reader<'_> {
             ExprData::Literal {
                 kind: LiteralKind::String,
                 range,
+                ..
             } => self.unquoted(*range),
             _ => None,
         }

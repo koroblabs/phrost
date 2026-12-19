@@ -156,6 +156,7 @@ fn compared_with_a_value(
         ExprData::Literal {
             kind: phrost_hir::body::LiteralKind::String | phrost_hir::body::LiteralKind::Int,
             range,
+            ..
         } => Some(*range),
         _ => None,
     };

@@ -95,6 +95,7 @@ impl IndexView<'_> {
                 let ExprData::Literal {
                     kind: phrost_hir::body::LiteralKind::String,
                     range,
+                    ..
                 } = hir.expr(*second)
                 else {
                     return None;
@@ -242,6 +243,7 @@ impl IndexView<'_> {
         let ExprData::Literal {
             kind: phrost_hir::body::LiteralKind::String,
             range,
+            ..
         } = hir.expr(*name)
         else {
             return None;

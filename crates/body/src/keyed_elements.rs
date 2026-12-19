@@ -167,6 +167,7 @@ fn elements_of(hir: &FileHir, expr: ExprId, push: &mut dyn FnMut(KeyedElement)) 
             if let ExprData::Literal {
                 kind: LiteralKind::String,
                 range: item_range,
+                ..
             } = hir.expr(item)
             {
                 any = true;

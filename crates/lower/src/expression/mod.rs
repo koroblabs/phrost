@@ -23,6 +23,7 @@ mod class_target;
 mod closures;
 mod literals;
 mod narrowing;
+pub(crate) mod regex;
 mod walk;
 
 // Re-exported so `crate::expression::keyword_of` keeps resolving for callers outside this module
@@ -75,6 +76,12 @@ impl<'p> Lowerer<'_, 'p> {
                     mago_syntax::cst::Literal::True(_) => LiteralKind::True,
                     mago_syntax::cst::Literal::False(_) => LiteralKind::False,
                     mago_syntax::cst::Literal::Null(_) => LiteralKind::Null,
+                },
+                int: match literal {
+                    mago_syntax::cst::Literal::Integer(integer) => {
+                        integer.value.and_then(|value| i32::try_from(value).ok())
+                    }
+                    _ => None,
                 },
                 range,
             },
@@ -304,6 +311,7 @@ impl<'p> Lowerer<'_, 'p> {
                     | mago_syntax::cst::MagicConstant::Namespace(_)
                     | mago_syntax::cst::MagicConstant::Class(_) => LiteralKind::String,
                 },
+                int: None,
                 range,
             },
             // What it holds is what the text around its holes does -- see `string_holding`.

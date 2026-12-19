@@ -5454,3 +5454,29 @@ slots written since a literal or a sealed shape was bound. A literal given a key
 as the literal it started as at every read below, while every check and a `$copy = $data` saw both
 keys. Found while chasing the site above: the card on the loop's subject was missing the key the
 code had written. `with_writes_since` is the one fold both go through.
+
+**`preg_match` with a written pattern says which keys `$matches` has, and every guard on it is a
+test of the call's answer -- `0|1|false`, never a bool.** The declaration can only say
+`array<string>`; lowering reads a literal pattern with default flags (`regex::capture_groups`:
+groups, names, `x`/`n`, classes, escapes, and refusing `(?|`, conditionals and duplicate names) into
+`array{}|array{0: string, ...}`, the groups after the last one every match fills optional -- which
+is what PHP does, checked: a trailing unmatched group is absent, a middle one is `''`. Four things
+had to be learned on the way, each of which read as the feature not working. **A by-reference write
+ranked below every narrowing**, so `if (preg_match(..., $m)) {} elseif (preg_match(..., $m))` kept
+the first guard's failed claim over the second call's write and reported `array{} has no key 1`: the
+call is a write site now (`BodyFacts::written_back`), counted by `assigned_between` from the call's
+start, and a binding of its own that resolves at the asking offset. **The arguments are read before
+the call writes** -- `preg_match('/^./u', $pattern, $pattern)` matches the string -- so the binding
+holds from the call's start for a guard around it and from its end everywhere else. **`=== false`
+and `!== false` are not truthiness tests on a value that is not a bool**: the generic `BoolTest`
+reading made `preg_match(...) !== false` prove a match, where a `0` passes it with nothing written;
+every comparison with a filling call enumerates the three answers instead (`Answer::settled`) and
+proves only what all the admitted ones agree on, and then _stops_, so no rule further down guesses.
+**A count against a number other than zero** is an emptiness test too -- `count($m) !== 3; return;`
+is how a parser bails on the wrong number of groups -- and `ExprData::Literal` now keeps an
+integer's value so the two can be told apart. Corpora: Symfony -12/+15, WordPress -7/+15, Laravel
+-7, psl -9, BookStack +8, the reference project +13; every new one read is a `preg_match` whose
+answer the code never tests, and PHPStan reports the reference project's. Two edges left:
+`isset($m[1])` does not drop `array{}` from the union (Symfony's `ResolveBindingsPass`), and
+`assertSame(1, preg_match(...))` cannot be read without a literal integer type, which the template
+`=ExpectedType` would have to carry -- two test files on the reference project.

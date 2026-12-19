@@ -280,6 +280,7 @@ impl ProjectSkeleton {
                     ExprData::Literal {
                         kind: LiteralKind::String,
                         range,
+                        ..
                     } => text
                         .get(usize::from(range.start())..usize::from(range.end()))
                         .map_or(StatedValue::Other, |written| {

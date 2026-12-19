@@ -245,7 +245,7 @@ pub fn literal_at(hir: &FileHir, at: TextRange) -> Option<TextRange> {
 
     let mut found: Option<TextRange> = None;
     Scope::visit_every_expression(hir, &mut |hir, expr| {
-        let ExprData::Literal { kind, range } = hir.expr(expr) else {
+        let ExprData::Literal { kind, range, .. } = hir.expr(expr) else {
             return;
         };
         if !matches!(

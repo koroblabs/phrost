@@ -36,7 +36,7 @@ function run(string $text): void
         expect![[r#"
             written by the call
             - code: $matches
-            - note: assigned
+            - note: written back through a call
             - note: no declared type
         "#]],
     );

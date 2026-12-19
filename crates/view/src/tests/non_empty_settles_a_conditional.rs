@@ -129,7 +129,7 @@ class Runner
             Query::variable_type("`=== 0` and an early return", "early"),
             Query::variable_type("`> 0`", "some"),
             Query::variable_type("`0 !== count(...)`", "yoda"),
-            Query::variable_type("a count that is not against zero", "three"),
+            Query::variable_type("a count of three is not zero either", "three"),
         ],
         expect![[r#"
             `=== 0` and an early return
@@ -138,8 +138,8 @@ class Runner
             - Doc
             `0 !== count(...)`
             - Doc
-            a count that is not against zero
-            - Doc|false
+            a count of three is not zero either
+            - Doc
         "#]],
     );
 }

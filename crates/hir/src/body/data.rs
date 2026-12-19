@@ -1,7 +1,9 @@
 use lspkit_arena::IdSlice;
 use phrost_model::{BuiltinTy, Name, RelativeTy, TextRange};
 
-use crate::ids::{BodyId, CatchId, ExprId, MatchArmId, NameRefId, ParamId, StmtId, SwitchCaseId};
+use crate::ids::{
+    BodyId, CatchId, ExprId, MatchArmId, NameRefId, ParamId, StmtId, SwitchCaseId, TypeRefId,
+};
 
 /// One function-like's body: the statements it runs, and where they are.
 ///
@@ -309,10 +311,7 @@ impl NullTestKind {
 pub enum ExprData {
     /// `$name`, without the `$`. `$this` is one of these, spelled `this`: PHP scopes it like a
     /// variable, and a separate node would mean two paths for every consumer to handle.
-    Variable {
-        name: Name,
-        range: TextRange,
-    },
+    Variable { name: Name, range: TextRange },
     /// `[]`, `[1, 2]`, `array(...)`.
     ///
     /// Its own shape rather than a literal, because it has contents: a member access written inside
@@ -366,10 +365,7 @@ pub enum ExprData {
     ///
     /// Modelled because it wraps the thing being bound rather than replacing it. Left unmodelled,
     /// the loop variable of the commonest way to mutate a collection in place binds nothing.
-    Reference {
-        value: ExprId,
-        range: TextRange,
-    },
+    Reference { value: ExprId, range: TextRange },
     /// `(int) $value`, `(string) $value`.
     ///
     /// Modelled because it is the plainest statement of type a PHP file can make: nothing has to be
@@ -399,9 +395,7 @@ pub enum ExprData {
     /// A variable whose name is itself computed: `$$name`, `${$expr}`. Kept apart from
     /// [`Self::Variable`] because it has no name to look up, and treating it as one would answer
     /// about whatever variable happened to share the spelling.
-    IndirectVariable {
-        range: TextRange,
-    },
+    IndirectVariable { range: TextRange },
     /// `$target = value`, and `$target ??= value`. The other compound assignments are
     /// [`Self::Unmodelled`], because their result type depends on the operator rather than on the
     /// right-hand side.
@@ -582,6 +576,18 @@ pub enum ExprData {
         /// reason a method does: `response(null)` and `response('body')` return different classes,
         /// and the only thing that says which is what the call wrote.
         literal_arguments: Box<[LiteralArgument]>,
+        /// The by-reference argument a call is known to fill, by position, and what its own
+        /// arguments say it leaves there.
+        ///
+        /// `preg_match($p, $s, $m)` writes `$m` whatever the pattern -- which is what lets a write
+        /// to `$m` be seen without looking the callee up, so a guard on what `$m` held before is
+        /// known to be stale. And `preg_match('/(\d+)-(\w+)?/', $s, $m)` fills it with `array{}` or
+        /// `array{0: string, 1: string, 2?: string}`, which only the pattern says -- so the type is
+        /// read here, where the pattern is text, into this file's own types; `None` for a pattern
+        /// that is not a literal, flags other than the default, or a pattern the reader does not
+        /// follow, where the declaration says what is there. `None` as a whole for every other
+        /// call.
+        written_back: Option<(u16, Option<TypeRefId>)>,
         range: TextRange,
     },
     /// A call through a value: `$callable()`, `($f)()`, `foo()()`.
@@ -591,10 +597,7 @@ pub enum ExprData {
         range: TextRange,
     },
     /// A bare name used as a value: a global constant, or `true`/`false`/`null` written as one.
-    ConstantAccess {
-        name: NameRefId,
-        range: TextRange,
-    },
+    ConstantAccess { name: NameRefId, range: TextRange },
     /// `$value instanceof Class`. Modelled because it is what narrowing reads.
     Instanceof {
         value: ExprId,
@@ -605,10 +608,7 @@ pub enum ExprData {
     ///
     /// Modelled so a guard can be read backwards: `if (!($x instanceof T)) { return; }` proves what
     /// its negation does, for the code after it.
-    Not {
-        value: ExprId,
-        range: TextRange,
-    },
+    Not { value: ExprId, range: TextRange },
     /// A test for null: `$x === null`, `$x == null`, `isset($x)`, `empty($x)`.
     ///
     /// Always in the affirmative -- "value is null" -- because the negated spellings are the same
@@ -673,10 +673,7 @@ pub enum ExprData {
     ///
     /// An expression in PHP 8, and modelled for its effect on flow: a statement that throws is a
     /// statement the code after does not follow.
-    Throw {
-        value: ExprId,
-        range: TextRange,
-    },
+    Throw { value: ExprId, range: TextRange },
     /// `&&` and `||`, and their `and`/`or` spellings.
     ///
     /// Modelled for one reason: narrowing has to tell them apart. `$x instanceof A && $y` means `$x`
@@ -731,12 +728,13 @@ pub enum ExprData {
     /// is a *value* with a type: `$copy = clone $this;` is how PHP writes a with-er, and reading it
     /// as unmodelled left the copy untyped, its members unresolvable and every rule about them --
     /// readonly first among them -- silent.
-    Cloned {
-        value: ExprId,
-        range: TextRange,
-    },
+    Cloned { value: ExprId, range: TextRange },
     Literal {
         kind: LiteralKind,
+        /// The value of an integer literal small enough to compare: what tells `preg_match(...)
+        /// === 1` from `=== 0`, which a kind alone cannot. `None` for every other kind, and for an
+        /// integer written past `i32` or as a magic constant.
+        int: Option<i32>,
         range: TextRange,
     },
     /// An operator whose result the operator itself decides: `.` builds a string, a comparison
@@ -755,10 +753,7 @@ pub enum ExprData {
     /// does for [`Self::Arithmetic`]: an `int` stays one, a `float` stays one, a numeric string is
     /// either. `-1` is this too -- the lexer has no negative literal -- and left unmodelled it made
     /// `$index = -1;` a local of no type at all.
-    Signed {
-        value: ExprId,
-        range: TextRange,
-    },
+    Signed { value: ExprId, range: TextRange },
     /// `<`, `<=`, `>`, `>=`, `==`, `===`, `!=`, `!==` -- the operators that answer a bool about two
     /// operands.
     ///

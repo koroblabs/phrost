@@ -153,6 +153,7 @@ impl ProjectSkeleton {
             ExprData::Literal {
                 kind: LiteralKind::String,
                 range,
+                ..
             } => unquoted(text, *range)
                 .filter(|name| is_a_name(name))
                 .map(|name| vec![(name, *range)])
@@ -165,11 +166,13 @@ impl ProjectSkeleton {
                     ExprData::Literal {
                         kind: LiteralKind::String,
                         range,
+                        ..
                     } => Some(*range),
                     ExprData::ArrayElement { value, .. } => match hir.expr(*value) {
                         ExprData::Literal {
                             kind: LiteralKind::String,
                             range,
+                            ..
                         } => Some(*range),
                         _ => None,
                     },

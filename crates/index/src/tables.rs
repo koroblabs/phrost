@@ -277,6 +277,7 @@ impl ProjectSkeleton {
                     let ExprData::Literal {
                         kind: LiteralKind::String,
                         range,
+                        ..
                     } = hir.expr(first)
                     else {
                         return None;

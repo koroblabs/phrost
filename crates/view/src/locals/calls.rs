@@ -80,6 +80,17 @@ impl IndexView<'_> {
         if !param.by_reference {
             return None;
         }
+        // What the call's own arguments say it leaves there, which is more than any declaration
+        // can: `preg_match`'s keys are the pattern's groups. See `ExprData::FunctionCall`.
+        if let Some(source) = call.source.expr()
+            && let phrost_hir::body::ExprData::FunctionCall {
+                written_back: Some((at, Some(ty))),
+                ..
+            } = hir.expr(source)
+            && usize::from(*at) == position
+        {
+            return Some(Held::Written(*ty));
+        }
         // A conditional `@param-out` the call settles, before the tag's union: `preg_match($p, $s,
         // $m, PREG_OFFSET_CAPTURE)` leaves offset pairs in `$m`, and the union of every branch says
         // only that it may.

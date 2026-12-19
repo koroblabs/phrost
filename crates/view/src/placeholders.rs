@@ -141,6 +141,7 @@ impl IndexView<'_> {
         let ExprData::Literal {
             kind: LiteralKind::String,
             range,
+            ..
         } = hir.expr(message.value)
         else {
             return;

@@ -16,6 +16,109 @@ use phrost_syntax::identifier_text;
 use crate::lowerer::Lowerer;
 
 impl<'p> Lowerer<'_, 'p> {
+    /// That `preg_match($pattern, $subject, $matches)` fills `$matches`, and with what when the
+    /// call says -- see `ExprData::FunctionCall::written_back`.
+    ///
+    /// By name, as PHP resolves an unqualified call it has no namespaced function for; a project
+    /// declaring its own `preg_match` in a namespace is not a thing anybody writes. Positional
+    /// arguments only, since a named or spread one moves the out-parameter somewhere this would
+    /// have to look the signature up to find.
+    fn matches_written_back(
+        &mut self,
+        identifier: &mago_syntax::cst::Identifier<'_>,
+        list: &ArgumentList<'p>,
+        literals: &[phrost_hir::body::LiteralArgument],
+    ) -> Option<(u16, Option<phrost_hir::TypeRefId>)> {
+        let written = identifier_text(identifier.value());
+        if !written
+            .strip_prefix('\\')
+            .unwrap_or(&written)
+            .eq_ignore_ascii_case("preg_match")
+        {
+            return None;
+        }
+        let positional = list
+            .arguments
+            .iter()
+            .all(|argument| matches!(argument, Argument::Positional(written) if written.ellipsis.is_none()));
+        if !positional || !(3..=5).contains(&list.arguments.len()) {
+            return None;
+        }
+        Some((2, self.matches_shape(list, literals)))
+    }
+
+    /// What a written pattern leaves in `$matches`: `array{}` when nothing matched, and otherwise
+    /// `[0]` and a key per group, those after the last group every match fills being optional. See
+    /// [`super::regex::capture_groups`].
+    ///
+    /// Only with the default flags -- none written, or a literal `0` -- since each flag changes
+    /// what every element is, and those are the declaration's to say. `None` wherever the
+    /// declaration is the better answer.
+    fn matches_shape(
+        &mut self,
+        list: &ArgumentList<'p>,
+        literals: &[phrost_hir::body::LiteralArgument],
+    ) -> Option<phrost_hir::TypeRefId> {
+        use phrost_hir::TypeRefData;
+        use phrost_model::BuiltinTy;
+
+        let pattern = literals.iter().find(|literal| literal.position == 0)?;
+        if pattern.kind != phrost_hir::body::ArgumentLiteral::Text {
+            return None;
+        }
+        if list.arguments.len() > 3
+            && !literals.iter().any(|literal| {
+                literal.position == 3
+                    && literal.kind == phrost_hir::body::ArgumentLiteral::Number
+                    && literal.value.as_str() == "0"
+            })
+        {
+            return None;
+        }
+        let groups = super::regex::capture_groups(pattern.value.as_str())?;
+        // A key is there when some group from it onwards took part, and certainly there when one
+        // that every match fills does.
+        let last_certain = groups
+            .iter()
+            .rposition(|group| group.certain)
+            .map_or(0, |index| index + 1);
+        let string = self
+            .builder
+            .add_type_ref(TypeRefData::Builtin(BuiltinTy::String));
+        let mut fields = Vec::with_capacity(groups.len() * 2 + 1);
+        let mut field = |lowerer: &mut Self, key: &str, optional: bool| {
+            let key = lowerer.interner.name(key);
+            fields.push(lowerer.builder.add_type_ref(TypeRefData::ShapeField {
+                key,
+                optional,
+                ty: string,
+            }));
+        };
+        field(self, "0", false);
+        for (index, group) in groups.iter().enumerate() {
+            let number = index + 1;
+            let optional = number > last_certain;
+            if let Some(name) = &group.name {
+                field(self, name, optional);
+            }
+            field(self, &number.to_string(), optional);
+        }
+        let fields = self.builder.alloc_type_ref_list(&fields);
+        let matched = self.builder.add_type_ref(TypeRefData::Shape {
+            fields,
+            open: false,
+            list: false,
+        });
+        let none = self.builder.alloc_type_ref_list(&[]);
+        let unmatched = self.builder.add_type_ref(TypeRefData::Shape {
+            fields: none,
+            open: false,
+            list: false,
+        });
+        let operands = self.builder.alloc_type_ref_list(&[unmatched, matched]);
+        Some(self.builder.add_type_ref(TypeRefData::Union(operands)))
+    }
+
     pub(crate) fn call(&mut self, call: &mago_syntax::cst::Call<'p>, range: TextRange) -> ExprData {
         use mago_syntax::cst::Call;
 
@@ -27,6 +130,11 @@ impl<'p> Lowerer<'_, 'p> {
                 match call.function {
                     Expression::Identifier(identifier) => ExprData::FunctionCall {
                         name: self.name_ref_of(identifier, ImportKind::Function),
+                        written_back: self.matches_written_back(
+                            identifier,
+                            &call.argument_list,
+                            &literal_arguments,
+                        ),
                         args,
                         literal_arguments,
                         range,
@@ -248,6 +356,7 @@ impl<'p> Lowerer<'_, 'p> {
                             name: self.name_ref_of(identifier, ImportKind::Function),
                             args,
                             literal_arguments,
+                            written_back: None,
                             range,
                         };
                     }

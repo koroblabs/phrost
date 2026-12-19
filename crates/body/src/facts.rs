@@ -44,6 +44,10 @@ struct OneBody {
     /// [`BodyFacts::method_calls`]. A write site's shape because the question asked of one is a
     /// write's: whether control can come from it to a position.
     method_calls: Vec<WriteSite>,
+    /// Every variable a call fills by reference where lowering knows it does --
+    /// `ExprData::FunctionCall::written_back` -- with the argument as the site's expression and
+    /// the call's range. See [`BodyFacts::written_back`].
+    written_back: Vec<WriteSite>,
     /// Indices into `writes`, ordered by where each write starts -- see [`BodyFacts::writes_within`].
     writes_by_start: Vec<u32>,
     /// Every variable name written inside a `foreach` target of this body, sorted -- the prefilter
@@ -391,6 +395,14 @@ impl BodyFacts {
     ///
     /// The readers that walk a body's writes for one name asked `rooted_at` of every write in it,
     /// per read of the name; this hands them the same sequence without the ones it would refuse.
+    /// Every variable a call in the body fills by reference, as lowering read it off the call:
+    /// `preg_match($p, $s, $m)` writes `$m` as surely as `$m = ...` would, and unlike a call whose
+    /// parameter only the callee can say is by reference, this one ranks beside the assignments.
+    pub(crate) fn written_back(&self, body: BodyId) -> &[WriteSite] {
+        self.body(body)
+            .map_or(&[], |one| one.written_back.as_slice())
+    }
+
     /// Every method call written in the body, each with the variable under its receiver.
     pub(crate) fn method_calls(&self, body: BodyId) -> &[WriteSite] {
         self.body(body)
@@ -1346,6 +1358,7 @@ impl BodyFacts {
         let mut spans: Vec<(TextRange, TextRange, bool)> = Vec::new();
         let mut sites: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
         let mut calls: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
+        let mut filled: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
         visit_expression(hir, expr, &mut |hir, id| {
             let whole = hir.expr(id).range();
             match hir.expr(id) {
@@ -1401,6 +1414,34 @@ impl BodyFacts {
                         .collect();
                     calls.push((id, *range, write_root(hir, *receiver), inside));
                 }
+                ExprData::FunctionCall {
+                    args,
+                    written_back: Some((at, _)),
+                    range,
+                    ..
+                } => {
+                    let argument = hir.expr_list(*args).get(usize::from(*at)).map(|&argument| {
+                        match hir.expr(argument) {
+                            ExprData::Argument {
+                                value,
+                                spread: false,
+                                ..
+                            } => *value,
+                            _ => argument,
+                        }
+                    });
+                    if let Some(argument) = argument
+                        && let ExprData::Variable { .. } = hir.expr(argument)
+                    {
+                        let inside = spans
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (span, _, _))| span.contains_range(*range))
+                            .map(|(index, _)| index)
+                            .collect();
+                        filled.push((argument, *range, write_root(hir, argument), inside));
+                    }
+                }
                 _ => {}
             }
         });
@@ -1440,6 +1481,19 @@ impl BodyFacts {
                 .chain(inside.into_iter().map(|index| first + index))
                 .collect();
             one.method_calls.push(WriteSite {
+                expr,
+                range,
+                root,
+                chain,
+            });
+        }
+        for (expr, range, root, inside) in filled {
+            let chain = chain
+                .iter()
+                .copied()
+                .chain(inside.into_iter().map(|index| first + index))
+                .collect();
+            one.written_back.push(WriteSite {
                 expr,
                 range,
                 root,

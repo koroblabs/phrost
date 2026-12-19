@@ -354,6 +354,20 @@ impl Scope {
                 written = true;
             }
         }
+        // A call lowering knows fills the name by reference replaces it as an assignment does:
+        // `if (!preg_match($a, $s, $m)) { return; } if (preg_match($b, $s, $m)) {}` -- the first
+        // guard is about a value the second call wrote over. Counted from where the call starts,
+        // as its by-reference root is read: a guard around the call asks at its condition's start
+        // and is about what the call left there.
+        for site in facts.written_back(self.body()) {
+            if site.range.start() > after
+                && site.range.start() <= before
+                && subject.replaced_by(hir, site.expr)
+                && facts.reach_of(hir, site, before, never) == Some(crate::reach::Reach::Certain)
+            {
+                written = true;
+            }
+        }
 
         written
     }
@@ -886,10 +900,9 @@ fn replaces(hir: &FileHir, expr: ExprId, collector: &str) -> bool {
 /// falsehood tests rather than emptiness tests, which for an array is the same question -- and it is
 /// an array, because the rule this serves needs an append on it.
 ///
-/// `count($errors) > 0` is **not** here, and the reason is worth stating: `ExprData::Literal` keeps
-/// a kind and a range and not a value, so nothing at this layer can tell `> 0` from `> 3` -- and
-/// reading `> 3` as an emptiness test would claim the appends did not run where three of them did.
-/// A miss rather than a guess.
+/// `count($errors) > 0` is **not** here: lowering turns a count against zero into the emptiness test
+/// `NullTest` already is, and a count against any other number is not one -- reading `> 3` as an
+/// emptiness test would claim the appends did not run where three of them did.
 fn a_non_empty_test(hir: &FileHir, condition: ExprId) -> Option<&str> {
     match hir.expr(condition) {
         ExprData::Comparison {
@@ -1312,6 +1325,13 @@ pub fn passed_to_calls(
                 let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
                     return;
                 };
+                // A call lowering knows fills the value is a binding of it, read where the name is
+                // bound (`Scope::written_back_before`) -- so it is already in what the reader holds,
+                // and a guard since may have narrowed it. Read again here it would put back what
+                // `if (!$m) { return; }` took out.
+                if fills(hir, *expr, subject) {
+                    return;
+                }
                 // A write past the call makes what the call said about the value stale, which is
                 // the rule a guard already answers to in `narrowing_at` -- and a call statement is
                 // read here as exactly that, a guard. `sort($term); $term = implode(',', $term);`
@@ -2758,6 +2778,276 @@ fn positional_argument(hir: &FileHir, argument: ExprId) -> Option<ExprId> {
     }
 }
 
+/// The argument a call fills exactly when it answers truthy, when that argument is `subject`.
+///
+/// `preg_match($pattern, $s, $m)` answers `1` and fills `$m` with the match, or answers `0` or
+/// `false` and leaves it `[]` -- so whether the call was truthy and whether `$m` is are one
+/// question, and a guard on the call is a guard on `$m`. Lowering records which calls write back
+/// that way (`ExprData::FunctionCall::written_back`), and the shape it wrote has `[0]` in every
+/// match, so the empty array is the only falsy value the variable can hold.
+fn filled_when_truthy(hir: &FileHir, call: ExprId, subject: Subject<'_>) -> Option<ValuePath> {
+    // `(bool) preg_match(...)` keeps its truth, and is how a call answering `0|1|false` is often
+    // stored in a flag: `$is_chunked = (bool) preg_match(...); if (!$is_chunked) { return; }`.
+    if let ExprData::Cast {
+        to: phrost_model::BuiltinTy::Bool,
+        value,
+        ..
+    } = hir.expr(call)
+    {
+        return filled_when_truthy(hir, *value, subject);
+    }
+    let ExprData::FunctionCall {
+        args,
+        written_back: Some((at, _)),
+        ..
+    } = hir.expr(call)
+    else {
+        return None;
+    };
+    let argument = *hir.expr_list(*args).get(usize::from(*at))?;
+    let filled = positional_argument(hir, argument)?;
+    if !subject.wrote(hir, filled) {
+        return None;
+    }
+    path_of(hir, filled)
+}
+
+/// Whether `call` is one lowering knows fills `subject` by reference -- see
+/// `ExprData::FunctionCall::written_back`.
+fn fills(hir: &FileHir, call: ExprId, subject: &ValuePath) -> bool {
+    let ExprData::FunctionCall {
+        args,
+        written_back: Some((at, _)),
+        ..
+    } = hir.expr(call)
+    else {
+        return false;
+    };
+    hir.expr_list(*args)
+        .get(usize::from(*at))
+        .and_then(|&argument| positional_argument(hir, argument))
+        .and_then(|filled| path_of(hir, filled))
+        .is_some_and(|filled| crate::path::same_slot(&filled, subject))
+}
+
+/// What a test of truth proves about a value, on the branch `positive` selects -- the claim
+/// `if ($m)` makes, reached from a test that is not written as one.
+fn truthiness_of(of: ValuePath, positive: bool) -> Proved {
+    match positive {
+        true => Proved::NotNull {
+            of,
+            refused: Refused::EveryFalsy,
+        },
+        false => Proved::Null {
+            of,
+            strictly: false,
+        },
+    }
+}
+
+/// `preg_match(...) === 1`, `> 0`, `!== false` and the rest: a call [`filled_when_truthy`] fills,
+/// compared with a literal.
+///
+/// The call answers `0`, `1` or `false`, so each comparison splits those three, and a branch
+/// proves something only when every answer it admits is on one side of truth: `=== 1` proves the
+/// match on its true branch and its absence on the other, while `!== false` admits both `0` and
+/// `1` and proves nothing on either.
+fn filled_by_a_compared_call(
+    hir: &FileHir,
+    operator: phrost_hir::body::CompareOp,
+    left: ExprId,
+    right: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+) -> Option<Option<Proved>> {
+    let (of, operator, literal) = match filled_when_truthy(hir, left, subject) {
+        Some(of) => (of, operator, right),
+        None => (
+            filled_when_truthy(hir, right, subject)?,
+            operator.mirrored(),
+            left,
+        ),
+    };
+    let against = match hir.expr(literal) {
+        ExprData::Literal {
+            kind: LiteralKind::Int,
+            int: Some(int),
+            ..
+        } => Answer::Int(*int),
+        ExprData::Literal {
+            kind: LiteralKind::True,
+            ..
+        } => Answer::Bool(true),
+        ExprData::Literal {
+            kind: LiteralKind::False,
+            ..
+        } => Answer::Bool(false),
+        _ => return Some(None),
+    };
+    Some(Answer::settled(of, |answer| {
+        answer.compares(operator, against) == positive
+    }))
+}
+
+/// The array `count($x)` or `sizeof($x)` counts, when `call` is one and the array is `subject`.
+///
+/// By the name as written, as lowering reads `count($x) === 0`: PHP falls back to the global
+/// function for an unqualified call. One positional argument, since `COUNT_RECURSIVE` counts
+/// something else.
+fn counted_subject(hir: &FileHir, call: ExprId, subject: Subject<'_>) -> Option<ValuePath> {
+    let ExprData::FunctionCall { name, args, .. } = hir.expr(call) else {
+        return None;
+    };
+    let called = hir.name_ref(*name).path.as_str();
+    if !called.eq_ignore_ascii_case("count") && !called.eq_ignore_ascii_case("sizeof") {
+        return None;
+    }
+    let [only] = hir.expr_list(*args) else {
+        return None;
+    };
+    let counted = positional_argument(hir, *only)?;
+    if !subject.wrote(hir, counted) {
+        return None;
+    }
+    path_of(hir, counted)
+}
+
+/// `count($m) !== 3`, `count($m) >= 2` and the rest, against any integer: which side of empty the
+/// array is on, where the comparison settles it.
+///
+/// Lowering already reads a comparison with zero as an emptiness test. Against any other number a
+/// branch proves the array holds something when no count it admits is zero -- `count($m) === 3`
+/// on its true branch, and `count($m) !== 3` on its false one, which is how a parser that bails
+/// on the wrong number of groups writes it -- and proves nothing when zero is among them.
+fn a_compared_count(
+    hir: &FileHir,
+    operator: phrost_hir::body::CompareOp,
+    left: ExprId,
+    right: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+) -> Option<Option<Proved>> {
+    let (of, operator, literal) = match counted_subject(hir, left, subject) {
+        Some(of) => (of, operator, right),
+        None => (
+            counted_subject(hir, right, subject)?,
+            operator.mirrored(),
+            left,
+        ),
+    };
+    let ExprData::Literal {
+        kind: LiteralKind::Int,
+        int: Some(against),
+        ..
+    } = hir.expr(literal)
+    else {
+        return Some(None);
+    };
+    // Zero, and every count up to one past the literal, which is every distinct answer an integer
+    // comparison against it can give.
+    let most = (*against).clamp(0, 64) + 1;
+    let against = Answer::Int(*against);
+    let admits = |count: i32| Answer::Int(count).compares(operator, against) == positive;
+    let zero = admits(0);
+    let some = (1..=most).any(admits);
+    Some(match (zero, some) {
+        (false, true) => Some(truthiness_of(of, true)),
+        (true, false) => Some(truthiness_of(of, false)),
+        _ => None,
+    })
+}
+
+/// `$valid = preg_match($p, $s, $m); if (1 !== $valid) { return; }`: the answer written down and
+/// compared later, read as the call compared where it stands.
+///
+/// Only a flag every path to the guard wrote with the call -- asked at both polarities and agreeing,
+/// so that a `$valid = false;` an earlier branch left does not drop out of one of them -- and only
+/// where the subject was not written again since, as for any flag.
+fn compared_flag(
+    hir: &FileHir,
+    operator: phrost_hir::body::CompareOp,
+    left: ExprId,
+    right: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+    flags: Flags<'_>,
+) -> Option<Option<Proved>> {
+    let written_call = |side: ExprId| {
+        let ExprData::Variable { name, .. } = hir.expr(side) else {
+            return None;
+        };
+        let flags = flags.spend()?;
+        let truthy = flags.written(hir, name.as_str(), true)?;
+        let falsy = flags.written(hir, name.as_str(), false)?;
+        if truthy.value != falsy.value
+            || filled_when_truthy(hir, truthy.value, subject).is_none()
+            || flags.rewritten(hir, subject, truthy.end)
+        {
+            return None;
+        }
+        Some(truthy.value)
+    };
+    match written_call(left) {
+        Some(call) => filled_by_a_compared_call(hir, operator, call, right, subject, positive),
+        None => {
+            filled_by_a_compared_call(hir, operator, left, written_call(right)?, subject, positive)
+        }
+    }
+}
+
+/// One of the answers a call compared in [`filled_by_a_compared_call`] can give, or the literal it
+/// is compared with.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    Int(i32),
+    Bool(bool),
+}
+
+impl Answer {
+    /// What a test of a `0|1|false` answer proves about what the call filled: filled when every
+    /// answer it admits is truthy, untouched when every one is falsy, and nothing when they differ.
+    fn settled(of: ValuePath, admits: impl Fn(Self) -> bool) -> Option<Proved> {
+        let admitted: Vec<bool> = [Self::Int(0), Self::Int(1), Self::Bool(false)]
+            .into_iter()
+            .filter(|&answer| admits(answer))
+            .map(Self::truthy)
+            .collect();
+        match admitted.as_slice() {
+            [] => None,
+            all if all.iter().all(|&truthy| truthy) => Some(truthiness_of(of, true)),
+            all if all.iter().all(|&truthy| !truthy) => Some(truthiness_of(of, false)),
+            _ => None,
+        }
+    }
+
+    fn truthy(self) -> bool {
+        match self {
+            Self::Int(int) => int != 0,
+            Self::Bool(value) => value,
+        }
+    }
+
+    /// PHP's comparison of two of these. Loosely a bool compares by truth and an integer by value;
+    /// strictly the kinds must match first.
+    fn compares(self, operator: phrost_hir::body::CompareOp, other: Self) -> bool {
+        use phrost_hir::body::CompareOp;
+        let loose = |a: Self, b: Self| match (a, b) {
+            (Self::Int(a), Self::Int(b)) => a.cmp(&b),
+            _ => a.truthy().cmp(&b.truthy()),
+        };
+        match operator {
+            CompareOp::Identical => self == other,
+            CompareOp::NotIdentical => self != other,
+            CompareOp::Equal => loose(self, other).is_eq(),
+            CompareOp::NotEqual => loose(self, other).is_ne(),
+            CompareOp::Less => loose(self, other).is_lt(),
+            CompareOp::LessOrEqual => loose(self, other).is_le(),
+            CompareOp::Greater => loose(self, other).is_gt(),
+            CompareOp::GreaterOrEqual => loose(self, other).is_ge(),
+        }
+    }
+}
+
 /// `in_array($x, [<values none of which is an object>], true)`, strict membership against a
 /// haystack the file wrote as scalars and class constants.
 ///
@@ -3404,6 +3694,15 @@ fn proved_by_comparison(
     if let Some(proved) = type_name_comparison(hir, operator, left, right, subject) {
         return proved(positive);
     }
+    // Each of these settles the comparison or proves nothing: `preg_match(...) !== false` admits
+    // both a match and none, and a rule further down reading it as "not false, so filled" would
+    // claim a match the call may not have made.
+    if let Some(proved) = filled_by_a_compared_call(hir, operator, left, right, subject, positive) {
+        return proved;
+    }
+    if let Some(proved) = a_compared_count(hir, operator, left, right, subject, positive) {
+        return proved;
+    }
     // Which side the subject is on decides the operator: `0 < $count` is `$count > 0`.
     let (operator, value, value_side, other_side) = match subject.wrote(hir, left) {
         true => (operator, left, left, right),
@@ -3840,6 +4139,17 @@ fn proved_directly(
         return Some(proved);
     }
 
+    // `if (preg_match($p, $s, $m))`: the call is truthy exactly when it filled `$m`, so the test
+    // is a test of `$m` -- see [`filled_when_truthy`].
+    if let Some(of) = filled_when_truthy(hir, condition, subject) {
+        return Some(truthiness_of(of, positive));
+    }
+    // `if (count($m))` and `if (!count($m))`: a count is truthy exactly when the array holds
+    // something, which is what a test of the array's own truth asks.
+    if let Some(of) = counted_subject(hir, condition, subject) {
+        return Some(truthiness_of(of, positive));
+    }
+
     match hir.expr(condition) {
         ExprData::Instanceof { value, class, .. } if positive => subject
             .wrote(hir, *value)
@@ -4176,13 +4486,25 @@ fn proved_directly(
             left,
             right,
             ..
-        } => proved_by_comparison(hir, *operator, *left, *right, subject, positive),
+        } => match compared_flag(hir, *operator, *left, *right, subject, positive, flags) {
+            Some(proved) => proved,
+            None => proved_by_comparison(hir, *operator, *left, *right, subject, positive),
+        },
         // `false === is_string($x)`, `false === $x instanceof Y` -- a strict comparison against a
         // boolean written around something other than the subject is `!` spelled with an operator,
         // so it reads exactly like the `Not` arm above: what is inside is a guard about `subject`
         // in its own right, read at whichever polarity the literal asks for. `=== false` flips it
         // and `=== true` leaves it alone. The node exists only for the strict spelling, so there is
         // no loose `== false` here to get this wrong on.
+        // `preg_match(...) !== false`: the call answers `0|1|false`, so not being `false` is not
+        // being truthy -- a `0` passes it with nothing written. The reading below is right for a
+        // value that is a bool and nothing else, which is what the predicates it serves answer.
+        ExprData::BoolTest {
+            value, expected, ..
+        } if filled_when_truthy(hir, *value, subject).is_some() => {
+            let of = filled_when_truthy(hir, *value, subject)?;
+            Answer::settled(of, |answer| (answer == Answer::Bool(*expected)) == positive)
+        }
         ExprData::BoolTest {
             value, expected, ..
         } => proved_about(hir, *value, subject, positive == *expected, flags),
@@ -4493,7 +4815,7 @@ fn literal_array(hir: &FileHir, expr: ExprId) -> bool {
 fn is_empty_string(hir: &FileHir, expr: ExprId) -> bool {
     matches!(
         hir.expr(expr),
-        ExprData::Literal { kind: LiteralKind::String, range } if range.len() == 2.into()
+        ExprData::Literal { kind: LiteralKind::String, range, .. } if range.len() == 2.into()
     )
 }
 

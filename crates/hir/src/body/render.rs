@@ -688,7 +688,7 @@ impl Renderer<'_> {
                     self.expression(out, data.body, &format!("{deeper}    "));
                 }
             }
-            ExprData::Literal { kind, range } => {
+            ExprData::Literal { kind, range, .. } => {
                 let _ = writeln!(out, "{indent}{} @ {}", kind.as_str(), self.range(*range));
             }
             ExprData::Operator {

@@ -60,7 +60,7 @@ class Runner
             `preg_match_all` last
             - array<int, string[]>
             `preg_match` last
-            - string[]
+            - array{}|array{0: string, 1: string, 2: string}
         "#]],
     );
 }
@@ -102,7 +102,7 @@ class Runner
             `preg_match_all`
             - array<int, string[]>
             `preg_match`
-            - string[]
+            - array{}|array{0: string, 1: string, 2: string}
         "#]],
     );
 }

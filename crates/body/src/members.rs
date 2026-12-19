@@ -427,6 +427,7 @@ fn checked_names(
             if let ExprData::Literal {
                 kind: phrost_hir::body::LiteralKind::String,
                 range,
+                ..
             } = hir.expr(*member)
             {
                 into.push(*range);

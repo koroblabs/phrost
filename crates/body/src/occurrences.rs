@@ -393,6 +393,7 @@ pub(crate) fn compacted_names(
         let ExprData::Literal {
             kind: phrost_hir::body::LiteralKind::String,
             range,
+            ..
         } = hir.expr(arg)
         else {
             return None;

@@ -38,6 +38,7 @@ impl IndexView<'_> {
             ExprData::Literal {
                 kind: LiteralKind::String,
                 range,
+                ..
             } => {
                 let (holds, exact) = self.quoted_string_holds(*range)?;
                 match holds.string_rank() >= wanted.string_rank() {
@@ -92,6 +93,7 @@ impl IndexView<'_> {
             let ExprData::Literal {
                 kind: LiteralKind::String,
                 range,
+                ..
             } = hir.expr(element)
             else {
                 return BuiltinTy::String;

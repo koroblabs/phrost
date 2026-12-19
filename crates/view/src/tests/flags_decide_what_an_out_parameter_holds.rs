@@ -70,7 +70,10 @@ class Runner
 }
 "#,
         &[
-            Query::variable_type("no flags: the default, 0, picks the last branch", "plain"),
+            Query::variable_type(
+                "no flags and a written pattern: the groups it captures",
+                "plain",
+            ),
             Query::variable_type("one constant", "offsets"),
             Query::variable_type("two constants joined by a bar", "both"),
             Query::variable_type("a variable settles nothing", "unknown"),
@@ -79,8 +82,8 @@ class Runner
             Query::variable_type("match all, 257 of a union of numbers", "pairs"),
         ],
         expect![[r#"
-            no flags: the default, 0, picks the last branch
-            - string[]
+            no flags and a written pattern: the groups it captures
+            - array{0: string}
             one constant
             - array<array{0: string, 1: int}>
             two constants joined by a bar

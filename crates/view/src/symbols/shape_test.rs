@@ -122,7 +122,7 @@ impl IndexView<'_> {
     /// and a string holding an escape or an interpolation is not read at all, rather than read
     /// wrong.
     fn shape_literal(&self, hir: &FileHir, value: ExprId) -> Option<ShapeLiteral> {
-        let ExprData::Literal { kind, range } = hir.expr(value) else {
+        let ExprData::Literal { kind, range, .. } = hir.expr(value) else {
             return None;
         };
         Some(match kind {

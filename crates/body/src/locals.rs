@@ -232,6 +232,12 @@ pub fn local_binding(
             scope
                 .rewritten_by_reference(hir, offset, name, never)
                 .map(|(at, value)| (at, value, BindingKind::Assignment)),
+            // A call lowering knows fills the name, ranked where it is written like an assignment:
+            // `$m = []; preg_match($p, $s, $m);` holds the match, and `if (!$m) { return; }` after
+            // it narrows what the call left rather than the literal before it.
+            scope
+                .written_back_before(hir, offset, name, never)
+                .map(|(at, value)| (at, value, BindingKind::Argument)),
             scope
                 .narrowing_at(hir, offset, Subject::Local(name), never, asserts)
                 .map(|(at, value)| (at, value, BindingKind::Narrowing)),
@@ -291,7 +297,10 @@ pub fn local_binding(
             return Some(LocalBinding {
                 value,
                 kind,
-                written_at: Some(at),
+                // A call's write is read where it is asked about, as the by-reference root always
+                // was: its reader walks the calls before the position it is given, and a position
+                // inside the call's own statement is before none of them.
+                written_at: (kind != BindingKind::Argument).then_some(at),
             });
         }
 
@@ -958,6 +967,47 @@ impl Scope {
             }
         }
         inside
+    }
+
+    /// The newest call before `offset` that surely ran and filled `name` by reference, where
+    /// lowering knows the call does -- see [`BodyFacts::written_back`].
+    ///
+    /// Once the call has run, and also *at* its start: a guard written around the call -- `if
+    /// (preg_match($p, $s, $m))` -- resolves what it narrows at its condition's start, and is about
+    /// what the call left there. Never inside its arguments, which are read before it writes:
+    /// `preg_match('/^./u', $pattern, $pattern)` matches against the string the name held.
+    ///
+    /// Only a call control certainly came through: one in a branch the position is not on, or on
+    /// the right of an `&&`, left the name as it was on some path, and the by-reference root the
+    /// name falls back to already reads it that way.
+    fn written_back_before(
+        &self,
+        hir: &FileHir,
+        offset: TextSize,
+        name: &str,
+        never: crate::walk::NeverReturns<'_>,
+    ) -> Option<(TextSize, ValuePath)> {
+        let facts = BodyFacts::of(hir);
+        let mut found: Option<(TextSize, ExprId)> = None;
+        for site in facts.written_back(self.body()) {
+            if !site.root.as_ref().is_some_and(|root| root.as_str() == name)
+                || !(site.range.start() == offset || site.range.end() <= offset)
+                || found.is_some_and(|(seen, _)| seen > site.range.start())
+                || facts.reach_of(hir, site, offset, never) != Some(Reach::Certain)
+            {
+                continue;
+            }
+            found = Some((site.range.start(), site.expr));
+        }
+        let (at, argument) = found?;
+        let subject = crate::path::path_of(hir, argument)?;
+        Some((
+            at,
+            ValuePath::of(PathRoot::ByReference {
+                subject: Box::new(subject),
+                at,
+            }),
+        ))
     }
 
     fn assignment_before(
