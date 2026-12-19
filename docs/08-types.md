@@ -5447,3 +5447,10 @@ another file -- asked `shape_field` of the wrapper and got nothing. Found by rea
 declared `?array{...}` was untyped wherever it was called from. `keyed_of_held` and `shape_values`
 unwrap it now; no finding moved, and the dumps gained answers on Symfony (`PhpStanExtractor` reaches
 `PhpDocNode`) and the reference project.
+
+**The hover card was a second constructor of a local's value, short of the writes.** It reads the
+binding itself, to say how the name was bound, and resolved it by hand -- without the fold of the
+slots written since a literal or a sealed shape was bound. A literal given a key in a branch hovered
+as the literal it started as at every read below, while every check and a `$copy = $data` saw both
+keys. Found while chasing the site above: the card on the loop's subject was missing the key the
+code had written. `with_writes_since` is the one fold both go through.
