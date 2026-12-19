@@ -1553,3 +1553,25 @@ templates call is answered, and 15 more variables are typed through them.
   writes the second. The hint names no `?` because `A&B` cannot take one; the null goes in as
   `(A&B)|null`. Nothing on six projects -- the reference project, the one of them on 8.4, writes
   none -- and it closes `historical_implicit_nullable_parameter` in the typing-conformance suite.
+
+## A translation catalog names the password field in every language, and none of them is a password
+
+`no-literal-password` on one real Laravel application reported 62 findings, and 36 of them were a
+form's labels rather than a value of one: `'password' => '密码'`, `'password' => 'contraseña'` and
+thirty more in `lang/*/`, plus two `'password' => 'required|string'` validation rules. BookStack, a
+second application with forty languages, had 91 such entries out of 133. Three rules, each a shape a
+generated credential cannot take, and each its own test:
+
+- **Not ASCII.** base64, hex, bcrypt and an API key are ASCII by construction; `Lösenord` is a word.
+  The length test counts characters now, since `密码` is six bytes and two characters.
+- **Lowercase rule names between pipes**, at least two of them. One word alone stays reported --
+  `'marigold'` is a password a fixture could hold.
+- **A file that is one returned array of strings, most of them prose**, is a message catalog, and
+  `'password' => 'Passwort'` there is a label even though the value alone cannot be told from a weak
+  password. A configuration file is not one: it reads `env()`, or its values are single words, and
+  `clockwork.php`'s `'authentication_password' => 'VerySecretPassword'` stays reported for that
+  reason.
+
+What is left on both projects is test fixtures and seeders -- `'Password$123'`, `'admin123'`, a
+bcrypt hash in a factory -- which is the rule working as its own note says it should. Symfony,
+WordPress, psl and the reference project did not move; Laravel lost one validation rule.

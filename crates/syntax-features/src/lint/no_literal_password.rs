@@ -187,7 +187,7 @@ fn an_actual_looking_secret_is_still_reported() {
 /// the same shape as `docroot/sites/default/default.settings.local.php`'s hardcoded passwords.
 #[test]
 fn an_actual_looking_secret_assigned_by_array_index_is_still_reported() {
-    let source = "<?php\n\n$settings['password'] = 'AmeriFirstBeta1';\n";
+    let source = "<?php\n\n$settings['password'] = 'NorthwindBeta7';\n";
 
     expect![[r#"
         Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
@@ -209,4 +209,124 @@ fn a_base64_secret_with_a_slash_in_it_is_still_reported() {
         Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
     "#]]
     .assert_eq(&render(&security_findings(source)));
+}
+
+/// A translation catalog names the field in every language it ships, so `'password'` beside
+/// `'contraseña'` or `'密码'` is a label for a form, not a value of one. No generated credential
+/// holds a letter outside ASCII.
+#[test]
+fn a_word_of_another_language_is_not_a_credential() {
+    let source = r#"<?php
+
+return [
+    'attributes' => [
+        'password' => 'contraseña',
+        'current_password' => '当前密码',
+    ],
+];
+"#;
+
+    expect![[r#"
+        no findings
+    "#]]
+    .assert_eq(&render(&security_findings(source)));
+}
+
+/// Validation rules say what a submitted password must look like: lowercase rule names between
+/// pipes, which is not a shape a generated credential takes.
+#[test]
+fn a_list_of_validation_rules_is_not_a_credential() {
+    let source = r#"<?php
+
+final class SignUp
+{
+    public function rules(): array
+    {
+        return [
+            'password' => 'required|string|min:12|confirmed',
+        ];
+    }
+}
+"#;
+
+    expect![[r#"
+        no findings
+    "#]]
+    .assert_eq(&render(&security_findings(source)));
+}
+
+/// The two new shapes stop where a credential could begin: a pipe beside a capital or a digit, and
+/// a single lowercase word, are both shapes a password can have.
+#[test]
+fn a_pipe_in_a_real_looking_secret_and_a_single_word_are_still_reported() {
+    let source = r#"<?php
+
+$fixture = [
+    'secret' => 'kq9|Zt7mWp',
+    'password' => 'marigold',
+];
+"#;
+
+    expect![[r#"
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+    "#]]
+    .assert_eq(&render(&security_findings(source)));
+}
+
+/// A message catalog in a language whose word for the field is ASCII. The value alone cannot be told
+/// from a weak password; the file can, because it is one returned array of strings, most of them
+/// sentences.
+#[test]
+fn an_entry_in_a_table_of_messages_is_not_a_credential() {
+    let source = r#"<?php
+
+return [
+    'failed' => 'Diese Kombination aus Zugangsdaten wurde nicht gefunden.',
+    'throttle' => 'Zu viele Versuche. Bitte in :seconds Sekunden erneut versuchen.',
+    'password' => 'Kennwort',
+    'fields' => [
+        'api_token' => 'API-Schlüssel',
+        'current_password' => 'Aktuelles Kennwort',
+    ],
+];
+"#;
+
+    expect![[r#"
+        no findings
+    "#]]
+    .assert_eq(&render(&security_findings(source)));
+}
+
+/// A configuration file is not a catalog however it is laid out: it reads the environment, and a
+/// table of settings is single words rather than sentences. Both still report the secret.
+#[test]
+fn a_secret_in_a_configuration_file_is_still_reported() {
+    let reads_the_environment = r#"<?php
+
+return [
+    'name' => env('APP_NAME', 'Ledger'),
+    'description' => 'The books of the small shop on the corner.',
+    'mail_password' => 'Ledger2026!',
+];
+"#;
+    let a_table_of_settings = r#"<?php
+
+return [
+    'driver' => 'smtp',
+    'host' => 'mail.example.test',
+    'password' => 'Ledger2026!',
+];
+"#;
+
+    expect![[r#"
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+    "#]]
+    .assert_eq(
+        &[reads_the_environment, a_table_of_settings]
+            .into_iter()
+            .map(|source| render(&security_findings(source)))
+            .collect::<String>(),
+    );
 }

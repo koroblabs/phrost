@@ -182,6 +182,10 @@ def main():
         )
         if offered is None or not matches(word, offered):
             no_completion[context].append((path, word, lines.position(end), len(offered or ())))
+        # `{@inheritdoc}` goes to the method it inherits from, and is not a name of it: renaming
+        # that method leaves the tag as it is, so a reference list that leaves it out is right.
+        if word.lower() == "inheritdoc":
+            continue
         refs = session.ask("textDocument/references", path, lines.position(inside),
                            {"context": {"includeDeclaration": True}}) or []
         mine = lines.position(inside)

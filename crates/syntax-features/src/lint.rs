@@ -28,9 +28,11 @@ use phrost_syntax::text_range;
 
 mod deprecation_notice;
 mod descent;
+mod message_catalog;
 mod php_floor;
 
 use deprecation_notice::DeprecationNotice;
+use message_catalog::MessageCatalog;
 use php_floor::PhpFloor;
 
 /// One thing a rule found.
@@ -273,7 +275,13 @@ fn is_credential_shaped(name: &str, value: &str) -> bool {
     let name = unwrapped(name);
     let value = unwrapped(value);
 
-    if value.len() <= 3 || value.contains(' ') || looks_like_a_path(value) {
+    if value.chars().count() <= 3 || value.contains(' ') || looks_like_a_path(value) {
+        return false;
+    }
+    // A word of a natural language: `'password' => '密码'` and `'password' => 'contraseña'` are a
+    // translation catalog naming the field, 34 of 62 findings on one Laravel application. Every
+    // generated credential -- base64, hex, bcrypt, an API key -- is ASCII by construction.
+    if !value.is_ascii() || looks_like_validation_rules(value) {
         return false;
     }
     if value.eq_ignore_ascii_case(name) {
@@ -307,6 +315,24 @@ fn is_credential_shaped(name: &str, value: &str) -> bool {
         && !CAST_TYPE_PREFIXES
             .iter()
             .any(|prefix| value.to_ascii_lowercase().starts_with(prefix))
+}
+
+/// A pipe-separated list of validation rules: `'password' => 'required|string|max:255'` says what
+/// a submitted password must look like, not what it is.
+///
+/// Every rule a lowercase word, optionally followed by `:` and its arguments, and at least two of
+/// them -- one word alone is a shape a password can have, and `|` between lowercase words is not
+/// one a generated credential takes.
+fn looks_like_validation_rules(value: &str) -> bool {
+    let mut rules = value.split('|');
+    let well_formed = |rule: &str| {
+        let word = rule.split_once(':').map_or(rule, |(word, _)| word);
+        !word.is_empty()
+            && word
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+    };
+    rules.clone().count() >= 2 && rules.all(well_formed)
 }
 
 /// A slash-separated run of lowercase words: a route, a config path, a key into a secret store.
@@ -592,6 +618,8 @@ pub fn lint(
     // tree, and a lint runs on every keystroke of an open buffer while that rule fires on almost no
     // file at all -- one on 1 669, four on WordPress's 1 900.
     let mut comparisons: Option<Comparisons<'_>> = None;
+    // The same, for the one rule a table of messages trips on every entry it holds.
+    let mut catalog: Option<bool> = None;
 
     linter
         .lint(&file, program, &resolved)
@@ -606,7 +634,8 @@ pub fn lint(
                 return None;
             }
             if code == "no-literal-password"
-                && !password_finding_is_credential_shaped(text, &issue, span)
+                && (!password_finding_is_credential_shaped(text, &issue, span)
+                    || *catalog.get_or_insert_with(|| MessageCatalog::is(program)))
             {
                 return None;
             }
