@@ -592,7 +592,10 @@ fn read_receiver_within(before: &str, depth: u8) -> (Receiver, Option<&str>) {
             // Nothing named left of the parentheses, so they were not an argument list: this is a
             // parenthesised expression. `(new Foo())->` names its own class outright, and 42 sites
             // of the reference project's own code are written that way.
-            if let Some(class) = grouped.and_then(instantiated_class) {
+            if let Some(class) = grouped.and_then(|inside| {
+                instantiated_class(inside)
+                    .or_else(|| closure_literal(inside).then(|| "\\Closure".to_owned()))
+            }) {
                 steps.extend(elements.into_iter().map(ReceiverStep::Element));
                 steps.reverse();
                 return (
@@ -800,6 +803,24 @@ fn instantiated_class(inside: &str) -> Option<String> {
     }
     let bare = name.trim_start_matches('\\');
     (!bare.is_empty() && bare != "class").then(|| name.to_owned())
+}
+
+/// Whether a parenthesised expression is a closure literal, whose value is a `Closure` whatever
+/// it returns: `(fn () => get_object_vars($this))->call($object)` and
+/// `(function () { ... })->bindTo($scope)` are how PHP reaches another object's privates, and
+/// [`regrouped_receiver`] refuses a closure for the right reason -- its value is not the expression
+/// after the `=>` -- and so offered nothing at all, where goto, reading the tree, went to
+/// `Closure::call`.
+fn closure_literal(inside: &str) -> bool {
+    let text = inside.trim_start();
+    let text = text
+        .strip_prefix("static")
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+        .map_or(text, str::trim_start);
+    ["fn", "function"].iter().any(|keyword| {
+        text.strip_prefix(keyword)
+            .is_some_and(|rest| rest.trim_start().starts_with(['(', '&']))
+    })
 }
 
 /// The receiver a parenthesised expression is, when its value is one this walk can name.
@@ -1517,6 +1538,13 @@ mod tests {
         // parenthesised expression that is not an instantiation at all.
         assert_eq!(receiver("<?php (new $class())->fi|"), "<unreadable>");
         assert_eq!(receiver("<?php (new class { })->fi|"), "<unreadable>");
+        assert_eq!(receiver("<?php (fn () => $x)->ca|"), "\\Closure");
+        assert_eq!(
+            receiver("<?php (static function () { return 1; })->bi|"),
+            "\\Closure"
+        );
+        assert_eq!(receiver("<?php (fn&() => $x)->ca|"), "\\Closure");
+        assert_eq!(receiver("<?php (fnord())->ca|"), "fnord()");
     }
 
     #[test]
@@ -1628,8 +1656,8 @@ mod tests {
             "<unreadable>"
         );
         assert_eq!(receiver("<?php ($this?->repo)->fi|"), "<this>->$repo");
-        // A closure is a `Closure`, not the expression it returns.
-        assert_eq!(receiver("<?php (fn () => $repo)->fi|"), "<unreadable>");
+        // A closure is a `Closure`, not the expression it returns -- and so it is read as one.
+        assert_eq!(receiver("<?php (fn () => $repo)->fi|"), "\\Closure");
         // `new $class()` names the class the *variable* holds, which is why the reader above
         // refuses it -- falling through to this walk would read it as invoking a local.
         assert_eq!(receiver("<?php (new $class())->fi|"), "<unreadable>");

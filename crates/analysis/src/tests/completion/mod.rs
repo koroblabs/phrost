@@ -5,6 +5,7 @@
 //! only place every completion change had to touch.
 
 mod a_function_calls_result;
+mod a_parenthesised_closure;
 mod callable_pairs;
 mod catalogs;
 mod destructured_locals;
