@@ -4975,3 +4975,38 @@ reference too; `is_array($container)` is in exactly the functions this is for.
 
 Measured: the one finding on the reference project, nothing on the five corpora, the index heap
 unchanged (the bool sits in `ParamRow`'s padding) and Symfony's cold index 1.14-1.15 s either way.
+
+## Three more joins that kept the write alone, found by switching `impossible-instanceof` on
+
+With the three causes it named fixed, the opt-in check was run over the corpora to price turning it
+on: 38 findings. Reading them found three more ways a join of a conditional write lost the operand
+from the path that skipped it -- the same form as the unknown operand above, each a reduction that
+made the written value look like the whole answer.
+
+- **A union beside its parent class.** `name_one_class` asked `class_of_held`, which reduces `B|O`
+  to the parent they share, so `B|O` and `T` "named one class" and the join kept the first operand.
+  `if ($type instanceof GenericType) { $type = $type->getWrappedType(); }` left
+  `BuiltinType|ObjectType` where every other `Type` was still possible, and the
+  `instanceof CollectionType` below it was "always false". Its own doc comment already said a union
+  names no class; it now refuses one, its null aside, before asking.
+- **An assignment in the condition.** `before` is where the construct begins, so the skipped path
+  was read before the condition ran: `if (1 === $result = $load($path)) { $result = null; }` and
+  `if ($r = known()) { $r = null; }` both read as the `null` alone. A certain write inside the
+  construct, past its start, moves the read to one past its end -- still before any branch, so no
+  branch guard is in effect there. One past, because a write the position is at the very end of has
+  not happened yet.
+- **A nullable union inside a union.** An interned `?(A|B)` hides its union under the null's
+  wrapper, and `union_inside` refuses it so as not to lose the null -- so under a guard it survived
+  whole: `$node ??= $this->timeBasedNode` beside a `Uuid|string|null` property kept its `string`
+  through `! is_string($node)`. `narrowed_union` now takes it apart into the union and a `null`, and
+  the null faces the guard like any other alternative.
+
+Measured against the build before: Symfony -6 +4, WordPress -11, the rest unmoved, `check` on
+Symfony within noise. The new are what the honest value says: `UriSigner::now()` can return
+`createFromFormat()`'s `false`, `$compare_from` in WordPress's revision UI is `false` on one path
+and read unguarded, `MockResponse`'s `$body` is declared `string|iterable|null` and a line writes
+`null`, `apcu_store()` is `array|bool` in the stubs. One is a cost: `ClassExistenceResource` writes
+`$this->exists ??= $exists` where `$exists` is now `mixed` -- an element of a bare `array` taken by
+reference, where the old answer was a shape that held only one branch -- and a `mixed` written into
+a `?array` property leaves the declaration standing, null and all, as a plain `= $mixed` always did.
+`impossible-instanceof` went from 38 to 35.

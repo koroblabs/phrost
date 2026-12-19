@@ -893,6 +893,8 @@ impl Scope {
         asserts: crate::walk::AssertsArguments<'_>,
     ) -> Option<(TextSize, ValuePath)> {
         let mut certain: Option<(TextSize, ExprId, Vec<phrost_model::Name>)> = None;
+        // Where the certain write ends, for the join below: see `maybe_written`'s `settled`.
+        let mut certain_end = None;
         let mut maybe: Vec<MaybeWrite<'_>> = Vec::new();
         let mut written = None;
         let mut created: Option<TextSize> = None;
@@ -965,6 +967,7 @@ impl Scope {
                             .is_none_or(|(start, _, _)| *start < range.start())
                         {
                             certain = Some((range.start(), expr, slot));
+                            certain_end = Some(range.end());
                         }
                     }
                     Reach::Possible(since) => maybe.push(MaybeWrite {
@@ -995,6 +998,7 @@ impl Scope {
                             .is_none_or(|(start, _, _)| *start < range.start())
                         {
                             certain = Some((range.start(), expr, Vec::new()));
+                            certain_end = Some(range.end());
                         }
                     }
                     Reach::Possible(since) => maybe.push(MaybeWrite {
@@ -1084,14 +1088,28 @@ impl Scope {
         // with the operands that happen to be readable would state a claim the code did not make.
         if !maybe.is_empty() {
             let written = written?;
-            return self.maybe_written(
+            let mut joined = self.maybe_written(
                 hir,
                 &maybe,
                 offset,
                 ValuePath::of(PathRoot::Local(written.clone())),
                 Subject::Local(written.as_str()),
                 asserts,
-            );
+            )?;
+            // Unless a write every path ran sits inside the construct, before its branches: the
+            // assignment in `if (1 === $result = $load($path)) { $result = null; }`. Read where the
+            // construct begins, the name was bound by nothing yet -- the skipped path joined
+            // nothing, `$result` read as exactly the `null` one branch wrote, and the `instanceof
+            // RouteCollection` below it was "always false". Read one past where that write ends
+            // instead: still before any branch, so outside every branch guard, and one past because
+            // a write the position is at the very end of has not happened yet.
+            if let (Some(end), PathRoot::MaybeWritten { before, .. }) =
+                (certain_end, &mut joined.1.root)
+                && end > *before
+            {
+                *before = end + TextSize::from(1);
+            }
+            return Some(joined);
         }
         if let Some((at, expr, slot)) = certain {
             return Some((at, destructured_value(hir, expr, &slot)?));

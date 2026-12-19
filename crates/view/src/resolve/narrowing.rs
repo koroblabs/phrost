@@ -122,6 +122,27 @@ impl IndexView<'_> {
         }
     }
 
+    /// An interned `?(A|B)` as the union and the null beside it, for an operand of a union -- see
+    /// [`Self::union_inside`] for why the wrapper cannot simply be dropped.
+    fn nullable_union_inside(&self, held: &Held) -> Option<Held> {
+        let Held::Stored { ty, scope } = held else {
+            return None;
+        };
+        let types = self.skeleton.types();
+        let phrost_ty::TypeRef::Nullable(inner) = types.get(*ty) else {
+            return None;
+        };
+        matches!(types.get(*inner), phrost_ty::TypeRef::Union(_)).then(|| {
+            Held::OneOf(Box::new([
+                Held::Stored {
+                    ty: *inner,
+                    scope: scope.clone(),
+                },
+                Held::Builtin(phrost_model::BuiltinTy::Null),
+            ]))
+        })
+    }
+
     /// What a narrowing left of a union.
     ///
     /// One survivor is that operand, which keeps everything it carried -- arguments and all -- by
@@ -152,14 +173,25 @@ impl IndexView<'_> {
         };
         let kept = operands
             .into_iter()
-            .filter_map(|operand| match self.union_inside(&operand.held) {
-                // An operand that is itself a union answers nothing about its own class or kind, so
-                // judged whole it survives every guard intact -- `int|false` joined with an `int`
-                // kept its `false` right through `if (!$timestamp)`, and the guard ran, returned a
-                // type and changed nothing. Narrowed operand by operand instead, which is the same
-                // claim applied to each alternative.
-                true => Some(self.narrowed_union(offset, hir, operand.held, keep)),
-                false => keep(operand),
+            .filter_map(|operand| {
+                if self.union_inside(&operand.held) {
+                    // An operand that is itself a union answers nothing about its own class or
+                    // kind, so judged whole it survives every guard intact -- `int|false` joined
+                    // with an `int` kept its `false` right through `if (!$timestamp)`, and the
+                    // guard ran, returned a type and changed nothing. Narrowed operand by operand
+                    // instead, which is the same claim applied to each alternative.
+                    return Some(self.narrowed_union(offset, hir, operand.held, keep));
+                }
+                // The same for an interned `?(A|B)`, which hides its union under the null's
+                // wrapper -- the shape a nullable property's declared type comes back in. Taken
+                // apart into the union and the null, so the null faces the guard like any other
+                // alternative instead of being dropped with the wrapper: `$node ??=
+                // $this->timeBasedNode` beside a `Uuid|string|null` property kept its `string`
+                // through `! is_string($node)`.
+                if let Some(split) = self.nullable_union_inside(&operand.held) {
+                    return Some(self.narrowed_union(offset, hir, split, keep));
+                }
+                keep(operand)
             })
             .collect::<Vec<_>>();
         match kept.is_empty() {

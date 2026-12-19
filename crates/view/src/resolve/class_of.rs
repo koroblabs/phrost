@@ -254,6 +254,12 @@ impl IndexView<'_> {
     /// Asked where two operands of one expression have to be told apart. Only a *single* class
     /// counts: a union or an intersection names none, and two of those are not the same thing just
     /// because neither reduces.
+    ///
+    /// Which is why a union is refused before `class_of_held` is asked: that one reduces `B|O` to
+    /// the parent they share, so `B|O` and `T` "named one class" and a join of a write with the
+    /// skipped path kept the write alone -- `if ($type instanceof GenericType) { $type =
+    /// $type->getWrappedType(); }` left `BuiltinType|ObjectType` where every other `Type` was still
+    /// possible, and the `instanceof CollectionType` below it read as always false.
     pub(crate) fn name_one_class(
         &self,
         offset: TextSize,
@@ -261,6 +267,9 @@ impl IndexView<'_> {
         left: &Held,
         right: &Held,
     ) -> bool {
+        if self.names_several(offset, hir, left) || self.names_several(offset, hir, right) {
+            return false;
+        }
         match (
             self.class_of_held(offset, hir, left),
             self.class_of_held(offset, hir, right),
@@ -268,6 +277,19 @@ impl IndexView<'_> {
             (Some(one), Some(other)) => one == other,
             _ => false,
         }
+    }
+
+    /// Whether a value is one of several things, its null aside: `?Row` names one class and `B|O`
+    /// does not, whatever class they share.
+    fn names_several(&self, offset: TextSize, hir: &FileHir, held: &Held) -> bool {
+        self.union_operands(offset, hir, held)
+            .is_some_and(|operands| {
+                operands
+                    .iter()
+                    .filter(|operand| operand.kind != Some(phrost_model::BuiltinTy::Null))
+                    .count()
+                    > 1
+            })
     }
 
     /// The classes a value is *one of*, when its type is a union of class names.
