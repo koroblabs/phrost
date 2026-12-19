@@ -65,13 +65,27 @@ impl<'p> Lowerer<'_, 'p> {
     /// says `global $wpdb;`, not above the statement -- 1 734 of them, and `$wpdb` alone is behind
     /// three hundred untyped receivers. A tag above the statement is read by the statement list
     /// already; this is the same claim written one level up.
+    ///
+    /// Not for a name that is one of `params`: a parameter is bound by the call, and a `@global`
+    /// naming it says what the global of that name is, which the body never reaches without a
+    /// `global` statement -- and that statement is read where it is written. WordPress documents
+    /// `notice( $post = null )` with both `@global WP_Post $post` and `@param WP_Post|null $post`,
+    /// and the global won: the parameter read as a `WP_Post` that is never null.
     pub(crate) fn declared_body(
         &mut self,
         block: &Block<'p>,
         declaration_start: TextSize,
+        params: lspkit_arena::IdSlice<phrost_hir::ParamId>,
     ) -> Option<BodyId> {
         let body = self.body(block)?;
-        let globals = self.doc_global_bindings(declaration_start);
+        let mut globals = self.doc_global_bindings(declaration_start);
+        if !globals.is_empty() {
+            let ids = self.builder.param_ids(params).to_vec();
+            globals.retain(|(name, _, _)| {
+                !ids.iter()
+                    .any(|&id| self.builder.param(id).name.as_str() == name.as_str())
+            });
+        }
         if globals.is_empty() {
             return Some(body);
         }

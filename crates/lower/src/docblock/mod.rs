@@ -247,6 +247,12 @@ impl Lowerer<'_, '_> {
         {
             return doc;
         }
+        self.with_the_null(doc)
+    }
+
+    /// A written type with `null` added: as an operand of a union, and as a `?` around anything
+    /// else, so no reader meets the degenerate `?(A|B)`.
+    pub(crate) fn with_the_null(&mut self, doc: TypeRefId) -> TypeRefId {
         match *self.builder.type_ref(doc) {
             TypeRefData::Union(operands) => {
                 let mut parts = self.builder.type_ref_list(operands).to_vec();
@@ -277,7 +283,7 @@ impl Lowerer<'_, '_> {
 
     /// Whether a written type spells out that `null` gets through: `?T`, `T|null`, `null`, and
     /// `mixed` where `mixed` counts.
-    fn admits_null(&self, id: TypeRefId, mixed: bool) -> bool {
+    pub(crate) fn admits_null(&self, id: TypeRefId, mixed: bool) -> bool {
         match self.builder.type_ref(id) {
             TypeRefData::Nullable(_) | TypeRefData::Builtin(BuiltinTy::Null) => true,
             TypeRefData::Builtin(BuiltinTy::Mixed) => mixed,

@@ -181,6 +181,23 @@ impl<'p> Lowerer<'_, 'p> {
 
         let closure_this_type_ref = self.doc_closure_this(declaration_start, short, aliases);
 
+        // A default of `null` is a null the parameter can hold, whatever the docblock says --
+        // PHPStan adds it the same way. `@param string $ignore_class` over `$ignore_class = null`
+        // is WordPress's commonest spelling of an optional argument, and read as the docblock
+        // alone every `is_null($ignore_class)` below it was a test that could never pass.
+        let default_literal = param
+            .default_value
+            .as_ref()
+            .and_then(|default| Self::default_literal(default.value));
+        let doc_type_ref = match (doc_type_ref, default_literal) {
+            (Some(doc), Some(phrost_hir::DefaultLiteral::Null))
+                if !param.is_variadic() && !self.admits_null(doc, true) =>
+            {
+                Some(self.with_the_null(doc))
+            }
+            (doc, _) => doc,
+        };
+
         // A `@param` naming a template is refused above, and the empty slot it leaves is
         // indistinguishable from an undocumented parameter unless the refusal is recorded. Asked
         // only where nothing was lowered, so the common parameter pays one branch.
@@ -218,10 +235,7 @@ impl<'p> Lowerer<'_, 'p> {
             // Settled by the declaration that owns the body -- see `reference_writes.rs`.
             writes_only_into: false,
             has_default: param.default_value.is_some(),
-            default_literal: param
-                .default_value
-                .as_ref()
-                .and_then(|default| Self::default_literal(default.value)),
+            default_literal,
             // Sliced from the source rather than lowered: the one reader writes it back into a
             // file, so what it wants is the characters the author typed.
             default: param

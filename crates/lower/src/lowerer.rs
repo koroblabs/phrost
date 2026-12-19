@@ -606,7 +606,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             names_an_attribute(&function.attribute_lists, crate::members::NO_DISCARD);
         let is_deprecated = self.is_deprecated(&function.attribute_lists, start);
 
-        let body = self.declared_body(&function.body, start);
+        let body = self.declared_body(&function.body, start, params);
         // What the body hands back, when neither the signature nor a docblock says. Last, so the
         // two that are written win without this being computed at all.
         //

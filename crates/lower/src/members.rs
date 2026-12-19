@@ -122,7 +122,7 @@ impl<'p> Lowerer<'_, 'p> {
                 // one is still a name the global table gets once the method runs -- see
                 // `conditional.rs`.
                 self.body_declarations(block);
-                self.declared_body(block, start)
+                self.declared_body(block, start, params)
             }
             // Abstract and interface-declared methods have no body to lower, which is a different
             // fact from "nobody asked" -- see `FileHir::has_bodies`.
