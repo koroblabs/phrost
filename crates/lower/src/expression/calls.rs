@@ -75,17 +75,11 @@ impl<'p> Lowerer<'_, 'p> {
         {
             return None;
         }
-        let groups = super::regex::capture_groups(pattern.value.as_str())?;
-        // A key is there when some group from it onwards took part, and certainly there when one
-        // that every match fills does.
-        let last_certain = groups
-            .iter()
-            .rposition(|group| group.certain)
-            .map_or(0, |index| index + 1);
+        let captures = super::regex::capture_groups(pattern.value.as_str())?;
         let string = self
             .builder
             .add_type_ref(TypeRefData::Builtin(BuiltinTy::String));
-        let mut fields = Vec::with_capacity(groups.len() * 2 + 1);
+        let mut fields = Vec::with_capacity(captures.names.len() * 2 + 1);
         let mut field = |lowerer: &mut Self, key: &str, optional: bool| {
             let key = lowerer.interner.name(key);
             fields.push(lowerer.builder.add_type_ref(TypeRefData::ShapeField {
@@ -95,10 +89,10 @@ impl<'p> Lowerer<'_, 'p> {
             }));
         };
         field(self, "0", false);
-        for (index, group) in groups.iter().enumerate() {
+        for (index, name) in captures.names.iter().enumerate() {
             let number = index + 1;
-            let optional = number > last_certain;
-            if let Some(name) = &group.name {
+            let optional = number > captures.filled;
+            if let Some(name) = name {
                 field(self, name, optional);
             }
             field(self, &number.to_string(), optional);

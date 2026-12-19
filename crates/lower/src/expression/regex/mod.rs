@@ -3,48 +3,51 @@
 //! What `preg_match($pattern, $subject, $matches)` leaves in `$matches` is decided by the pattern,
 //! and only by the pattern: `[0]` and one key per capturing group, named groups twice, and the
 //! groups after the last one that took part in the match left out entirely. A group in the middle
-//! that took no part is `''`, so a key is missing only when every group from it onwards may sit a
-//! match out -- which is why the answer is a list of groups with one bit each rather than a count.
+//! that took no part is `''`, so the keys a match writes are exactly those up to the highest group
+//! that took part -- and the ones every match writes are those up to the least, over every way the
+//! pattern can match, of that highest group. `(a)|(b)` fills `[1]` either way: as `'a'`, or as `''`
+//! beside a `[2]`. Checked against PHP 8.6, and against PHPStan's reading of thirty-three patterns.
 //!
 //! Read from the pattern's text alone, which is the whole statement of what the call can write.
 //! Anything this does not follow -- a branch reset, a conditional group, a duplicate name -- is
 //! `None`, and the call keeps the plain `array<string>` its declaration states. A reader that
 //! guessed would be inventing keys a real match does not have.
 
-/// One capturing group, in the order PCRE numbers them.
+/// What a pattern captures: its groups, and how many of them every match writes a key for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Group {
-    /// `(?<year>...)`, `(?P<year>...)` or `(?'year'...)`.
-    pub(crate) name: Option<String>,
-    /// Whether every match fills it: not under a quantifier that allows zero, not in one branch of
-    /// an alternation, not inside a negative lookaround.
-    pub(crate) certain: bool,
+pub(crate) struct Captures {
+    /// Each capturing group's name, in the order PCRE numbers them: `(?<year>...)`,
+    /// `(?P<year>...)` or `(?'year'...)`, and `None` for a plain `(...)`.
+    pub(crate) names: Vec<Option<String>>,
+    /// The groups from `1` up to this one are in every match; the rest only in some.
+    pub(crate) filled: usize,
 }
 
 /// The capturing groups of a whole PHP pattern, delimiters and modifiers included.
-pub(crate) fn capture_groups(pattern: &str) -> Option<Vec<Group>> {
+pub(crate) fn capture_groups(pattern: &str) -> Option<Captures> {
     let (body, modifiers) = split_delimiters(pattern)?;
     let mut reader = Reader {
         text: body.as_bytes(),
         at: 0,
         extended: modifiers.contains('x'),
         auto_capture: !modifiers.contains('n'),
-        groups: Vec::new(),
+        names: Vec::new(),
     };
-    reader.sequence(0)?;
-    if reader.at != reader.text.len() || reader.groups.len() > MOST_GROUPS {
+    let filled = reader.sequence(0)?;
+    if reader.at != reader.text.len() || reader.names.len() > MOST_GROUPS {
         return None;
     }
     let mut seen: Vec<&str> = Vec::new();
-    for group in &reader.groups {
-        if let Some(name) = group.name.as_deref() {
-            if seen.contains(&name) {
-                return None;
-            }
-            seen.push(name);
+    for name in reader.names.iter().flatten() {
+        if seen.contains(&name.as_str()) {
+            return None;
         }
+        seen.push(name);
     }
-    Some(reader.groups)
+    Some(Captures {
+        names: reader.names,
+        filled,
+    })
 }
 
 /// The pattern between its delimiters, and the modifiers after the closing one.
@@ -95,14 +98,14 @@ struct Reader<'t> {
     at: usize,
     extended: bool,
     auto_capture: bool,
-    groups: Vec<Group>,
+    names: Vec<Option<String>>,
 }
 
 /// How a group's contents relate to the match it is part of.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opened {
-    /// Captures.
-    Capturing,
+    /// Captures, as the group of this number.
+    Capturing(usize),
     /// Groups without capturing, or a positive lookaround, which fills what it holds when it holds.
     Plain,
     /// A negative lookaround: whatever it holds never makes it into a match.
@@ -124,11 +127,12 @@ impl Reader<'_> {
 
     /// Alternatives up to the `)` closing the group at `depth`, or the end of the pattern.
     ///
-    /// Returns the first group index this sequence opened, so its caller can mark every group it
-    /// holds; the indices are contiguous because PCRE numbers groups by their opening parenthesis.
+    /// Answers the highest group every match of it is sure to fill, `0` for none: in one branch
+    /// the highest any of its parts is sure of, since each part matches its own way and a branch
+    /// takes all of them; across branches the lowest, since a match takes one.
     fn sequence(&mut self, depth: usize) -> Option<usize> {
-        let first = self.groups.len();
-        let mut alternated = false;
+        let mut least: Option<usize> = None;
+        let mut branch = 0;
         loop {
             self.skip_extended();
             match self.peek() {
@@ -138,40 +142,39 @@ impl Reader<'_> {
                 Some(b')') => return None,
                 Some(b'|') => {
                     self.at += 1;
-                    alternated = true;
+                    least = Some(least.map_or(branch, |least| least.min(branch)));
+                    branch = 0;
                 }
-                Some(b'(') => self.group(depth)?,
+                Some(b'(') => branch = branch.max(self.group(depth)?),
                 Some(b'[') => self.class()?,
                 Some(b'\\') => self.escape()?,
                 Some(_) => self.at += 1,
             }
         }
-        if alternated {
-            self.uncertain_from(first);
-        }
-        Some(first)
+        Some(least.map_or(branch, |least| least.min(branch)))
     }
 
-    /// A parenthesised group, from its `(` to past its quantifier.
-    fn group(&mut self, depth: usize) -> Option<()> {
+    /// A parenthesised group, from its `(` to past its quantifier, answering the highest group a
+    /// match of it is sure to fill -- itself, or one it holds that comes later.
+    fn group(&mut self, depth: usize) -> Option<usize> {
         self.at += 1;
-        // Before the opening is read, so a capturing group counts itself among what it holds.
-        let first = self.groups.len();
         let opened = match self.opening()? {
             Some(opened) => opened,
             // A closed construct with nothing inside to count: `(?i)`, `(?#...)`, `(?R)`, `(*UTF8)`.
-            None => return Some(()),
+            None => return Some(0),
         };
-        self.sequence(depth + 1)?;
+        let inner = self.sequence(depth + 1)?;
         if self.peek() != Some(b')') {
             return None;
         }
         self.at += 1;
         let optional = self.quantifier_allows_zero();
-        if optional || opened == Opened::Never {
-            self.uncertain_from(first);
-        }
-        Some(())
+        Some(match opened {
+            _ if optional => 0,
+            Opened::Never => 0,
+            Opened::Plain => inner,
+            Opened::Capturing(number) => number.max(inner),
+        })
     }
 
     /// What the text after a `(` opens, having consumed it. `None` for a construct that closes
@@ -272,11 +275,8 @@ impl Reader<'_> {
         if name.is_none() && !self.auto_capture {
             return Opened::Plain;
         }
-        self.groups.push(Group {
-            name,
-            certain: true,
-        });
-        Opened::Capturing
+        self.names.push(name);
+        Opened::Capturing(self.names.len())
     }
 
     fn name_until(&mut self, end: u8) -> Option<String> {
@@ -432,12 +432,6 @@ impl Reader<'_> {
         };
         self.at += end + 2;
         Some(minimum)
-    }
-
-    fn uncertain_from(&mut self, first: usize) {
-        for group in &mut self.groups[first..] {
-            group.certain = false;
-        }
     }
 }
 

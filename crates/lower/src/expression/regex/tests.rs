@@ -6,16 +6,17 @@ use super::capture_groups;
 fn check(pattern: &str, expect: Expect) {
     let rendered = match capture_groups(pattern) {
         None => "refused".to_owned(),
-        Some(groups) => groups
+        Some(captures) => captures
+            .names
             .iter()
             .enumerate()
-            .map(|(index, group)| {
+            .map(|(index, name)| {
                 let mut out = (index + 1).to_string();
-                if let Some(name) = &group.name {
+                if let Some(name) = name {
                     out.push(':');
                     out.push_str(name);
                 }
-                if !group.certain {
+                if index + 1 > captures.filled {
                     out.push('?');
                 }
                 out
@@ -27,25 +28,29 @@ fn check(pattern: &str, expect: Expect) {
 }
 
 #[test]
-fn plain_groups_are_all_certain() {
+fn plain_groups_are_all_filled() {
     check(r"/(\d+)-(\w+)/", expect!["1 2"]);
     check(r"/^\s*$/", expect![""]);
 }
 
 #[test]
-fn a_quantifier_that_allows_zero_makes_a_group_and_what_it_holds_uncertain() {
+fn a_group_that_may_match_zero_times_is_filled_only_when_a_later_one_is() {
     check(
         r"/(a)?(b)*(c)+(d){0,2}(e){1,3}(f){,4}/",
-        expect!["1? 2? 3 4? 5 6?"],
+        expect!["1 2 3 4 5 6?"],
     );
     check(r"/((x)(y))?z/", expect!["1? 2? 3?"]);
     check(r"/(a)??(b)*+/", expect!["1? 2?"]);
 }
 
 #[test]
-fn an_alternation_makes_every_group_in_it_uncertain() {
-    check(r"/(a)|(b)/", expect!["1? 2?"]);
-    check(r"/(x)(?:(a)|(b))(y)/", expect!["1 2? 3? 4"]);
+fn a_branch_fills_the_groups_before_its_own() {
+    check(r"/(a)|(b)/", expect!["1 2?"]);
+    check(r"/(x)(?:(a)|(b))(y)/", expect!["1 2 3 4"]);
+    // Each branch fills what comes before it, so the key is there whichever was taken: `'a'`, or
+    // `''` beside `[2]`. And a branch with no group at all fills nothing.
+    check(r"/(a)|(b)|c/", expect!["1? 2?"]);
+    check(r"/((a)|(b))(c)?/", expect!["1 2 3? 4?"]);
 }
 
 #[test]
@@ -62,7 +67,7 @@ fn what_does_not_capture() {
         r"/(?:a)(?i)(?i:b)(?=c)(?<=d)(?>e)(?#note)(?R)(?1)(?-1)(?&n)(?P=n)(*UTF8)(z)/",
         expect!["1"],
     );
-    check(r"/(?!(a))(?<!(b))(c)/", expect!["1? 2? 3"]);
+    check(r"/(?!(a))(?<!(b))(c)/", expect!["1 2 3"]);
 }
 
 #[test]

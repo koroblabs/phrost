@@ -5492,3 +5492,16 @@ paths that both found the key keep it, and one that found it beside one that onl
 sentinels keeps what both said. `array_key_exists('k', $m)` is not read yet, because a body has no
 literal's text and the string key has no other spelling there. Corpora: one finding gone, Symfony's
 `ResolveBindingsPass`, the site that found it.
+
+**Which keys a match writes is one number, not a bit per group, and PHPStan was the oracle that
+showed it.** The first reader marked a group uncertain when it sat in a branch or under a `?`, and
+made every key after the last certain group optional -- so `(a)|(b)` read `array{0, 1?, 2?}`, where
+PHP writes `[1]` either way: `'a'`, or `''` beside a `[2]`. What PHP writes is every key up to the
+highest group that took part; what _every_ match writes is the least, over the ways the pattern can
+match, of that highest group -- the most within a branch, the least across branches, zero under a
+quantifier that allows it, and a capturing group counting itself or what it holds. Found by feeding
+thirty-three patterns to the reference project's vendored PHPStan (`\PHPStan\dumpType`) beside
+`phrost query`: everything else agreed, and where they differed PHP decided -- PHPStan counts a
+`\Q(a)\E` as a group and gives up on `(?'name'...)`, and phrost refuses a branch reset and a
+conditional group where PHPStan reads them. No finding moved on six projects; the weaker answer was
+waiting for a read of `[1]` after an alternation that leaves it nothing to report.
