@@ -74,6 +74,20 @@ pub fn element_written(
     // many the caller put there. Noted before the walk because it is the one source no statement in
     // this scope shows.
     let mut foreign = local_parameter(hir, offset, container);
+    // So does a `foreach` target, for a read whose key is not written out: such a read takes the
+    // last write into *any* slot, which is only the answer for an array built here. `foreach
+    // ($values as $value) { foreach (['delta'] as $key) { $value[$key] = (int) ...; } foreach
+    // (['other'] as $key) { $value[$key] ?? 0.0; } }` read the `'other'` the caller sent as the
+    // `int` written into `'delta'`, and an `is_string()` of it as always false. A written key still
+    // finds its own write, which is the one that answers for it.
+    if key.is_none()
+        && let Some(name) = bare_local(container)
+        && Scope::chain_at(hir, offset)
+            .iter()
+            .any(|scope| scope.foreach_binds(hir, offset, name).is_some())
+    {
+        foreign = true;
+    }
     for scope in Scope::chain_at(hir, offset).iter() {
         visit_statements_before(
             hir,

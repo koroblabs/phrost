@@ -793,7 +793,12 @@ impl Scope {
     /// before. Reading the binding's position off the other function would have made that kill
     /// depend on the subject being typed, and a closure parameter with no type is exactly where it
     /// is not.
-    fn foreach_binds(&self, hir: &FileHir, offset: TextSize, name: &str) -> Option<TextSize> {
+    pub(crate) fn foreach_binds(
+        &self,
+        hir: &FileHir,
+        offset: TextSize,
+        name: &str,
+    ) -> Option<TextSize> {
         if !crate::facts::BodyFacts::of(hir).foreach_may_bind(self.body(), name) {
             return None;
         }
@@ -911,6 +916,9 @@ impl Scope {
         let mut created: Option<TextSize> = None;
         // Whether every path to the read ran an element write -- see where `created` is read.
         let mut created_on_every_path = false;
+        // Every element write before the read, with whether every path ran it -- see where a
+        // certain `= null` is read.
+        let mut elements: Vec<(TextSize, bool)> = Vec::new();
 
         // The body's writes through this name, from the facts derived once for the file, each with
         // how surely it ran before the position -- rather than a walk of the whole body per lookup.
@@ -1039,6 +1047,7 @@ impl Scope {
                         created = Some(range.start());
                     }
                     created_on_every_path |= matches!(reach, Reach::Certain);
+                    elements.push((range.start(), matches!(reach, Reach::Certain)));
                 }
                 Bound::Element(_) => {}
             }
@@ -1126,6 +1135,39 @@ impl Scope {
             return Some(joined);
         }
         if let Some((at, expr, slot)) = certain {
+            // `$out = null;` and then `$out[] = $dir;` in a loop or a branch: PHP makes an array of
+            // a null an element is written to, so past the write the name is an array, and where
+            // the write may not have run it is that or the null. Read as the null alone, every
+            // `is_array($out)` below such a loop was always false and every `$out` handed on
+            // was null. Only over a written `null`, which holds no array the element could have
+            // gone into: over an array or a shape the write is the record layer's to fold in.
+            if slot.is_empty() && Self::writes_null(hir, expr) {
+                let after = elements.iter().filter(|(start, _)| *start > at);
+                let array = ValuePath::of(PathRoot::Builtin(BuiltinTy::Array));
+                let mut any = false;
+                for (start, every_path) in after {
+                    if *every_path {
+                        return Some((*start, array));
+                    }
+                    any = true;
+                }
+                if any {
+                    let operands = vec![
+                        crate::path::OperandSite {
+                            value: destructured_value(hir, expr, &slot)?,
+                            at,
+                        },
+                        crate::path::OperandSite { value: array, at },
+                    ];
+                    return Some((
+                        at,
+                        ValuePath::of(PathRoot::EitherOf {
+                            operands,
+                            unless: crate::path::Unless::Nothing,
+                        }),
+                    ));
+                }
+            }
             return Some((at, destructured_value(hir, expr, &slot)?));
         }
         // Nothing assigned the variable itself, so an element write is what created it -- PHP's own
@@ -1161,6 +1203,21 @@ impl Scope {
         }
         let at = created?;
         Some((at, ValuePath::of(PathRoot::Builtin(BuiltinTy::Array))))
+    }
+
+    /// Whether an assignment writes a literal `null`: `$out = null` and the inner half of
+    /// `$path = $out = null`.
+    fn writes_null(hir: &FileHir, assignment: ExprId) -> bool {
+        let ExprData::Assign { value, .. } = hir.expr(assignment) else {
+            return false;
+        };
+        matches!(
+            hir.expr(*value),
+            ExprData::Literal {
+                kind: phrost_hir::body::LiteralKind::Null,
+                ..
+            }
+        )
     }
 
     /// Whether a written type leaves room for an array: `array`, `iterable`, `mixed`, or a union or
