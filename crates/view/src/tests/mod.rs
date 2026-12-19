@@ -254,6 +254,7 @@ mod list_literal;
 mod magic_property;
 mod match_value;
 mod memo;
+mod names_a_file_calls;
 mod names_a_file_imports;
 mod navigation;
 mod non_empty_settles_a_conditional;

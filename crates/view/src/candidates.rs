@@ -40,46 +40,91 @@ struct RankedPage {
     /// What the file's own `use` lines name, after the names typed exactly and ahead of every tier
     /// the walk fills. See [`Self::import`].
     imported: Vec<Candidate>,
-    /// What begins with the prefix, the project's own and then everything else; and after both, what
-    /// holds it loosely, in the same two halves. See [`Self::loosen`].
-    tiers: [Vec<Candidate>; 4],
+    /// What begins with the prefix in the case it was typed, the project's own and then everything
+    /// else; then what begins with it in the other case, in the same two halves; and after all four,
+    /// what holds it loosely. See [`Self::miscased`] and [`Self::loosen`].
+    tiers: [Vec<Candidate>; 6],
     /// Whether the walk has moved on to loose matches, which every prefix match outranks.
     loose: bool,
     limit: usize,
+    /// Whether what was typed begins with a capital, where it begins with a letter at all.
+    capital: Option<bool>,
 }
 
 /// Where in [`RankedPage::tiers`] a candidate goes.
 const USER: usize = 0;
 const OTHER: usize = 1;
+const MISCASED: usize = 2;
+const LOOSE: usize = 4;
 
 impl RankedPage {
-    fn new(limit: usize) -> Self {
+    fn new(limit: usize, typed: &str) -> Self {
         Self {
             preferred: Vec::new(),
             imported: Vec::new(),
             tiers: Default::default(),
             loose: false,
             limit,
+            capital: typed
+                .chars()
+                .next()
+                .filter(char::is_ascii_alphabetic)
+                .map(|first| first.is_ascii_uppercase()),
         }
     }
 
-    /// The tier a candidate of this origin goes in, at this point of the walk.
-    fn tier(&self, origin: SourceOrigin) -> usize {
+    /// The tier a candidate of this origin and name goes in, at this point of the walk.
+    fn tier(&self, origin: SourceOrigin, fqn: &str) -> usize {
         let half = match origin {
             SourceOrigin::User => USER,
             _ => OTHER,
         };
-        half + if self.loose { 2 } else { 0 }
+        match (self.loose, self.miscased(fqn)) {
+            (true, _) => LOOSE + half,
+            (false, true) => MISCASED + half,
+            (false, false) => half,
+        }
+    }
+
+    /// Whether a name begins in the other case from what was typed: a capital where a lowercase
+    /// letter was typed, or the reverse.
+    ///
+    /// Ranked after every name that agrees, the project's own included. A lowercase first letter is
+    /// how PHP spells a function and a capital how it spells a class -- PSR-1, and every framework
+    /// -- so `m|` in an expression is asking for `min` before `MailManager`, and `co|` for `count`.
+    /// Ranked by origin alone, a project with more than a page of classes under one letter offered
+    /// none of PHP's functions there: two hundred of its own `Mail...` and `Membership...` classes
+    /// and no `min`, found by cutting every name a Drupal project writes in half. PhpStorm goes
+    /// further and filters by the first letter's case; this only orders, so a class typed in
+    /// lowercase is still on the page wherever the functions leave room, and an exact match still
+    /// leads.
+    fn miscased(&self, fqn: &str) -> bool {
+        let Some(capital) = self.capital else {
+            return false;
+        };
+        let short = fqn.rsplit('\\').next().unwrap_or(fqn);
+        short.chars().next().is_some_and(|first| {
+            first.is_ascii_alphabetic() && first.is_ascii_uppercase() != capital
+        })
     }
 
     /// Whether a candidate of this origin can be discarded before it is even built.
     ///
-    /// True once its tier holds a page's worth: a candidate there could do nothing but be dropped by
-    /// [`Self::finish`], so the file and symbol lookups that would build it are skipped. A project's
-    /// own candidate is never skipped this way while its tier has room -- it outranks everything
-    /// after it, wherever the walk finds it.
+    /// True once every tier it could go in holds a page's worth: a candidate there could do nothing
+    /// but be dropped by [`Self::finish`], so the file and symbol lookups that would build it are
+    /// skipped. Every tier, because which case it begins in is read off the symbol this is asked
+    /// before. A project's own candidate is never skipped this way while its tier has room -- it
+    /// outranks everything after it, wherever the walk finds it.
     fn is_full_for(&self, origin: SourceOrigin) -> bool {
-        self.tiers[self.tier(origin)].len() >= self.limit
+        let half = match origin {
+            SourceOrigin::User => USER,
+            _ => OTHER,
+        };
+        let full = |tier: usize| self.tiers[tier].len() >= self.limit;
+        match self.loose {
+            true => full(LOOSE + half),
+            false => full(half) && (self.capital.is_none() || full(MISCASED + half)),
+        }
     }
 
     /// The fully-qualified names already on the page, for the dedup the later passes run.
@@ -97,8 +142,7 @@ impl RankedPage {
     fn is_full(&self) -> bool {
         self.preferred.len()
             + self.imported.len()
-            + self.tiers[USER].len()
-            + self.tiers[OTHER].len()
+            + self.tiers[..LOOSE].iter().map(Vec::len).sum::<usize>()
             >= self.limit
     }
 
@@ -135,13 +179,13 @@ impl RankedPage {
     /// Records one candidate. Returns `true` once nothing still to come could reach the page, so the
     /// caller can stop walking: what ranks at or above the tier being filled already fills it.
     fn push(&mut self, origin: SourceOrigin, candidate: Candidate) -> bool {
-        let tier = self.tier(origin);
+        let tier = self.tier(origin, candidate.fqn.as_str());
         if self.tiers[tier].len() < self.limit {
             self.tiers[tier].push(candidate);
         }
         // The project's own half is the first of its pass, so once it and everything ranked above it
         // fill the page, the rest of the pass is dropped by `finish` whatever it holds.
-        let first_of_pass = if self.loose { 2 } else { 0 };
+        let first_of_pass = if self.loose { LOOSE } else { USER };
         let above = self.preferred.len()
             + self.imported.len()
             + self.tiers[..=first_of_pass]
@@ -281,7 +325,7 @@ impl<'a> IndexView<'a> {
         }
 
         let folded = prefix.to_ascii_lowercase();
-        let mut page = RankedPage::new(limit);
+        let mut page = RankedPage::new(limit, prefix);
         let mut taken: Vec<OfferedName<'_>> = Vec::new();
 
         // The tier in front, and only ever one place asks for it: after a `#[`, the classes that
@@ -394,6 +438,69 @@ impl<'a> IndexView<'a> {
                     }
                     // One row per name: the ranking has said which declarer a reader is sent to.
                     break;
+                }
+            }
+
+            // The functions the file already calls, beside what it imports and for the same reason:
+            // the file has said which name it means. A one-letter prefix is held by more than a page
+            // of names on any real project, so `m|` in a file that calls `min()` twice below offered
+            // two hundred others and not `min`. Functions only: a class the file writes without a
+            // `use` line is resolved against its namespace, which a short name cannot stand for.
+            if kinds.accepts(phrost_model::SymbolKind::Function) {
+                let mut called: Vec<String> = Vec::new();
+                for (_, written) in hir.name_refs() {
+                    if written.kind != phrost_hir::ImportKind::Function || written.in_docblock {
+                        continue;
+                    }
+                    let short = written
+                        .path
+                        .as_str()
+                        .rsplit('\\')
+                        .next()
+                        .unwrap_or_default();
+                    let short = short.to_ascii_lowercase();
+                    if short.starts_with(&folded) && !called.contains(&short) {
+                        called.push(short);
+                    }
+                }
+                called.sort_unstable();
+                for short in called {
+                    let Some((_, declarers)) = self
+                        .skeleton
+                        .owners()
+                        .with_short_prefix(&short)
+                        .next()
+                        .filter(|(name, _)| name.as_str() == short)
+                    else {
+                        continue;
+                    };
+                    for declarer in self.skeleton.rank(declarers) {
+                        if declarer.kind != phrost_model::SymbolKind::Function {
+                            continue;
+                        }
+                        let Some(file) = self.skeleton.file(declarer.file) else {
+                            continue;
+                        };
+                        let Some(symbol) = file.scope().symbols().get(declarer.symbol as usize)
+                        else {
+                            continue;
+                        };
+                        let name = OfferedName::of(symbol.fqn.as_str(), symbol.kind);
+                        if !taken.iter().any(|seen| seen.is(&name)) {
+                            taken.push(name);
+                            let candidate = Candidate {
+                                fqn: symbol.fqn.clone(),
+                                kind: symbol.kind,
+                                file: declarer.file,
+                                deprecated: symbol.is_deprecated(),
+                            };
+                            match short == folded {
+                                true => _ = page.prefer(candidate),
+                                false => page.import(candidate),
+                            }
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -573,7 +680,7 @@ impl<'a> IndexView<'a> {
         kinds: NameKinds,
         limit: usize,
     ) -> Vec<Candidate> {
-        let mut page = RankedPage::new(limit);
+        let mut page = RankedPage::new(limit, "");
         for (_, declarers) in found {
             for declarer in self.skeleton.rank(declarers) {
                 if !kinds.accepts(declarer.kind) {

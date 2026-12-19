@@ -1095,9 +1095,10 @@ What is left after the refusals and the four above. Small, and none of it is blo
   `Non-static method ... cannot be called statically` under PHP 8.5, since `__callStatic` only runs
   for a name the caller cannot reach.
 
-- **`@phpstan-type` aliases.** `@phpstan-type UserList array<int, User>` on a class,
-  `@return UserList` on its methods. One fixture, but real projects write it.
-- **`global $x`.** Importing a file-scope variable into a function scope. One fixture.
+- ~~**`@phpstan-type` aliases.**~~ Done; verified 2026-12-20 on a scratch project. What is left is
+  `@phpstan-import-type` from another class, a deliberate refusal (12 uses in Symfony, 26 in
+  WordPress, 1 on the reference project, no false positive either way).
+- ~~**`global $x`.**~~ Done; verified 2026-12-20.
 - ~~**`numeric` and `scalar` lower to `mixed`, and a stub started using the first.**~~ **Done, and
   the entry's own framing was wrong.** They lower to the sets they name now -- `int|float|string`
   and that plus `bool` -- which is a lowering rule as this said, and every operand already existed.

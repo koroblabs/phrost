@@ -405,6 +405,20 @@ a position rather than a tree.
   first, because an unparseable statement drops what follows it -- §8.4 records that one by name,
   and reading it is evidently not the same as remembering it at the keyboard.
 
+- **A one-letter prefix is held by more than a page of names, and project-first ordering then hides
+  every function.** Cutting each name a Drupal project writes in half found `m|` answering two
+  hundred of the project's own `Mail...` and `Membership...` classes and no `min`, and `co|` no
+  `count` -- 24 of 27 function names offered there, 51 of 52 on Symfony, 33 of 35 on Laravel. Two
+  rules, both ordering only. A function **the file already calls** joins the tier its `use` lines
+  have, ahead of the walk, read off the file's name references and so a scan of a few hundred rows;
+  and a name beginning in **the case the prefix was typed in** ranks before one that does not,
+  project or not -- a lowercase letter is how PHP spells a function, and PhpStorm goes further and
+  filters by it. The second alone did not do it: on a lowercase `m` the page filled with
+  `mailparse_*` and `mb_*` from the stub set before reaching `min`, so alphabetical order under one
+  letter cannot be rescued by any tiering, and only a signal from the file can. After both: every
+  function name offered on all three. Half-a-name p95 1.20 -> 1.50 ms on the reference project,
+  against 12.
+
 - **Hiding a member answers a question nobody asked, and the counts said so.** Completion left out
   every `__`-prefixed method, on the argument that PHP calls them rather than a person -- with one
   exception carved for `parent::__construct()`. The argument is wrong for four of them, and three

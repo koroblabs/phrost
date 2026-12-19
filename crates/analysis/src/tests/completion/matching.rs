@@ -228,8 +228,8 @@ function run(): void
         expect![[r#"
             typed in full
             - time [function]  time
-            - TimeTrait [class]  App\TimeTrait
             - timezone_open [function]  timezone_open
+            - TimeTrait [class]  App\TimeTrait
             - ShipmentLineSegment [class]  App\ShipmentLineSegment
             - ... and the client must ask again
             - accepting the first leaves `$now = time`

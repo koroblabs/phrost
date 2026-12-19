@@ -109,7 +109,8 @@ class ZzCaller
 
 /// The same prefix one keyword away, where all three of PHP's tables are legal: a bare name is a
 /// class, a function or a constant depending on what follows the cursor, and choosing between them
-/// from the characters before it would be a guess.
+/// from the characters before it would be a guess. Ordering is not choosing: a capital puts the
+/// names spelled with one first, and the function is still on the page.
 #[test]
 fn an_ordinary_expression_still_offers_every_table() {
     check(
@@ -132,11 +133,11 @@ class Client
         expect![[r#"
             in an expression
             - REPAID [constant]  App\REPAID
-            - repay [function]  App\repay
             - Repeatable [trait]  App\Repeatable
             - Repeated [enum]  App\Repeated
             - Repo [class]  App\Repo
             - Repository [interface]  App\Repository
+            - repay [function]  App\repay
             - ... and the client must ask again
             - accepting the first leaves `$x = REPAID`
         "#]],
