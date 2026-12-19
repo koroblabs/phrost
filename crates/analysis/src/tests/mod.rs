@@ -66,6 +66,7 @@ mod a_guard_that_rules_out_the_only_kind;
 mod a_helper_returning_a_local;
 mod a_hex_written_at_the_call;
 mod a_hook_a_call_dispatches;
+mod a_hover_of_a_literal_written_into;
 mod a_join_that_keeps_the_null;
 mod a_join_with_an_unknown_operand;
 mod a_key_a_function_reads;

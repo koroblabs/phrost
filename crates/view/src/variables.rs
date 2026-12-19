@@ -288,6 +288,14 @@ impl IndexView<'_> {
                     // path changes nothing, so the position was never the cause.
                     let at = bound.written_at.unwrap_or(offset);
                     let held = self.resolve_path(at, hir, &bound.value, FOLLOW_LIMIT)?;
+                    let held = self.with_writes_since(
+                        hir,
+                        offset,
+                        name.as_str(),
+                        bound,
+                        held,
+                        FOLLOW_LIMIT,
+                    );
                     let local = phrost_body::local_path(&name);
                     Some(self.contract_narrowed(offset, hir, &local, FOLLOW_LIMIT, held))
                 });

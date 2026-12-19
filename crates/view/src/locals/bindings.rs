@@ -83,6 +83,27 @@ impl IndexView<'_> {
         let at = bound.written_at.unwrap_or(offset);
         let held = self.resolve_path(at, hir, &bound.value, budget - 1)?;
 
+        Some(self.with_writes_since(hir, offset, name, &bound, held, budget))
+    }
+
+    /// What a local holds once the writes into its slots since its binding are counted.
+    ///
+    /// One rule with two readers: the resolution every check goes through, and the hover card,
+    /// which reads the binding itself to say how it was bound. The card had its own copy of the
+    /// first half and not this one, so `$data = ['reg' => 1]; $data['sale'] = 'x';` hovered as the
+    /// one-key literal while every check and every `$copy = $data` saw both keys.
+    pub(crate) fn with_writes_since(
+        &self,
+        hir: &phrost_hir::FileHir,
+        offset: TextSize,
+        name: &str,
+        bound: &phrost_body::LocalBinding,
+        held: Held,
+        budget: u8,
+    ) -> Held {
+        if budget == 0 {
+            return held;
+        }
         // A literal is what the variable holds until something writes into it, and an element
         // write is not a binding -- so `$args = ['-f']; $args[] = $path;` would otherwise read as
         // the one entry it started with. See `filled`.
@@ -103,9 +124,9 @@ impl IndexView<'_> {
                 self.call_never_returns(offset, hir, expr)
             });
             if !fills.is_empty() {
-                return Some(self.filled_in(hir, held, &fills, budget - 1));
+                return self.filled_in(hir, held, &fills, budget - 1);
             }
-            return Some(held);
+            return held;
         }
         // So is a sealed shape, which names every key it has: a parameter declared `array{id: int}`
         // and given `$row['name'] = ...` holds two keys afterwards, and judged by its declaration
@@ -123,10 +144,10 @@ impl IndexView<'_> {
                 &|hir, expr| self.call_never_returns(offset, hir, expr),
             );
             if !fills.is_empty() {
-                return Some(self.filled_in(hir, record, &fills, budget - 1));
+                return self.filled_in(hir, record, &fills, budget - 1);
             }
         }
-        Some(held)
+        held
     }
 
     /// A sealed `array{...}` as the record of what each key holds, or `None` for anything else.
