@@ -340,9 +340,10 @@ impl TypeLowerer<'_> {
                     absent: *absent,
                 }
             }
-            phrost_hir::ReturnBranchData::ArgumentElements { parameter } => {
+            phrost_hir::ReturnBranchData::ArgumentElements { parameter, keyed } => {
                 phrost_sema::ReturnBranch::ArgumentElements {
                     parameter: *parameter,
+                    keyed: *keyed,
                 }
             }
             phrost_hir::ReturnBranchData::ArgumentTypes { parameter } => {
@@ -387,11 +388,13 @@ impl TypeLowerer<'_> {
                     column: *column,
                 }
             }
-            phrost_hir::ReturnBranchData::CallbackResults { parameter } => {
-                phrost_sema::ReturnBranch::CallbackResults {
-                    parameter: *parameter,
-                }
-            }
+            phrost_hir::ReturnBranchData::CallbackResults {
+                parameter,
+                keyed_by,
+            } => phrost_sema::ReturnBranch::CallbackResults {
+                parameter: *parameter,
+                keyed_by: *keyed_by,
+            },
             phrost_hir::ReturnBranchData::CallbackResult { parameter } => {
                 phrost_sema::ReturnBranch::CallbackResult {
                     parameter: *parameter,

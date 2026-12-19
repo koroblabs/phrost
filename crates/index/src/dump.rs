@@ -716,9 +716,10 @@ fn render_branch(skeleton: &crate::ProjectSkeleton, branch: &phrost_sema::Return
                 None => String::new(),
             }
         ),
-        phrost_sema::ReturnBranch::ArgumentElements { parameter } => {
-            format!("a container of what argument {parameter} holds")
-        }
+        phrost_sema::ReturnBranch::ArgumentElements { parameter, keyed } => match keyed {
+            true => format!("a container of what argument {parameter} holds, keyed as it was"),
+            false => format!("a container of what argument {parameter} holds"),
+        },
         phrost_sema::ReturnBranch::ArgumentTypes { parameter } => {
             format!("a container of whatever argument {parameter} is")
         }
@@ -755,9 +756,15 @@ fn render_branch(skeleton: &crate::ProjectSkeleton, branch: &phrost_sema::Return
         phrost_sema::ReturnBranch::ArgumentColumn { parameter, column } => {
             format!("a container of the column argument {column} names in argument {parameter}")
         }
-        phrost_sema::ReturnBranch::CallbackResults { parameter } => {
-            format!("a container of what the callable at {parameter} returns")
-        }
+        phrost_sema::ReturnBranch::CallbackResults {
+            parameter,
+            keyed_by,
+        } => match keyed_by {
+            Some(keys) => format!(
+                "a container of what the callable at {parameter} returns, keyed as argument {keys} was"
+            ),
+            None => format!("a container of what the callable at {parameter} returns"),
+        },
         phrost_sema::ReturnBranch::CallbackResult { parameter } => {
             format!("what the callable at {parameter} returns")
         }

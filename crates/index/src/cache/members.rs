@@ -623,9 +623,10 @@ fn write_branch(out: &mut Writer<'_>, branch: ReturnBranch) {
                 out.u8(super::types::absence_tag(*absence))
             });
         }
-        ReturnBranch::ArgumentElements { parameter } => {
+        ReturnBranch::ArgumentElements { parameter, keyed } => {
             out.u8(4);
             out.u32(u32::from(parameter));
+            out.u8(u8::from(keyed));
         }
         ReturnBranch::ArgumentKeys { parameter } => {
             out.u8(7);
@@ -666,9 +667,15 @@ fn write_branch(out: &mut Writer<'_>, branch: ReturnBranch) {
             out.u32(u32::from(parameter));
             out.u32(u32::from(column));
         }
-        ReturnBranch::CallbackResults { parameter } => {
+        ReturnBranch::CallbackResults {
+            parameter,
+            keyed_by,
+        } => {
             out.u8(5);
             out.u32(u32::from(parameter));
+            out.option(keyed_by.as_ref(), |out, keyed_by| {
+                out.u32(u32::from(*keyed_by))
+            });
         }
         ReturnBranch::CallbackResult { parameter } => {
             out.u8(6);
@@ -719,10 +726,15 @@ fn read_branch(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Return
             evaluated: input.u8()? != 0,
         }),
         4 => Some(ReturnBranch::ArgumentElements {
+            // In the writer's order, for the reason the branch above states.
             parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+            keyed: input.u8()? != 0,
         }),
         5 => Some(ReturnBranch::CallbackResults {
             parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+            keyed_by: input
+                .option(Reader::u32)?
+                .map(|position| u16::try_from(position).unwrap_or(u16::MAX)),
         }),
         6 => Some(ReturnBranch::CallbackResult {
             parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),

@@ -5668,3 +5668,17 @@ three `GlobResource` findings on Symfony that an earlier note put down to the ba
 position were this -- its keys come from `array_fill_keys(glob(...))`, and they are strings. Gone,
 and nothing else moved on six projects; ten assignments on the reference project are typed where
 they were `array`.
+
+**A branch that keeps the argument's keys was read as a list, and a list answers `int` for a key --
+so the reduction lied rather than blurred.** `array_reverse`, `array_slice`, `array_unique` and
+`array_map` over one array write `array<K, V>` beside the `list<V>` a list argument picks, and both
+reduced to `ArgumentElements` -- a container of the elements, rendered `V[]` and keyed by `int`
+whenever anything asked. `foreach (array_reverse($scores) as $name => $score)` then handed a string
+parameter an integer under `strict_types`. The shape carries whether some branch keeps the key now,
+and so does `CallbackResults`; the result is keyed as the argument was, and a list argument is keyed
+by `int` either way. `array_map` over _several_ arrays renumbers, which its declaration cannot say,
+so the key is taken only for a call that mapped the one array. The form is CLAUDE.md §8.1's "two
+spellings collapsing into one": `list<V>` and `array<K, V>` met in one shape at lowering, and no
+care in the reader could tell them apart afterwards. Nothing moved on six projects -- the keys are
+read mostly as array keys and echoed -- and `iterator_to_array` over a `Traversable<string, Row>`
+reads `array<string, Row>` where it read `Row[]`.

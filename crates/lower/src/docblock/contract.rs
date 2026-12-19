@@ -421,7 +421,12 @@ impl Lowerer<'_, '_> {
             .iter()
             .all(|leaf| self.keyed_as(document, text, params, leaf, templates, parameter))
         {
-            return Some(phrost_hir::ReturnBranchData::ArgumentElements { parameter });
+            // Keyed as the argument was where some leaf names a key at all -- which, having passed
+            // `keyed_as`, is the parameter's own.
+            let keyed = leaves.iter().any(|leaf| {
+                super::argument_binding::keyed_by_a_template(leaf, text, templates).is_some()
+            });
+            return Some(phrost_hir::ReturnBranchData::ArgumentElements { parameter, keyed });
         }
         let mut keys = None;
         for leaf in leaves {
@@ -518,7 +523,25 @@ impl Lowerer<'_, '_> {
             });
         }
         let parameter = self.bound_by_a_callback_return(document, text, params, held)?;
-        Some(phrost_hir::ReturnBranchData::CallbackResults { parameter })
+        // The container whose keys some leaf keeps, when every leaf that names a key names that
+        // one's -- see `ArgumentElements::keyed`.
+        let mut keyed_by = None;
+        for leaf in leaves {
+            let Some(key) = super::argument_binding::keyed_by_a_template(leaf, text, &templates)
+            else {
+                continue;
+            };
+            let bound = self.bound_by_the_keys(document, text, params, key);
+            if bound.is_none() || keyed_by.is_some_and(|keys| Some(keys) != bound) {
+                keyed_by = None;
+                break;
+            }
+            keyed_by = bound;
+        }
+        Some(phrost_hir::ReturnBranchData::CallbackResults {
+            parameter,
+            keyed_by,
+        })
     }
 
     /// The one parameter whose elements every leaf is keyed by, when each leaf's key is a template

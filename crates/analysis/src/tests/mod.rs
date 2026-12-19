@@ -75,6 +75,7 @@ mod a_key_a_shape_nearly_declares;
 mod a_key_no_key_of_its_container_can_be;
 mod a_key_that_is_not_the_first_argument;
 mod a_key_the_shape_says_may_be_absent;
+mod a_keyed_array_kept_keyed;
 mod a_keyword_written_with_a_slash;
 mod a_kind_guard_on_a_closed_class;
 mod a_label_php_refuses;

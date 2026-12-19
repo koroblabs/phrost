@@ -2553,10 +2553,28 @@ impl IndexView<'_> {
             }
             // The same element, handed back in a container -- `array_values($rows)` is a list of
             // whatever `$rows` held, and the branches disagreed only about how it is keyed.
-            phrost_sema::ReturnBranch::ArgumentElements { parameter } => {
+            //
+            // Keyed as the argument was, where a branch keeps its keys: `array_reverse` or
+            // `array_map` over an `array<string, int>` is keyed by strings, and read as a list every
+            // key was an `int` -- so `foreach (array_reverse($scores) as $name => $score)` handed a
+            // string parameter an integer it never holds. A list argument is keyed by `int` either
+            // way, and one whose keys nothing states stays the list it was read as.
+            phrost_sema::ReturnBranch::ArgumentElements { parameter, keyed } => {
                 let passed = self.argument_held(at, params, parameter)?;
                 let element = self.value_contained(at.offset, at.hir, &passed)?;
-                Some(Held::ListOf(Box::new(element)))
+                let key = keyed
+                    .then(|| self.iteration_key_of_held(at.offset, at.hir, &passed))
+                    .flatten()
+                    .filter(|key| {
+                        self.kind_of_held(at.hir, key) != Some(phrost_model::BuiltinTy::Int)
+                    });
+                Some(match key {
+                    Some(key) => Held::MapOf {
+                        key: Box::new(key),
+                        value: Box::new(element),
+                    },
+                    None => Held::ListOf(Box::new(element)),
+                })
             }
             // Whatever was passed, in a container: `array_fill(0, 3, 'value')` is a list of strings.
             // Read exactly as the bare template is, so a spread, a record and a left-out argument
@@ -2659,9 +2677,37 @@ impl IndexView<'_> {
             // A container of what the callback gives back. Read off the closure written at the call,
             // because that is the only place the type appears: `array_map` says its result is made
             // of `U` and nothing in the declaration can say what `U` is.
-            phrost_sema::ReturnBranch::CallbackResults { parameter } => {
+            //
+            // Keyed as the mapped array was, where a branch keeps its keys and the call mapped that
+            // array alone -- PHP renumbers when it is handed several, which `array_map`'s declaration
+            // cannot say. A string-keyed array mapped and read as a list put an `int` in every
+            // `foreach` key over the result.
+            phrost_sema::ReturnBranch::CallbackResults {
+                parameter,
+                keyed_by,
+            } => {
                 let written = at.written_argument(params, parameter)?;
-                Some(Held::ListOf(Box::new(self.callback_held(at, written)?)))
+                let element = self.callback_held(at, written)?;
+                let key = keyed_by
+                    .filter(|&keys| {
+                        at.arity() == Some(keys + 1)
+                            && matches!(
+                                at.written_arguments_from(params, keys).as_slice(),
+                                [(_, false)]
+                            )
+                    })
+                    .and_then(|keys| self.argument_held(at, params, keys))
+                    .and_then(|passed| self.iteration_key_of_held(at.offset, at.hir, &passed))
+                    .filter(|key| {
+                        self.kind_of_held(at.hir, key) != Some(phrost_model::BuiltinTy::Int)
+                    });
+                Some(match key {
+                    Some(key) => Held::MapOf {
+                        key: Box::new(key),
+                        value: Box::new(element),
+                    },
+                    None => Held::ListOf(Box::new(element)),
+                })
             }
             // The same, handed back as itself: every `reduce` gives out what its callback produced.
             phrost_sema::ReturnBranch::CallbackResult { parameter } => {

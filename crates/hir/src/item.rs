@@ -1170,6 +1170,11 @@ pub enum ReturnBranchData {
     /// about the container: what the branches agree on is what comes out of it.
     ArgumentElements {
         parameter: u16,
+        /// Some branch is keyed by the parameter's own key -- `array_reverse`'s `array<K, V>` beside
+        /// its `list<V>`, `array_map`'s `array<K, U>`. The list branches of those declarations are
+        /// picked for a list argument, so what keys the result is what keyed the argument, where
+        /// `array_values`' lone `list<V>` renumbers whatever it was given.
+        keyed: bool,
     },
     /// Whatever one parameter was passed, in a container of its own: `@param T $value` with
     /// `@return list<T>`.
@@ -1254,6 +1259,9 @@ pub enum ReturnBranchData {
     /// written at the call, in the closure -- so the reader reads the closure's own return type.
     CallbackResults {
         parameter: u16,
+        /// The container parameter whose keys some branch keeps -- `array_map`'s `array<K, U>` over
+        /// `array<K, V> $array`. See [`Self::ArgumentElements::keyed`].
+        keyed_by: Option<u16>,
     },
     /// The same, without the container: `@param callable(I, V): R $callback` with `@return R`.
     ///

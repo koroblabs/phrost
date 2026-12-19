@@ -604,7 +604,7 @@ impl IndexView<'_> {
                     _ => element,
                 })
             }
-            phrost_sema::ReturnBranch::ArgumentElements { parameter } => {
+            phrost_sema::ReturnBranch::ArgumentElements { parameter, .. } => {
                 let element = self.element_of_held(offset, hir, &written(parameter)?)?;
                 Some(Held::ListOf(Box::new(element)))
             }

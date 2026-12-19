@@ -323,6 +323,8 @@ pub enum ReturnBranch {
     /// The same element, back in a container of its own -- `array_values` and its neighbours.
     ArgumentElements {
         parameter: u16,
+        /// See `phrost_hir::ReturnBranchData::ArgumentElements`.
+        keyed: bool,
     },
     /// Whatever one parameter was passed, in a container of its own -- `array_fill`. See
     /// `phrost_hir::ReturnBranchData::ArgumentTypes`.
@@ -371,6 +373,8 @@ pub enum ReturnBranch {
     /// A container of whatever the callable at this position gives back -- `array_map`.
     CallbackResults {
         parameter: u16,
+        /// See `phrost_hir::ReturnBranchData::CallbackResults`.
+        keyed_by: Option<u16>,
     },
     /// Whatever the callable at this position gives back -- every `reduce`.
     CallbackResult {

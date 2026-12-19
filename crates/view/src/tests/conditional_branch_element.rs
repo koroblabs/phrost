@@ -152,7 +152,7 @@ class Caller
         ],
         expect![[r#"
             the container
-            - Row[]
+            - array<string, Row>
             its element
             - App\Row
         "#]],
