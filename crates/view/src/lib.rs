@@ -54,6 +54,7 @@ mod declared_inputs;
 mod deprecated_uses;
 mod discarded_results;
 mod dispatched;
+mod doc_contradictions;
 mod docblock_names;
 mod documentable;
 mod documentation;
@@ -174,6 +175,7 @@ pub use self::{
     deprecated_uses::{DeprecatedKind, DeprecatedUse},
     discarded_results::DiscardedResult,
     dispatched::DispatchSite,
+    doc_contradictions::{DocContradiction, DocContradictionKind},
     documentable::{Documentable, DocumentedParam},
     documentation::{
         BodyRef, Docblock, DocblockScope, DocumentedDeclaration, DocumentedItem,

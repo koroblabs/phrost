@@ -5202,3 +5202,29 @@ reference project -2, psl unmoved, nothing new anywhere. Of the 83, 62 are `poss
 replace over an unknown subject also hands back a `null` on a PCRE failure, and PHPStan's benevolent
 union does not report that one either. One is a loss rather than that shape -- `mb_convert_encoding`
 over a `mixed` string in getid3 kept its `false` and now reads `mixed`.
+
+## A docblock type its hint rules out
+
+`@param string $a` over `int $a` describes a function that does not exist: PHP refuses every string
+at the door. Which type the body sees was already settled -- the hint, whenever the docblock does
+not refine it -- so nothing was _wrong_ in phrost's answers; the documentation was, and nothing said
+so. `doc-contradicts-hint` (on by default, PHPStan's "PHPDoc tag @param ... is incompatible with
+native type") reports a `@param` or `@return` every alternative of which the hint refuses, judged
+strictly -- a docblock is a type, not a call, so weak mode's `'5'` to `5` is not a fit. One
+alternative the hint takes is enough to stay quiet, since the judgement reads a union on the value's
+side as "every operand must fit", which is the wrong question here: the docblock is taken apart
+first (`Alternative`, with `?T` split into `T` and `null`).
+
+Two shapes were false on the corpora and are out by rule rather than by count: `@return void` over
+`: void` (181 on Laravel alone -- `void` holds no value, so "no value is both" was true and said
+nothing; over `void` or `never` only a docblock naming something to return contradicts), and a
+variadic `Type ...$types` documented as `@param array<int, Type>`, which describes the array the
+body sees while the hint describes each element. What is left on six projects is one finding, a
+Symfony fixture written wrong on purpose (`RejectedCandidateDocDummy`).
+
+The second rule is the conformance suite's style gap, `?string $name` documented `@param string`:
+`doc-param-omits-null`, asked for. Whether the docblock admits `null` is read off its spelling, not
+asked of the judgement, which answers for what a value may be _passed as_ and takes a `null` into
+`string[]`. It cannot see `@param list<int>` over `?array`: lowering puts the hint's null back into
+a docblock that says what a container holds (`keeping_the_null`), so the written type is gone before
+any check reads it -- and PHPStan and phpantom both miss that case too.

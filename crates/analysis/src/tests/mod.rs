@@ -45,6 +45,7 @@ mod a_declared_non_empty_string;
 mod a_decode_the_caller_left_lenient;
 mod a_default_its_type_does_not_admit;
 mod a_docblock_a_comment_stands_under;
+mod a_docblock_contradicting_its_hint;
 mod a_docblock_naming_nothing;
 mod a_docblock_the_framework_publishes;
 mod a_documented_callbacks_parameter;

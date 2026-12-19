@@ -372,6 +372,35 @@ impl IndexView<'_> {
         Compatibility::new(self.skeleton.types(), &classes, true).fit_described(&value, &expected)
     }
 
+    /// Whether a type written in this file fits another written beside it, with no conversion
+    /// admitted -- for comparing a docblock with the hint it sits over, which is two types and no
+    /// call.
+    pub(crate) fn fit_written_strictly(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        value: TypeRefId,
+        expected: TypeRefId,
+    ) -> Fit {
+        let classes = Classes(self);
+        let value = self.describe_written(offset, hir, value);
+        let expected = self.describe_written(offset, hir, expected);
+        Compatibility::new(self.skeleton.types(), &classes, true).fit_described(&value, &expected)
+    }
+
+    /// Whether `null` fits a type written in this file.
+    pub(crate) fn null_fits_written(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        expected: TypeRefId,
+    ) -> Fit {
+        let classes = Classes(self);
+        let expected = self.describe_written(offset, hir, expected);
+        Compatibility::new(self.skeleton.types(), &classes, true)
+            .fit_described(&ValueTy::Builtin(phrost_model::BuiltinTy::Null), &expected)
+    }
+
     /// What a held value looks like to the judgement.
     ///
     /// Anything this cannot express becomes [`ValueTy::Unknown`], which is never a finding. That is

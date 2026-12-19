@@ -1,0 +1,69 @@
+//! A docblock type the native hint beside it rules out, and a parameter's docblock that leaves out
+//! the null its hint takes. See [`doc_contradictions`](phrost_view::IndexView::doc_contradictions).
+//!
+//! The first is reported by default: a docblock no call can honour is a mistake in one that was
+//! written, the way [`super::docblocks`]'s redundant type is. The second is a house standard --
+//! the hint already holds the null to the body, so nothing reads the narrower docblock -- and is
+//! named in `phrost.toml` by a project that wants its docblocks complete.
+
+use phrost_view::{DocContradictionKind, IndexView};
+
+use super::{Check, Diagnostic, Severity};
+
+pub(crate) const DOC_CONTRADICTS_HINT: &str = "doc-contradicts-hint";
+pub(crate) const DOC_PARAM_OMITS_NULL: &str = "doc-param-omits-null";
+
+pub(super) struct DocContradictsHint;
+
+pub(super) struct DocParamOmitsNull;
+
+impl Check for DocContradictsHint {
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.doc_contradictions() {
+            if found.kind != DocContradictionKind::RuledOut {
+                continue;
+            }
+            let tag = match &found.parameter {
+                Some(name) => format!("@param {} ${name}", found.doc),
+                None => format!("@return {}", found.doc),
+            };
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: DOC_CONTRADICTS_HINT,
+                message: format!(
+                    "{tag} contradicts the native {}: no value is both",
+                    found.native
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
+
+impl Check for DocParamOmitsNull {
+    fn asked_for(&self) -> Option<&'static str> {
+        Some(DOC_PARAM_OMITS_NULL)
+    }
+
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.doc_contradictions() {
+            let (DocContradictionKind::OmitsNull, Some(name)) = (found.kind, &found.parameter)
+            else {
+                continue;
+            };
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: DOC_PARAM_OMITS_NULL,
+                message: format!(
+                    "@param {} ${name} leaves out the null the native {} takes",
+                    found.doc, found.native
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}

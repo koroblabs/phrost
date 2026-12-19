@@ -28,6 +28,7 @@ pub(crate) mod collision;
 pub(crate) mod context;
 pub(crate) mod deprecated;
 pub(crate) mod discarded;
+mod doc_contradictions;
 pub(crate) mod docblocks;
 pub(crate) mod early_reads;
 pub(crate) mod foreach;
@@ -297,6 +298,8 @@ const SEMANTIC: &[&dyn Check] = &[
     &context::OutOfContext,
     &impossible::ImpossibleUse,
     &impossible_instanceof::ImpossibleInstanceof,
+    &doc_contradictions::DocContradictsHint,
+    &doc_contradictions::DocParamOmitsNull,
     &offsets::BadStringOffset,
     &sealed::SealedParent,
     &twice::TwiceDeclared,
