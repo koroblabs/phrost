@@ -365,11 +365,7 @@ impl IndexView<'_> {
             .iter()
             .map(|arm| self.declares(hir, arm, key.as_str()))
             .collect::<Vec<_>>();
-        // An empty arm only speaks where another arm names the key. `array{a: string}|array{}` is
-        // "the whole thing, or nothing" and reading `a` off it is the read this check exists for --
-        // while a key *no* arm declares is a shape that may simply be incomplete, which is the
-        // position `misspelt-key` answers under and which the empty arm must not overturn.
-        let named = said.iter().any(|arm| matches!(arm, Declares::Always));
+        let named = Self::names_the_key(&said);
         said.iter()
             .find_map(|arm| match arm {
                 Declares::Nothing if named => Some(Absence::EveryKey),
@@ -398,6 +394,51 @@ impl IndexView<'_> {
         ];
         matches!(&base.root, phrost_body::PathRoot::Local(name)
             if SUPERGLOBALS.contains(&name.as_str()))
+    }
+
+    /// Whether an empty arm speaks about `key`: another arm names it.
+    ///
+    /// `array{a: string}|array{}` is "the whole thing, or nothing" and reading `a` off it is the
+    /// read `possibly-absent-key` exists for -- while a key *no* arm declares is a shape that may
+    /// simply be incomplete, which is the position `misspelt-key` answers under and which the empty
+    /// arm must not overturn.
+    fn names_the_key(said: &[Declares]) -> bool {
+        said.iter().any(|arm| matches!(arm, Declares::Always))
+    }
+
+    /// Whether a guard proving `key` is held may drop a container type's empty arms: one of them is
+    /// there, and another names the key -- the empty arm is then the one that holds none of what
+    /// the declaration lists, as [`Self::names_the_key`] reads it for the check.
+    pub(crate) fn empty_arm_speaks(
+        &self,
+        at: phrost_model::TextSize,
+        hir: &phrost_hir::FileHir,
+        held: &crate::resolve::Held,
+        key: &str,
+    ) -> bool {
+        let Some(operands) = self.union_operands(at, hir, held) else {
+            return false;
+        };
+        let said = operands
+            .iter()
+            .map(|operand| self.declares(hir, &operand.held, key))
+            .collect::<Vec<_>>();
+        // An optional field names the key as surely as a required one: `array{}|array{0: string,
+        // 1?: string}` is a declaration that lists what may be there, and the empty arm is the one
+        // that holds none of it.
+        said.iter().any(|arm| matches!(arm, Declares::Nothing))
+            && said
+                .iter()
+                .any(|arm| matches!(arm, Declares::Always | Declares::Optional))
+    }
+
+    /// Whether one arm of a container's type is the empty shape.
+    pub(crate) fn declares_nothing(
+        &self,
+        hir: &phrost_hir::FileHir,
+        held: &crate::resolve::Held,
+    ) -> bool {
+        matches!(self.declares(hir, held, ""), Declares::Nothing)
     }
 
     /// What one arm of a container's type says about a key.

@@ -651,6 +651,20 @@ impl IndexView<'_> {
                     kept.then_some(operand.held)
                 })
             }
+            // `isset($m[1])` that held: the sentinels go, as for any path a test reads through, and
+            // so does an `array{}` beside an arm that names the key -- the arm
+            // `possibly-absent-key` reports a read for.
+            PathRoot::HoldsKey { of, at, key } => {
+                let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
+                let held =
+                    self.without_sentinels(*at, hir, held, phrost_body::Refused::TheSentinels)?;
+                match self.empty_arm_speaks(*at, hir, &held, key.as_str()) {
+                    true => self.narrowed_union(offset, hir, held, &|operand| {
+                        (!self.declares_nothing(hir, &operand.held)).then_some(operand.held)
+                    }),
+                    false => held,
+                }
+            }
             PathRoot::KeyOf { of, at, container } => {
                 let budget = budget.checked_sub(1)?;
                 let held = self.resolve_path(*at, hir, of, budget)?;

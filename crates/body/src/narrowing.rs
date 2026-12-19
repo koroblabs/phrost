@@ -577,17 +577,23 @@ impl Scope {
         };
 
         match (taken, skipped) {
-            (
-                Proved::NotNull { of, refused: taken },
-                Proved::NotNull {
-                    refused: skipped, ..
-                },
-            ) => Some(Proved::NotNull {
-                of,
-                // The weaker of the two claims, which is the one both paths make.
-                refused: taken.weaker_of(skipped),
-            }),
-            _ => None,
+            (Proved::HoldsKey { of, key }, Proved::HoldsKey { key: other, .. }) if key == other => {
+                Some(Proved::HoldsKey { of, key })
+            }
+            // A key held on one path and not the other leaves what both said about the container.
+            (taken, skipped) => match (taken.sentinels_only(), skipped.sentinels_only()) {
+                (
+                    Proved::NotNull { of, refused: taken },
+                    Proved::NotNull {
+                        refused: skipped, ..
+                    },
+                ) => Some(Proved::NotNull {
+                    of,
+                    // The weaker of the two claims, which is the one both paths make.
+                    refused: taken.weaker_of(skipped),
+                }),
+                _ => None,
+            },
         }
     }
 
@@ -2010,6 +2016,14 @@ pub(crate) enum Proved {
         refused: Refused,
         kinds: &'static [phrost_model::BuiltinTy],
     },
+    /// `isset($m[1])` or `!empty($m['name'])` that held, about `$m`: the container is there and
+    /// is not a sentinel, as [`Self::NotNull`] says of anything a tested path is reached through --
+    /// and it holds that key, so an `array{}` beside a shape that names it is gone. See
+    /// [`PathRoot::HoldsKey`](crate::PathRoot::HoldsKey).
+    HoldsKey {
+        of: ValuePath,
+        key: phrost_model::Name,
+    },
     /// `is_string($box->value)` about `$box`: which of the classes the value may be have a
     /// property of that kind. A union of classes told apart by what a property holds, read the way
     /// a tagged union is. See [`PathRoot::MemberKind`](crate::PathRoot::MemberKind).
@@ -2228,11 +2242,24 @@ impl Proved {
         }
     }
 
+    /// The claim with a held key forgotten: what `isset($m[1])` says of `$m` once the key is not
+    /// what is being agreed on -- the sentinels are gone, as for any path reached through.
+    fn sentinels_only(self) -> Self {
+        match self {
+            Self::HoldsKey { of, .. } => Self::NotNull {
+                of,
+                refused: Refused::TheSentinels,
+            },
+            other => other,
+        }
+    }
+
     /// The value this claim is about, as its own path says -- which may be another claim's root.
     fn subject(&self) -> Option<&ValuePath> {
         match self {
             Self::Class { of, .. }
             | Self::NotNull { of, .. }
+            | Self::HoldsKey { of, .. }
             | Self::NotEmptyString { of, .. }
             | Self::Null { of, .. }
             | Self::NotClass { of, .. }
@@ -2291,6 +2318,7 @@ impl Proved {
             Self::TypeName { literal, holds, .. } => Self::TypeName { of, literal, holds },
             Self::NoneOfKinds { refused, kinds, .. } => Self::NoneOfKinds { of, refused, kinds },
             Self::KeyOf { container, .. } => Self::KeyOf { of, container },
+            Self::HoldsKey { key, .. } => Self::HoldsKey { of, key },
             Self::ElementOf { container, .. } => Self::ElementOf { of, container },
             Self::NotIdenticalTo { literal, .. } => Self::NotIdenticalTo { of, literal },
             Self::LooselyEqualTo { literal, .. } => Self::LooselyEqualTo { of, literal },
@@ -2361,6 +2389,11 @@ impl Proved {
                 of: Box::new(of),
                 at,
                 refused,
+            },
+            Self::HoldsKey { of, key } => PathRoot::HoldsKey {
+                of: Box::new(of),
+                at,
+                key,
             },
             Self::NotEmptyString { of, like } => PathRoot::NotEmptyString {
                 of: Box::new(of),
@@ -4095,6 +4128,7 @@ fn rules_out_null(proved: &Proved) -> bool {
     match proved {
         Proved::Class { .. }
         | Proved::NotNull { .. }
+        | Proved::HoldsKey { .. }
         | Proved::NoneOfKinds { .. }
         | Proved::OneOfClasses { .. } => true,
         Proved::Kind { kind, holds, .. } => {
@@ -4423,6 +4457,23 @@ fn proved_directly(
         // to other gaps the extra precision reached. Re-measured with those closed it was the other
         // way round: `if (empty($comment->comment_ID)) { return; }` is how WordPress guards what
         // `get_comment()` may not have found, and reading it took 190 findings off that corpus.
+        // The same, where the tested path is a key written on the subject itself: the container is
+        // not only there but holds that key, which tells the arms of a union of shapes apart.
+        ExprData::NullTest { value, kind, .. }
+            if !positive
+                && kind.reads_through_null()
+                && let ExprData::Index {
+                    base,
+                    key: Some(key),
+                    ..
+                } = hir.expr(*value)
+                && subject.wrote(hir, *base) =>
+        {
+            Some(Proved::HoldsKey {
+                of: path_of(hir, *base)?,
+                key: key.clone(),
+            })
+        }
         ExprData::NullTest { value, kind, .. }
             if !positive
                 && kind.reads_through_null()

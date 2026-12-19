@@ -595,6 +595,15 @@ pub enum PathRoot {
         kind: phrost_model::BuiltinTy,
         holds: bool,
     },
+    /// `isset($m[1])` that held, about `$m`: [`Self::NotNull`] with the sentinels refused, and of
+    /// a union of shapes only the arms that may hold `key`. An `array{}` goes where another arm
+    /// names the key, which is the condition `possibly-absent-key` reports the read under -- one
+    /// rule for when the empty arm speaks, read by the check and by the guard alike.
+    HoldsKey {
+        of: Box<ValuePath>,
+        at: phrost_model::TextSize,
+        key: Name,
+    },
     /// A key the container was just found to hold: `array_key_exists($key, $map)`,
     /// `isset($map[$key])`. Of the kind the container's keys are -- read where the types are,
     /// because that is a question about the container's declaration.
@@ -807,6 +816,7 @@ impl PathRoot {
             | Self::OfTypeName { of, at, .. }
             | Self::NoneOfKinds { of, at, .. }
             | Self::KeyOf { of, at, .. }
+            | Self::HoldsKey { of, at, .. }
             | Self::ElementOf { of, at, .. }
             | Self::NotIdenticalTo { of, at, .. }
             | Self::LooselyEqualTo { of, at, .. }

@@ -1766,6 +1766,11 @@ impl Scope {
     pub(crate) fn otherwise_of(proved: crate::narrowing::Proved, from: TextSize) -> Otherwise {
         match proved {
             crate::narrowing::Proved::NotNull { refused, .. } => Otherwise::NotNull { refused },
+            // The key is the container's declaration's to read, so the path around a write keeps
+            // the half this vocabulary has a word for.
+            crate::narrowing::Proved::HoldsKey { .. } => Otherwise::NotNull {
+                refused: crate::path::Refused::TheSentinels,
+            },
             // Only the bare claim: what a needle holds is read off its text, which this vocabulary
             // does not carry.
             crate::narrowing::Proved::NotEmptyString { like: None, .. } => {

@@ -63,6 +63,7 @@ impl IndexView<'_> {
                 (std::borrow::Cow::Owned(bound.value), at)
             }
             PathRoot::NotNull { of, at, .. }
+            | PathRoot::HoldsKey { of, at, .. }
             | PathRoot::NotEmptyString { of, at, .. }
             | PathRoot::Null { of, at, .. } => (std::borrow::Cow::Borrowed(&**of), *at),
             // `$c ? $this->getStorage('node') : NULL`. One operand carrying the whole value is

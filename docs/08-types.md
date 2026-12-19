@@ -5480,3 +5480,16 @@ answer the code never tests, and PHPStan reports the reference project's. Two ed
 `isset($m[1])` does not drop `array{}` from the union (Symfony's `ResolveBindingsPass`), and
 `assertSame(1, preg_match(...))` cannot be read without a literal integer type, which the template
 `=ExpectedType` would have to carry -- two test files on the reference project.
+
+**A guard on one key settles the others only if it is read about the container, not the slot.**
+`if (!isset($m[1])) continue;` above `$m[0]` -- the shape every `preg_match` caller with an optional
+group writes -- proved `$m[1]` not null and `$m` not a sentinel, and left `array{}` in the union, so
+the read of `[0]` was reported as possibly absent with a guard in plain view. `Proved::HoldsKey` is
+the container claim: the sentinels go as before, and so does an empty arm beside an arm that lists
+the key, required or optional -- the empty arm is then the one holding none of what the declaration
+lists. A key no arm lists leaves the empty arm alone, the same position `possibly-absent-key` takes
+about a shape that may be incomplete. Two joins had to learn it, both through `sentinels_only`: two
+paths that both found the key keep it, and one that found it beside one that only refused the
+sentinels keeps what both said. `array_key_exists('k', $m)` is not read yet, because a body has no
+literal's text and the string key has no other spelling there. Corpora: one finding gone, Symfony's
+`ResolveBindingsPass`, the site that found it.
