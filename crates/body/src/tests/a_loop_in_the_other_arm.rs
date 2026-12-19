@@ -30,9 +30,10 @@ function f(string $term, bool $plus): void
     );
 }
 
-/// After the `if` the loop may have run, and position is still the rule there.
+/// After the `if` the loop may have run, and may not -- the arm was skipped, or the list was empty
+/// -- so the name is the loop's element or what it held before.
 #[test]
-fn after_the_if_the_loop_is_still_the_latest_binding() {
+fn after_the_if_the_loop_joins_what_the_name_held_before() {
     check(
         r#"<?php
 function f(string $term, bool $plus): void
@@ -47,6 +48,6 @@ function f(string $term, bool $plus): void
 }
 "#,
         "term",
-        expect!["explode()[element]"],
+        expect!["explode()[element] or $term before"],
     );
 }

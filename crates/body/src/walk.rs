@@ -491,10 +491,18 @@ pub(crate) fn visit_foreach_bindings(
                 let holds = |branch: IdSlice<StmtId>| {
                     branch_range(hir, branch).is_some_and(|range| range.contains_inclusive(offset))
                 };
-                if !holds(*else_branch) {
+                // And an arm that always leaves, which the position is not in, bound nothing on the
+                // way there either -- the rule a write in it already follows. Laravel's
+                // `withPivotValue($column, $value = null)` loops `foreach ($column as $name =>
+                // $value)` inside an `is_array` arm that returns, and the `@param mixed $value`
+                // below it read as the loop's `string`.
+                let reaches = |branch: IdSlice<StmtId>| {
+                    holds(branch) || !leaves(hir, branch, false, &|_, _| false)
+                };
+                if !holds(*else_branch) && reaches(*then_branch) {
                     visit_foreach_bindings(hir, *then_branch, offset, visit);
                 }
-                if !holds(*then_branch) {
+                if !holds(*then_branch) && reaches(*else_branch) {
                     visit_foreach_bindings(hir, *else_branch, offset, visit);
                 }
             }

@@ -552,6 +552,28 @@ pub fn bound_on_some_path(
     })
 }
 
+/// What a loop's value binding holds at `offset`: the element inside the loop, and past it the
+/// element or whatever the name held before -- the loop may not have run. `$value` beside an `int
+/// $value` parameter and a `foreach ($column as $value)` behind an `if` read as only the element,
+/// which is the confident answer the code does not give.
+fn after_the_loop(
+    element: ValuePath,
+    at: TextSize,
+    loop_range: phrost_model::TextRange,
+    offset: TextSize,
+    name: Name,
+) -> ValuePath {
+    if offset <= loop_range.end() {
+        return element;
+    }
+    ValuePath::of(PathRoot::MaybeWritten {
+        writes: vec![crate::path::WriteSite { value: element, at }],
+        otherwise: Otherwise::Unproved,
+        read: Box::new(ValuePath::of(PathRoot::Local(name))),
+        before: loop_range.start(),
+    })
+}
+
 /// Every local bound at `offset`, nearest scope first.
 ///
 /// What completion after a `$` offers. Names only: a type is a separate question and most of these
@@ -740,11 +762,12 @@ impl Scope {
             hir.body(self.body()).statements,
             offset,
             &mut |hir, binding| {
-                let (subject, key, value, annotated) = (
+                let (subject, key, value, annotated, loop_range) = (
                     binding.subject,
                     binding.key,
                     binding.value,
                     binding.annotated,
+                    binding.loop_range,
                 );
                 if let Some(key) = key
                     && bound_by(hir, key).is_some_and(|bound| binds_whole(bound, name))
@@ -809,7 +832,12 @@ impl Scope {
                             path
                         }),
                     };
-                    best = Some((at, held));
+                    best = Some((
+                        at,
+                        held.zip(bound_by(hir, value)).map(|(held, bound)| {
+                            after_the_loop(held, at, loop_range, offset, bound.name().clone())
+                        }),
+                    ));
                 }
             },
         );
