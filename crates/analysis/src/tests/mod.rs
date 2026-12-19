@@ -140,6 +140,7 @@ mod a_static_return_of_another_class;
 mod a_subscript_of_a_nullable;
 mod a_subscript_that_is_a_lookup;
 mod a_subscript_write_is_an_offset_set;
+mod a_table_keyed_by_a_list;
 mod a_tag_no_tool_reads;
 mod a_tagged_column_and_a_count_in_a_list;
 mod a_template_a_trait_declares;

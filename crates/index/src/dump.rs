@@ -727,6 +727,16 @@ fn render_branch(skeleton: &crate::ProjectSkeleton, branch: &phrost_sema::Return
                 "a container keyed by what argument {keys} holds, of what argument {values} holds"
             )
         }
+        phrost_sema::ReturnBranch::KeyedTypes { keys, value } => {
+            format!(
+                "a container keyed by what argument {keys} holds, of whatever argument {value} is"
+            )
+        }
+        phrost_sema::ReturnBranch::FlippedElements { parameter } => {
+            format!(
+                "a container keyed by what argument {parameter} holds, of what names each of its slots"
+            )
+        }
         phrost_sema::ReturnBranch::ArgumentKeys { parameter } => {
             format!("a container of what names each slot of argument {parameter}")
         }

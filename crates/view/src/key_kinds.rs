@@ -223,8 +223,11 @@ impl IndexView<'_> {
                     _ => None,
                 }
             }
+            // A table built here is keyed by what some argument held, and a string that held a
+            // number was stored as an integer: `array_flip(['7', '12'])` is keyed by `7` and `12`.
+            // An integer stays one, so only that half is a statement about the keys.
             Held::MapOf { key, .. } => match key.as_ref() {
-                Held::Builtin(builtin) => of_builtin(*builtin),
+                Held::Builtin(BuiltinTy::Int) => Some(KeyKind::Int),
                 _ => None,
             },
             _ => None,

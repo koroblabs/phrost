@@ -1193,6 +1193,24 @@ pub enum ReturnBranchData {
         keys: u16,
         values: u16,
     },
+    /// A container keyed by the elements of one parameter and holding whatever another was passed:
+    /// `@param array<K> $keys` and `@param V $value` with `@return array<K, V>`.
+    ///
+    /// `array_fill_keys`, which is [`Self::CombinedElements`] with the value half read the way
+    /// [`Self::ArgumentTypes`] reads it -- the argument's own type, not what it holds. Neither of
+    /// those could say it: one binds the value by an element and the other states only an `int` key.
+    KeyedTypes {
+        keys: u16,
+        value: u16,
+    },
+    /// A container keyed by what a container parameter holds and holding what names each of its
+    /// slots: `@param array<K, V> $array` with `@return array<V, K>`.
+    ///
+    /// `array_flip`. Read as [`Self::ArgumentKeys`] -- which binds the same `K` -- it was a list of
+    /// the keys, so `array_flip($names)` claimed `int` keys where every one is a name.
+    FlippedElements {
+        parameter: u16,
+    },
     /// A container of the *keys* of a container parameter: `@param array<K, V> $array` with
     /// `@return list<K>`.
     ///

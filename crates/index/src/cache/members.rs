@@ -652,6 +652,15 @@ fn write_branch(out: &mut Writer<'_>, branch: ReturnBranch) {
             out.u32(u32::from(keys));
             out.u32(u32::from(values));
         }
+        ReturnBranch::KeyedTypes { keys, value } => {
+            out.u8(17);
+            out.u32(u32::from(keys));
+            out.u32(u32::from(value));
+        }
+        ReturnBranch::FlippedElements { parameter } => {
+            out.u8(18);
+            out.u32(u32::from(parameter));
+        }
         ReturnBranch::ArgumentColumn { parameter, column } => {
             out.u8(8);
             out.u32(u32::from(parameter));
@@ -773,6 +782,13 @@ fn read_branch(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Return
         16 => Some(ReturnBranch::ListOf(Box::new(read_branch(
             input, interner,
         )?))),
+        17 => Some(ReturnBranch::KeyedTypes {
+            keys: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+            value: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+        }),
+        18 => Some(ReturnBranch::FlippedElements {
+            parameter: u16::try_from(input.u32()?).unwrap_or(u16::MAX),
+        }),
         _ => None,
     }
 }

@@ -335,6 +335,17 @@ pub enum ReturnBranch {
         keys: u16,
         values: u16,
     },
+    /// Keyed by one parameter's elements and holding whatever another was passed --
+    /// `array_fill_keys`. See `phrost_hir::ReturnBranchData::KeyedTypes`.
+    KeyedTypes {
+        keys: u16,
+        value: u16,
+    },
+    /// Keyed by what a parameter holds and holding its keys -- `array_flip`. See
+    /// `phrost_hir::ReturnBranchData::FlippedElements`.
+    FlippedElements {
+        parameter: u16,
+    },
     /// A container of the *keys* of a container parameter -- `array_keys`.
     ///
     /// The one shape [`Self::ArgumentElements`] cannot express: what binds the template is the

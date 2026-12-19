@@ -66,6 +66,7 @@ impl Lowerer<'_, '_> {
                 conditional,
                 base,
                 &templates,
+                false,
             )?;
             Some(phrost_hir::ContractData::WrittenBack {
                 parameter: u16::try_from(position).ok()?,

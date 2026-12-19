@@ -5651,3 +5651,20 @@ changed is the words of one: Laravel's `datetimeAndPrecisionProvider` merges `{m
 `{userPrecision, grammarPrecision, expected}` and declares `{method, type, user, grammar, expected}`
 -- reported before, as a return of the second row only; now as the merged row, which shows the
 docblock names keys the code never writes.
+
+**A table built from a list is keyed by what the list held, as PHP stores it -- and the three
+builders store it two ways.** `array_fill_keys` and `array_flip` had no branch shape of their own:
+the first read as the declared bare `array`, and the second matched `array_keys`' shape (it binds
+the same `K`) and came back a _list of positions_ -- `int` keys on a table keyed by names. Two
+shapes now, `KeyedTypes` and `FlippedElements`, beside `CombinedElements`; and `array_combine` asked
+its keys argument for a uniform element, which a literal list does not have, so `['tall', 'wide']`
+keyed it by any key -- it reads every slot at once now. Run against PHP 8.6 before writing the rule,
+because the obvious one is wrong: `array_combine` and `array_fill_keys` make a key by way of a
+**string** -- a float is its text (`'1.5'`, but `2`), `true` is `1`, `false` and `null` are `''` --
+which is not how an array literal truncates a float, and `array_flip` stores neither and drops the
+entry with a warning. A string key built from a value may have held a number, which PHP then stored
+as an integer, so `impossible-key` trusts only the integer half of a table built here. Measured: the
+three `GlobResource` findings on Symfony that an earlier note put down to the bare-array key
+position were this -- its keys come from `array_fill_keys(glob(...))`, and they are strings. Gone,
+and nothing else moved on six projects; ten assignments on the reference project are typed where
+they were `array`.

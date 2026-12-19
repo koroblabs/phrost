@@ -356,6 +356,17 @@ impl TypeLowerer<'_> {
                     values: *values,
                 }
             }
+            phrost_hir::ReturnBranchData::KeyedTypes { keys, value } => {
+                phrost_sema::ReturnBranch::KeyedTypes {
+                    keys: *keys,
+                    value: *value,
+                }
+            }
+            phrost_hir::ReturnBranchData::FlippedElements { parameter } => {
+                phrost_sema::ReturnBranch::FlippedElements {
+                    parameter: *parameter,
+                }
+            }
             phrost_hir::ReturnBranchData::ArgumentKeys { parameter } => {
                 phrost_sema::ReturnBranch::ArgumentKeys {
                     parameter: *parameter,

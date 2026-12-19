@@ -473,14 +473,23 @@ impl Lowerer<'_, '_> {
         {
             return None;
         }
+        let templates = super::template::declared_templates(document);
         if let Some(parameter) = self.bound_by_an_element(document, text, params, held) {
-            let templates = super::template::declared_templates(document);
             return self.elements_keyed(document, text, params, leaves, &templates, parameter);
         }
         // The keys of the same parameter -- `array_keys`, whose branches are `non-empty-list<K>` and
-        // `list<K>` and so agree here rather than reaching `elements_branch`.
+        // `list<K>` and so agree here rather than reaching `elements_branch`. Not when the leaf
+        // names its own key: `array_flip`'s `array<V, K>` holds the keys and is keyed by the
+        // elements, which is a table and not a list.
         if let Some(parameter) = self.bound_by_the_keys(document, text, params, held) {
-            return Some(phrost_hir::ReturnBranchData::ArgumentKeys { parameter });
+            if leaves.iter().all(|leaf| {
+                super::argument_binding::keyed_by_a_template(leaf, text, &templates).is_none()
+            }) {
+                return Some(phrost_hir::ReturnBranchData::ArgumentKeys { parameter });
+            }
+            return (self.keyed_by_elements_of(document, text, params, leaves, &templates)
+                == Some(parameter))
+            .then_some(phrost_hir::ReturnBranchData::FlippedElements { parameter });
         }
         // A parameter declared as the template outright -- `array_fill`'s `@param T $value` -- so the
         // container holds whatever the call passed. Before the callback, for the reason a bare
@@ -489,14 +498,49 @@ impl Lowerer<'_, '_> {
         // Not one the parameter may also *produce* (`T|(\Closure(): T)`): a closure passed there
         // would be read as the element rather than what calling it gives. And only keyed by `int`,
         // which is the one keying the reader's container states.
+        //
+        // Keyed by the elements of another parameter instead -- `array_fill_keys`' `array<K, V>`
+        // beside `@param array<K> $keys` and `@param V $value` -- it is a table of those keys to the
+        // value.
         if let Some((parameter, evaluated)) =
             self.bound_by_a_parameter_evaluated(document, text, params, held)
         {
-            return (!evaluated && leaves.iter().all(|leaf| keyed_by_an_int(leaf)))
-                .then_some(phrost_hir::ReturnBranchData::ArgumentTypes { parameter });
+            if evaluated {
+                return None;
+            }
+            if leaves.iter().all(|leaf| keyed_by_an_int(leaf)) {
+                return Some(phrost_hir::ReturnBranchData::ArgumentTypes { parameter });
+            }
+            let keys = self.keyed_by_elements_of(document, text, params, leaves, &templates)?;
+            return (keys != parameter).then_some(phrost_hir::ReturnBranchData::KeyedTypes {
+                keys,
+                value: parameter,
+            });
         }
         let parameter = self.bound_by_a_callback_return(document, text, params, held)?;
         Some(phrost_hir::ReturnBranchData::CallbackResults { parameter })
+    }
+
+    /// The one parameter whose elements every leaf is keyed by, when each leaf's key is a template
+    /// a container parameter's element binds and they all name the same parameter.
+    fn keyed_by_elements_of(
+        &self,
+        document: &mago_phpdoc_syntax::cst::Document<'_>,
+        text: &str,
+        params: lspkit_arena::IdSlice<phrost_hir::ParamId>,
+        leaves: &[&Type<'_>],
+        templates: &[std::borrow::Cow<'_, str>],
+    ) -> Option<u16> {
+        let mut keys = None;
+        for leaf in leaves {
+            let key = super::argument_binding::keyed_by_a_template(leaf, text, templates)?;
+            let bound = self.bound_by_an_element(document, text, params, key)?;
+            if keys.is_some_and(|keys| keys != bound) {
+                return None;
+            }
+            keys = Some(bound);
+        }
+        keys
     }
 
     /// What a conditional type tests its subject against, when it is something a call settles.
@@ -748,6 +792,7 @@ impl Lowerer<'_, '_> {
             conditional,
             base,
             templates,
+            true,
         )?;
         // One link with an ordinary else is an ordinary conditional, and left to that reader. One
         // link and an unreadable rest is worth keeping as a chain: the test it does settle is the
@@ -760,6 +805,14 @@ impl Lowerer<'_, '_> {
 
     /// The links [`Self::test_chain`] reads out of a conditional, however many there are: at least
     /// one, or `None`.
+    ///
+    /// `non_empty` is whether a test for something in the value may be a link. A return's chain
+    /// reads one -- the view takes an unproven one as either branch -- and a `@param-out`'s does
+    /// not: every sort function writes `($array is non-empty-array ? non-empty-array<K, V> :
+    /// array<K, V>)` back, which says the value keeps its type, and keeping the caller's type is
+    /// what a by-reference parameter with nothing read off its tag already does. Read as a
+    /// contract, the key template came back unbound, and `arsort()` after an `array_combine()` of
+    /// operator names made every key an `int`.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn chain_links(
         &mut self,
@@ -770,6 +823,7 @@ impl Lowerer<'_, '_> {
         conditional: &ConditionalType<'_>,
         base: phrost_model::TextSize,
         templates: &[std::borrow::Cow<'_, str>],
+        non_empty: bool,
     ) -> Option<ChainLinks> {
         let mut cases = Vec::new();
         let mut current = conditional;
@@ -824,7 +878,9 @@ impl Lowerer<'_, '_> {
             // ''|array`, which settles nothing here, after two tests that settle every call.
             let Some(test) = self
                 .condition_test(current.target, base, text)
-                .filter(|test| !matches!(test, phrost_hir::ConditionTestData::NonEmpty))
+                .filter(|test| {
+                    non_empty || !matches!(test, phrost_hir::ConditionTestData::NonEmpty)
+                })
             else {
                 if cases.is_empty() {
                     return None;

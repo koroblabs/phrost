@@ -46,7 +46,7 @@ use self::bytes::{Reader, Writer};
 /// Bumping the version is what a change to any stored *shape* requires. Nothing negotiates: an
 /// index that does not match is rebuilt, which costs the two seconds it would have cost anyway.
 const MAGIC: &[u8; 4] = b"phrs";
-const VERSION: u32 = 91;
+const VERSION: u32 = 92;
 
 impl ProjectSkeleton {
     /// Writes the skeleton as bytes, stamped with the build that derived them.

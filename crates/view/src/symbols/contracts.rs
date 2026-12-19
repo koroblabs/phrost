@@ -1405,6 +1405,26 @@ impl IndexView<'_> {
                 }
                 Some(_) => continue,
                 None if self.is_the_absence(&case.then) => absent.push(case.then.clone()),
+                // A test for something in the value answers only yes -- nothing proving it
+                // non-empty is not evidence that it is empty -- so an unproven one is either branch:
+                // its own, or whatever the rest of the chain settles. `reset()` is
+                // `($array is non-empty-list ? V : ($array is non-empty-array ? V : V|false))`, and
+                // an array nothing proves filled is `V|false` through both links, where refusing
+                // the chain read the declaration's `mixed`.
+                None if matches!(case.test, phrost_sema::ConditionTest::NonEmpty)
+                    && !case.negated =>
+                {
+                    let mut picked = vec![case.then.clone()];
+                    picked.extend(self.chain_settled(
+                        at,
+                        params,
+                        &cases[link + 1..],
+                        otherwise,
+                        narrowed,
+                    )?);
+                    picked.extend(absent);
+                    return Some(picked);
+                }
                 None if narrowed.is_none() => {
                     let mut picked =
                         self.chain_split(at, params, &cases[link..], otherwise, case.argument)?;
@@ -2330,6 +2350,71 @@ impl IndexView<'_> {
         }
     }
 
+    /// What keys a container built from `keys`' elements: every slot of that argument at once, as
+    /// PHP stores it, or any key where nothing is known about what it holds. `skips` is
+    /// `array_flip`'s rule, which drops what it cannot store rather than converting it.
+    fn keyed_by_what_holds(
+        &self,
+        at: &CallFacts<'_>,
+        params: &[phrost_sema::ParamRow],
+        keys: u16,
+        skips: bool,
+    ) -> Held {
+        self.argument_held(at, params, keys)
+            .and_then(|keys| self.value_contained(at.offset, at.hir, &keys))
+            .and_then(|held| self.stored_as_key(at, held, skips))
+            .unwrap_or_else(Self::any_key)
+    }
+
+    /// A value as `array_combine` and `array_fill_keys` store it once it is a key, run against PHP
+    /// 8.6 to check: anything that is not an integer becomes a string first, and a string holding a
+    /// number becomes that integer -- so `true` is `1`, `false` and `null` are `''`, and a float is
+    /// whichever its text is (`'1.5'`, but `2`). Not the rule an array literal's key follows, which
+    /// truncates a float. A numeric string no type here can tell apart, which is why a string key
+    /// built this way is not one `impossible-key` trusts. With `skips`, `array_flip`'s rule: what is
+    /// not an integer or a string is left out with a warning, and stores nothing.
+    ///
+    /// Nothing, where nothing is stored; any key, for what is not a scalar at all.
+    fn stored_as_key(&self, at: &CallFacts<'_>, held: Held, skips: bool) -> Option<Held> {
+        use phrost_model::BuiltinTy as B;
+        let string = || Held::Builtin(B::String);
+        if let Some(operands) = self.union_operands(at.offset, at.hir, &held) {
+            let stored = operands
+                .into_iter()
+                .filter_map(|operand| self.stored_as_key(at, operand.held, skips))
+                .collect::<Vec<_>>();
+            return (!stored.is_empty()).then(|| Self::one_of(stored));
+        }
+        // A null in any of its spellings -- a `?string` written or stored is no union to take
+        // apart, and its kind reads as the string -- is the empty string, or nothing for
+        // `array_flip`.
+        if self.takes_a_null_off(&held) {
+            let inner = self
+                .without_null(held)
+                .and_then(|inner| self.stored_as_key(at, inner, skips));
+            return match skips {
+                true => inner,
+                false => Some(Self::one_of(inner.into_iter().chain([string()]).collect())),
+            };
+        }
+        match self.kind_of_held(at.hir, &held) {
+            Some(B::Int) => Some(held),
+            Some(kind) if kind.is_string() => Some(held),
+            Some(B::Float | B::Bool | B::True | B::False | B::Null) if skips => None,
+            Some(B::True) => Some(Held::Builtin(B::Int)),
+            Some(B::False | B::Null) => Some(string()),
+            _ => Some(Self::any_key()),
+        }
+    }
+
+    /// What `K of array-key` promises: an `int` or a `string`.
+    fn any_key() -> Held {
+        Self::one_of(vec![
+            Held::Builtin(phrost_model::BuiltinTy::Int),
+            Held::Builtin(phrost_model::BuiltinTy::String),
+        ])
+    }
+
     pub(super) fn held_of_branch(
         &self,
         at: &CallFacts<'_>,
@@ -2493,20 +2578,47 @@ impl IndexView<'_> {
             // argument says nothing about its elements, the key is what any key is -- an
             // `int|string` -- and not the `int` a list would answer, which is the one thing a table
             // of names is not.
+            //
+            // Every slot of the keys argument at once, so a literal list of names keys the result by
+            // what the names are: `array_combine(['plus', 'minus'], $sizes)` asked only for a
+            // uniform element, which a record does not have, and answered any key.
             phrost_sema::ReturnBranch::CombinedElements { keys, values } => {
                 let passed = self.argument_held(at, params, values)?;
                 let value = self.value_contained(at.offset, at.hir, &passed)?;
-                let key = self
-                    .argument_held(at, params, keys)
-                    .and_then(|keys| self.element_of_held(at.offset, at.hir, &keys))
-                    .unwrap_or_else(|| {
-                        Self::one_of(vec![
-                            Held::Builtin(phrost_model::BuiltinTy::Int),
-                            Held::Builtin(phrost_model::BuiltinTy::String),
-                        ])
-                    });
                 Some(Held::MapOf {
-                    key: Box::new(key),
+                    key: Box::new(self.keyed_by_what_holds(at, params, keys, false)),
+                    value: Box::new(value),
+                })
+            }
+            // Keyed the same way, holding whatever the other argument was: `array_fill_keys($names,
+            // 0)` is a table of names to `int`.
+            phrost_sema::ReturnBranch::KeyedTypes { keys, value } => {
+                let value = self.held_of_branch(
+                    at,
+                    phrost_sema::ReturnBranch::ArgumentType {
+                        parameter: value,
+                        absent: None,
+                        evaluated: false,
+                    },
+                    params,
+                    scope,
+                )?;
+                Some(Held::MapOf {
+                    key: Box::new(self.keyed_by_what_holds(at, params, keys, false)),
+                    value: Box::new(value),
+                })
+            }
+            // Keyed by what the argument holds and holding what named it: `array_flip` over a list
+            // of names is a table of names to `int`, and over an `array<string, int>` the other way
+            // round. A key nothing reads off the argument is any key.
+            phrost_sema::ReturnBranch::FlippedElements { parameter } => {
+                let passed = self.argument_held(at, params, parameter);
+                let value = passed
+                    .as_ref()
+                    .and_then(|passed| self.iteration_key_of_held(at.offset, at.hir, passed))
+                    .unwrap_or_else(Self::any_key);
+                Some(Held::MapOf {
+                    key: Box::new(self.keyed_by_what_holds(at, params, parameter, true)),
                     value: Box::new(value),
                 })
             }
