@@ -5395,3 +5395,33 @@ already followed -- and a loop the position is past joins its element with what 
 before, since it may not have run: `$chunk = null; foreach ($stream as $chunk) {} $chunk->isLast()`
 is a possible null, as PHPStan says. Four such findings on Symfony, every one of them that shape,
 and two member accesses newly resolved.
+
+**A loop's exit is a guard, and reading it found two older bugs on the way.** Control leaves
+`while ($h === null) { $h = find(); }` only when the test failed, so past it `$h` is not null -- an
+early `return`'s claim, written as a loop. `proved_by_a_loop_exit` reads the condition _where it
+stands_, which is the value on the way in joined with what the body wrote: read at the loop's start,
+`$h = null; while ($h === null)` asks an exact null to be not null and answers nothing. A `break`
+anywhere in the body proves nothing (a lowered `break` carries no level, so `break 2` from an inner
+loop cannot be told apart); a `do ... while` and a `for`'s last condition prove the same. 21
+findings went across Symfony, Laravel and psl --
+`do { $response = $this->lookup() } while (null === $response)`,
+`while (! $slot = $this->acquire($id))`, a test reading two events a loop waited for -- and none
+arrived. The two it exposed:
+
+- **A claim about what a call answered outlived the loop that changed it.** `while ($row = next())`
+  proves `next()` falsy at its exit, and the guard reader treats a repeated call as the same value,
+  so the `do ... while ($row = next())` after it read its own fresh call as that null. A loop stops
+  _because_ the answer changed; the exit now proves nothing about a call's result. And a
+  `do ... while`'s condition writes into the body's next pass, which no branch node could say (it
+  always runs, so it is not a branch): `BodyFacts::tested_last` is what `carried_from` asks.
+- **`visit_preceding_statements` walked every `switch` arm above the position**, so a leaving guard
+  in an arm that ended in `return` narrowed an arm that never ran it. Harmless while no loop was a
+  guard; with them, WordPress's block parser read `array_pop($this->stack)` as `mixed` because an
+  earlier arm's `while (0 < count($this->stack))` had emptied the stack, and its HTML processor read
+  a `contains()` result as `false`. Now the arm holding the position and the arms that fall into it.
+
+A wider rule was tried and taken back: dropping a guard whenever a loop carries a write round to the
+position also drops it for the first pass, where it holds --
+`if (false === $data = fread()) break; while ('' !== $data) { fwrite($out, $data); $data = substr(...); }`
+read `$data` as maybe false. The carried join already arrives at the loop's start, after the guard,
+and outranks it.

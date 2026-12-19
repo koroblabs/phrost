@@ -1058,6 +1058,28 @@ fn statement_bodies(hir: &FileHir, data: &StmtData) -> Vec<IdSlice<StmtId>> {
     }
 }
 
+/// Whether a `break` is written anywhere in `statements`, however deep.
+///
+/// The question a loop's exit asks: control leaves `while (cond)` past its end only when `cond`
+/// failed, unless a `break` took it there. Deliberately blind to which loop a `break` leaves -- one
+/// in a nested loop or a `switch` usually stays inside it, but `break 2` does not, and a lowered
+/// `break` does not carry its level -- so any of them answers yes, which costs a narrowing and never
+/// claims one.
+pub(crate) fn breaks_anywhere(hir: &FileHir, statements: IdSlice<StmtId>) -> bool {
+    hir.stmt_list(statements).iter().any(|&id| {
+        let data = hir.stmt(id);
+        matches!(
+            data,
+            StmtData::Leave {
+                kind: phrost_hir::body::LeaveKind::Break,
+                ..
+            }
+        ) || statement_bodies(hir, data)
+            .into_iter()
+            .any(|list| breaks_anywhere(hir, list))
+    })
+}
+
 /// Whether the expression is a call of any of the four shapes a callee can be named by.
 fn is_call(hir: &FileHir, expr: ExprId) -> bool {
     matches!(
@@ -1229,15 +1251,30 @@ pub(crate) fn visit_preceding_statements(
                     visit_preceding_statements(hir, hir.catch(catch).body, offset, never, visit);
                 }
             }
+            // The arm holding the offset, and the arms before it that fall into it -- not every arm
+            // written above. One that ends in `return` or `break` never reached this one, and a
+            // guard in it said nothing here: a `while (count($this->stack))` in an earlier arm of
+            // WordPress's block parser emptied the stack of a later arm that never ran it.
             StmtData::Switch { cases, .. } => {
-                for &case in hir.switch_case_list(*cases) {
-                    visit_preceding_statements(
-                        hir,
-                        hir.switch_case(case).body,
-                        offset,
-                        never,
-                        visit,
-                    );
+                let cases = hir.switch_case_list(*cases);
+                let holding = cases.iter().position(|&case| {
+                    branch_range(hir, hir.switch_case(case).body)
+                        .is_some_and(|range| range.contains_inclusive(offset))
+                });
+                if let Some(holding) = holding {
+                    let first = cases[..holding]
+                        .iter()
+                        .rposition(|&case| leaves(hir, hir.switch_case(case).body, true, never))
+                        .map_or(0, |left| left + 1);
+                    for &case in &cases[first..=holding] {
+                        visit_preceding_statements(
+                            hir,
+                            hir.switch_case(case).body,
+                            offset,
+                            never,
+                            visit,
+                        );
+                    }
                 }
             }
             _ => {}

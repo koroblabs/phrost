@@ -12,7 +12,9 @@ use phrost_model::TextSize;
 use crate::{
     path::{CallSource, PathRoot, Refused, ValuePath, path_of, same_slot},
     scope::Scope,
-    walk::{AssertsArguments, NeverReturns, always_leaves, visit_preceding_statements},
+    walk::{
+        AssertsArguments, NeverReturns, always_leaves, breaks_anywhere, visit_preceding_statements,
+    },
 };
 
 /// How many branches deep a claim may be read from.
@@ -384,6 +386,10 @@ impl Scope {
             return Some((range.start(), range.end(), proved));
         }
 
+        if let Some((at, proved)) = self.proved_by_a_loop_exit(hir, statement, subject, asserts) {
+            return Some((at, range.end(), proved));
+        }
+
         let StmtData::If {
             condition,
             then_branch,
@@ -439,6 +445,57 @@ impl Scope {
         // the condition's complement says.
         self.proved_by_both_ways(hir, statement, subject, never, asserts, depth)
             .map(|proved| (range.start(), range.end(), proved))
+    }
+
+    /// What a loop proves for the code after it: that its condition failed, which is the only way
+    /// out of `while ($h === null) { $h = find(); }` and of a `do ... while` that nothing breaks out
+    /// of -- `return` and `throw` leave the function, not the loop, and reach nothing after it.
+    ///
+    /// Read where the condition is, not where the loop starts: there the value is what it held on
+    /// the way in joined with what the body wrote (`carried_from`), which is the value the failed
+    /// test was about. Read at the loop's start, `$h = null; while ($h === null) { ... }` asks a
+    /// value that is exactly null to be not null, and answers nothing. For a `for` only the last
+    /// condition decides, as PHP has it; a `for` with none never stops by its condition.
+    fn proved_by_a_loop_exit(
+        &self,
+        hir: &FileHir,
+        statement: StmtId,
+        subject: Subject<'_>,
+        asserts: AssertsArguments<'_>,
+    ) -> Option<(TextSize, Proved)> {
+        // Nothing about what a call answered: the loop stopped *because* that answer changed, so
+        // what the last one said is no claim about the next. Proved anyway, `while ($row = nx())`
+        // made every later `nx()` the null that ended the loop -- the one that sends a `do ...
+        // while` round again included.
+        if let Subject::Expression(path) = subject
+            && (matches!(path.root, crate::PathRoot::FunctionReturn { .. })
+                || path
+                    .steps
+                    .iter()
+                    .any(|step| matches!(step, crate::PathStep::MethodReturn { .. })))
+        {
+            return None;
+        }
+        let (condition, body) = match hir.stmt(statement) {
+            StmtData::While {
+                condition, body, ..
+            } => (*condition, *body),
+            StmtData::For {
+                conditions, body, ..
+            } => (*hir.expr_list(*conditions).last()?, *body),
+            _ => return None,
+        };
+        let at = hir.expr(condition).range().start();
+        let flags = Flags {
+            scope: self,
+            at,
+            budget: FLAG_DEPTH,
+            asserts,
+        };
+        let proved = proved_about(hir, condition, subject, false, flags)?;
+        // Asked after the condition, which is local and says nothing about this subject in nearly
+        // every loop -- the walk of the body is only paid for one that does.
+        (!breaks_anywhere(hir, body)).then_some((at, proved))
     }
 
     /// What an `if` whose arm comes back out proves for the code after it.

@@ -93,6 +93,7 @@ mod a_list_of_what_an_argument_holds;
 mod a_literal_written_on_one_path_of_several;
 mod a_lone_argument_is_the_value;
 mod a_loop_condition_reads_what_the_body_wrote;
+mod a_loop_left_by_its_condition;
 mod a_loop_variable_past_its_loop;
 mod a_loop_writing_a_slot;
 mod a_loose_equality_with_a_string;

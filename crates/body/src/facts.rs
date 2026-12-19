@@ -268,6 +268,11 @@ pub(crate) struct BodyFacts {
     /// Every exclusive construct's arms, keyed by where the construct begins -- see
     /// [`BodyFacts::exclusive_arms`].
     arms_by_start: rustc_hash::FxHashMap<TextSize, Vec<usize>>,
+    /// Every `do ... while`: its condition, the body it sends control back into, and where the loop
+    /// starts -- see [`BodyFacts::carried_from`]. The condition is written after the body and runs
+    /// before every pass but the first, which no branch node can say: it is not a branch, since it
+    /// always runs.
+    tested_last: Vec<(TextRange, TextRange, TextSize)>,
 }
 
 impl BodyFacts {
@@ -648,6 +653,13 @@ impl BodyFacts {
     ) -> Option<TextSize> {
         if site.range.start() <= offset {
             return None;
+        }
+        // A write in a `do ... while`'s condition, read in its body: the pass after the first sees
+        // it. Innermost-last does not matter here, since a condition holds no nested loop's body.
+        if let Some(&(_, _, start)) = self.tested_last.iter().find(|(condition, body, _)| {
+            condition.contains_range(site.range) && body.contains_inclusive(offset)
+        }) {
+            return Some(start);
         }
         let mut carried = None;
         for &node in &site.chain {
@@ -1158,9 +1170,19 @@ impl BodyFacts {
                     );
                 }
                 StmtData::While {
-                    condition, body, ..
+                    condition,
+                    body,
+                    tested_first,
+                    ..
                 } => {
                     self.expression(hir, one, *condition, chain);
+                    if !tested_first && let Some(range) = branch_range(hir, *body) {
+                        self.tested_last.push((
+                            hir.expr(*condition).range(),
+                            range,
+                            construct.start(),
+                        ));
+                    }
                     let again = Some(hir.expr(*condition).range());
                     self.shared_branch(hir, one, *body, construct, chain, Pass::Repeats { again });
                 }
