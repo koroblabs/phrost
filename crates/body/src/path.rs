@@ -615,6 +615,18 @@ pub enum PathRoot {
         /// literal settles.
         literal: phrost_hir::ExprId,
     },
+    /// A loose equality that held against a string literal: `if ($key == 'foo')`.
+    ///
+    /// On PHP 8 a number meets a string that spells none as a string, so no `int` or `float` is
+    /// loosely equal to `'foo'`, and neither is null, `false` or an array -- `true` is, and so is an
+    /// object with `__toString`. Whether the literal spells a number is in its text, which this layer
+    /// does not read, so the reader resolves `of` at `at` and decides.
+    LooselyEqualTo {
+        of: Box<ValuePath>,
+        at: phrost_model::TextSize,
+        /// The string literal it was compared with.
+        literal: phrost_hir::ExprId,
+    },
     /// A strict identity held against a value whose type is not written beside it: `$status ===
     /// Status::Draft`, and `$order?->status === Status::Draft` read about `$order`. Whichever of
     /// null and `false` that value cannot be, `of` is not either.
@@ -786,6 +798,7 @@ impl PathRoot {
             | Self::KeyOf { of, at, .. }
             | Self::ElementOf { of, at, .. }
             | Self::NotIdenticalTo { of, at, .. }
+            | Self::LooselyEqualTo { of, at, .. }
             | Self::SentinelsRefusedBy { of, at, .. }
             | Self::MemberKind { of, at, .. }
             | Self::NotNull { of, at, .. }

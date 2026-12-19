@@ -429,6 +429,7 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
                 render(hir, other)
             )
         }
+        PathRoot::LooselyEqualTo { of, .. } => format!("{} == (string)", render(hir, of)),
         // The literal's entries by kind, which is all the rule reads of them.
         PathRoot::NotIdenticalTo { of, literal, .. } => {
             let phrost_hir::body::ExprData::ArrayLiteral { elements, .. } = hir.expr(*literal)

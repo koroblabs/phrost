@@ -87,6 +87,7 @@ mod a_list_a_call_built_then_written;
 mod a_list_of_what_an_argument_holds;
 mod a_lone_argument_is_the_value;
 mod a_loop_writing_a_slot;
+mod a_loose_equality_with_a_string;
 mod a_member_of_every_class_a_table_names;
 mod a_member_php_sends_to_a_magic_accessor;
 mod a_membership_test_only_filters;

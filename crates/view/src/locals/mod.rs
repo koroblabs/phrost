@@ -22,6 +22,7 @@ mod constants;
 mod engine;
 mod filled;
 mod identity;
+mod loose_equality;
 mod membership;
 mod narrowing;
 mod path;

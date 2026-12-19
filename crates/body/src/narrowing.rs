@@ -1946,6 +1946,8 @@ pub(crate) enum Proved {
     /// out of each slot depends on what the value's other slots hold, which is the type layer's to
     /// say -- see [`PathRoot::NotIdenticalTo`](crate::PathRoot::NotIdenticalTo).
     NotIdenticalTo { of: ValuePath, literal: ExprId },
+    /// `$x == 'foo'` that held: see [`PathRoot::LooselyEqualTo`](crate::PathRoot::LooselyEqualTo).
+    LooselyEqualTo { of: ValuePath, literal: ExprId },
     /// `$x === Status::Draft` that held, and `$order?->status === Status::Draft` about `$order`:
     /// whichever sentinel `other` cannot be, `of` is not -- see
     /// [`PathRoot::SentinelsRefusedBy`](crate::PathRoot::SentinelsRefusedBy).
@@ -2156,6 +2158,7 @@ impl Proved {
             | Self::KeyOf { of, .. }
             | Self::ElementOf { of, .. }
             | Self::NotIdenticalTo { of, .. }
+            | Self::LooselyEqualTo { of, .. }
             | Self::SentinelsRefusedBy { of, .. }
             | Self::AssertedArgument { of, .. }
             | Self::AssertedMember { of, .. } => Some(of),
@@ -2203,6 +2206,7 @@ impl Proved {
             Self::KeyOf { container, .. } => Self::KeyOf { of, container },
             Self::ElementOf { container, .. } => Self::ElementOf { of, container },
             Self::NotIdenticalTo { literal, .. } => Self::NotIdenticalTo { of, literal },
+            Self::LooselyEqualTo { literal, .. } => Self::LooselyEqualTo { of, literal },
             Self::SentinelsRefusedBy { other, .. } => Self::SentinelsRefusedBy { of, other },
             Self::MemberKind {
                 property,
@@ -2334,6 +2338,11 @@ impl Proved {
                 container: Box::new(container),
             },
             Self::NotIdenticalTo { of, literal } => PathRoot::NotIdenticalTo {
+                of: Box::new(of),
+                at,
+                literal,
+            },
+            Self::LooselyEqualTo { of, literal } => PathRoot::LooselyEqualTo {
                 of: Box::new(of),
                 at,
                 literal,
@@ -3308,6 +3317,25 @@ fn proved_by_comparison(
             }
             _ => {}
         }
+    }
+
+    // `$key == 'foo'` that held, and the else of `$key != 'foo'`. Only the branch it holds on: the
+    // else of `==` leaves every kind open. Whether the literal spells a number -- `'1' == 1` holds
+    // -- is read where its text is.
+    if let ExprData::Literal {
+        kind: LiteralKind::String,
+        ..
+    } = hir.expr(other_side)
+        && !is_empty_string(hir, other_side)
+        && matches!(
+            (operator, positive),
+            (CompareOp::Equal, true) | (CompareOp::NotEqual, false)
+        )
+    {
+        return Some(Proved::LooselyEqualTo {
+            of: path_of(hir, value)?,
+            literal: other_side,
+        });
     }
 
     // `$x === 'draft'`, `$x === 0`, `$x !== self::EMPTY`. The other half of what

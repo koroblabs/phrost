@@ -706,6 +706,11 @@ impl IndexView<'_> {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
                 self.not_identical_to(offset, hir, held, *literal)
             }
+            // A loose equality with a string that held -- see `loosely_equal_to`.
+            PathRoot::LooselyEqualTo { of, at, literal } => {
+                let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
+                self.loosely_equal_to(*at, hir, held, *literal)?
+            }
             // A strict identity with a constant that held: the subject is none of the sentinels the
             // constant cannot be. A constant nothing here can read leaves the subject as it was,
             // which is the answer for `const NONE = null` too.

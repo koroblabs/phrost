@@ -2,8 +2,9 @@
 //! `$key === 'draft'` is a string whatever `$key` was declared as, and `$n === 5` an int.
 //!
 //! It only took the null away before, so `string|int` stayed `string|int` inside the branch. The
-//! loose `==` is left alone: `'5' == 5` holds, and whether a string literal is numeric is text the
-//! body does not keep.
+//! loose `==` names no kind -- `'5' == 5` holds -- but against a string that spells no number it
+//! takes off null and the numbers, which the view reads from the literal's text: see
+//! `a_loose_equality_with_a_string`.
 
 use expect_test::expect;
 
@@ -42,7 +43,7 @@ function f(string|int $k, mixed $m, int|string|null $n, ?string $s): void {
             ),
             Query::variable_type("an int literal", "int"),
             Query::variable_type("past the else of !==", "after"),
-            Query::variable_type("a loose comparison, untouched", "loose"),
+            Query::variable_type("a loose comparison, without its null", "loose"),
         ],
         expect![[r#"
             a string literal
@@ -53,8 +54,8 @@ function f(string|int $k, mixed $m, int|string|null $n, ?string $s): void {
             - int
             past the else of !==
             - string
-            a loose comparison, untouched
-            - ?string
+            a loose comparison, without its null
+            - string
         "#]],
     );
 }

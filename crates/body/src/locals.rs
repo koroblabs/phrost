@@ -1612,6 +1612,7 @@ impl Scope {
             crate::narrowing::Proved::KeyOf { .. }
             | crate::narrowing::Proved::ElementOf { .. }
             | crate::narrowing::Proved::NotIdenticalTo { .. }
+            | crate::narrowing::Proved::LooselyEqualTo { .. }
             | crate::narrowing::Proved::SentinelsRefusedBy { .. }
             | crate::narrowing::Proved::MemberKind { .. } => Otherwise::Unproved,
             // `if ($x !== null) { $x = ...; }`, `isset` and `!is_null` alike: the path around the

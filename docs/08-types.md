@@ -5106,3 +5106,21 @@ commonest Drupal docblock there is -- became the new root and paid two name reso
 climb of the ancestry on every use to learn the hint was right; the written names are compared in
 the body first (`documented_subclasses`). Measured after: no finding moved on six projects, `check`
 on the reference project 4.60-4.76 s against 4.58-4.88 s before the whole change.
+
+## A loose equality with a string, which the switch arms inherited
+
+`$key == 'foo'` proved nothing: `null_holds_whatever_it_faces` answers `None` for `==`, and nothing
+else read it. On PHP 8 a number meets a string that spells none as a string, so `5 == 'foo'` is
+false, and null, `false` and an array never equal a non-empty string -- `$key == 'foo'` on a
+`string|int` is the string. Whether the literal spells a number is in its text, which the body layer
+does not read, so it names the comparison (`PathRoot::LooselyEqualTo`, the shape `NotIdenticalTo`
+already has) and the view decides (`loosely_equal_to`): against `'1'` only null goes, and `false`
+with it unless the string is `'0'`, the one falsy string. Only the branch where it held -- the else
+of `==` leaves every kind open.
+
+The switch arms read as loose guards since `4aa69ba6`, so they took this for free: WordPress's
+`switch ($context) { case 'site-icon': ... }` over a `str_replace` of `$_POST` -- `string|string[]`
+-- passed `$context` on as a string, and the one `incompatible-argument` it drew is gone. Measured:
+WordPress -1, the other five unmoved. The typing-conformance case asking this
+(`assertions_key_loose_narrowing`) passes its first probe; its second needs literal string types,
+`'foo'|'bar'|int` minus the two strings, which phrost does not have.
