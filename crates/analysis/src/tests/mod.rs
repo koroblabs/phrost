@@ -107,6 +107,7 @@ mod a_null_the_parameter_takes;
 mod a_nullable_value_returned;
 mod a_parameter_list_php_refuses;
 mod a_parameter_that_repeats_nothing;
+mod a_partial_application;
 mod a_pipe_is_the_call_it_makes;
 mod a_presence_test_on_an_element;
 mod a_private_member_the_class_never_uses;

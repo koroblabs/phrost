@@ -5155,3 +5155,23 @@ where it read `Redis`, which moved six messages and no count. BookStack's -6 inc
 read as `Entity|Builder` -- a scope returning a bare `Builder`, a defect of its own and the next
 step -- and the old answer took `Builder<Entity>` from the first operand, so `first()` was an
 `Entity` where the code declares `Attachment`.
+
+## A partial application is the callable node with slots
+
+PHP 8.6's `formatPair('id:', ?)` is a `Closure` taking what the placeholders left open and handing
+back what the callee returns. Lowering kept it unmodelled, on a comment saying no release had
+adopted the RFC -- true when written, and the reason a call on such a closure read nothing at all.
+It is now the first-class callable's node (`CallableFunction`, `CallableMember`) with an
+`Option<Box<Partial>>`: `None` for `(...)`, which is nearly every callable, and the written slots
+otherwise -- boxed because inline the variant grew from 56 bytes to 80, level with the largest in
+`ExprData`. The return needed nothing new; the parameters are `partial::still_open`, the callee's
+list with the bound ones taken out, applied where a call through a value finds its callee. By the
+RFC a value binds, `?` and `name: ?` leave open, `...` leaves open everything nothing else
+mentioned, and without `...` a parameter nothing mentions takes its default and is gone -- which is
+how `formatPair('id:', ?)` takes one argument and not two. A variadic parameter collects the
+positional values past it and stays open through `...` or a hole of its own.
+
+A value partially applied -- `$make($id, ?)` -- stays unmodelled: no declaration to read the open
+parameters off. The values a partial application binds are visited like any argument, so a variable
+written there is read. Conformance `callables_partial_function_application` passes; no corpus writes
+the shape yet.

@@ -538,6 +538,11 @@ pub enum ExprData {
         selector: Option<ExprId>,
         name_range: TextRange,
         range: TextRange,
+        /// The arguments a partial application wrote -- `$repo->find($id, ?)` -- and `None` for
+        /// `(...)`. Boxed: nearly every callable is `(...)`, and inline this variant grew from 56
+        /// bytes to 80, level with the largest -- one more field and every expression in every
+        /// body would have paid for a shape almost no code writes.
+        partial: Option<Box<Partial>>,
         /// Whether the syntax settles that this names a method, or only suggests it.
         ///
         /// `(...)` settles it. A two-element array does not: `[Foo::class, 'bar']` is a callable
@@ -566,6 +571,8 @@ pub enum ExprData {
     CallableFunction {
         name: NameRefId,
         range: TextRange,
+        /// See [`Self::CallableMember::partial`].
+        partial: Option<Box<Partial>>,
     },
     /// A call whose callee is a written name: `strlen($s)`, `App\make()`.
     FunctionCall {
@@ -1017,6 +1024,34 @@ pub enum ClassTarget {
     },
     /// `$class::make()`, `new $class`. The class is a value, so its name is not written anywhere.
     Expr(ExprId),
+}
+
+/// What a partial application wrote between its parentheses: PHP 8.6's
+/// `formatPair('id:', ?)`, which is a `Closure` taking what the placeholders left open.
+///
+/// Never `(...)`, the first-class callable PHP 8.1 already had, which binds nothing and is written
+/// as no `Partial` at all. The slots say which parameters are bound and which stay open, in written
+/// order; the expressions are the values the bound ones were given, which a walk has to visit like
+/// any other -- a variable passed there is read.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Partial {
+    pub slots: Box<[PartialSlot]>,
+    pub args: IdSlice<ExprId>,
+}
+
+/// One written argument of a partial application.
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
+pub enum PartialSlot {
+    /// A value, in this position.
+    Bound,
+    /// A value, under this parameter's name.
+    NamedBound(Name),
+    /// `?`: the parameter in this position stays open.
+    Hole,
+    /// `name: ?`: the parameter of this name stays open.
+    NamedHole(Name),
+    /// `...`: every parameter nothing else bound stays open.
+    Rest,
 }
 
 /// What a [`ExprData::CallableMember`] named its method on.

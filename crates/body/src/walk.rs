@@ -306,10 +306,13 @@ pub(crate) fn visit_expression(
             visit_class_target(hir, class, visit);
             visit_option(hir, *selector, visit);
         }
-        // No arguments to descend into -- a first-class callable writes none -- so the receiver and
-        // the computed name are the whole of what it holds.
+        // A first-class callable writes no arguments, so the receiver and the computed name are
+        // the whole of what it holds; a partial application adds the values it bound.
         ExprData::CallableMember {
-            receiver, selector, ..
+            receiver,
+            selector,
+            partial,
+            ..
         } => {
             match receiver {
                 phrost_hir::body::CallableReceiver::Value(value) => {
@@ -320,6 +323,14 @@ pub(crate) fn visit_expression(
                 }
             }
             visit_option(hir, *selector, visit);
+            if let Some(partial) = partial {
+                visit_all(hir, hir.expr_list(partial.args), visit);
+            }
+        }
+        ExprData::CallableFunction { partial, .. } => {
+            if let Some(partial) = partial {
+                visit_all(hir, hir.expr_list(partial.args), visit);
+            }
         }
         ExprData::IndirectCall { callee, args, .. } => {
             visit_expression(hir, *callee, visit);
@@ -403,12 +414,10 @@ pub(crate) fn visit_expression(
             visit_expression(hir, *left, visit);
             visit_expression(hir, *right, visit);
         }
-        // Nothing is written inside these. A first-class callable naming a function writes
-        // only that name, which is a reference rather than an expression.
+        // Nothing is written inside these.
         ExprData::Variable { .. }
         | ExprData::IndirectVariable { .. }
         | ExprData::ConstantAccess { .. }
-        | ExprData::CallableFunction { .. }
         | ExprData::Literal { .. } => {}
     }
 }

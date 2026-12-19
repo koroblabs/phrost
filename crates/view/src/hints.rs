@@ -247,9 +247,9 @@ impl IndexView<'_> {
                 // it entirely, and the two cases are disjoint by construction.
                 if matches!(held, crate::resolve::Held::Callable(_))
                     && let Some(of) = self.callable_behind(at, hir, value)
-                    && let Some(found) = self.parameters_of_callee(at, hir, &of)
+                    && let Some((parameters, templates)) = self.parameters_of_callee(at, hir, &of)
                 {
-                    return Some(found);
+                    return Some((crate::partial::still_open(hir, &of, parameters), templates));
                 }
                 // An invokable object. `$handler($request)` is `$handler->__invoke($request)` by
                 // PHP's own rule, so the parameters are a member lookup like any other -- and they

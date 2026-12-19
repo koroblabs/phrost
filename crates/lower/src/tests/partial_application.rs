@@ -1,4 +1,5 @@
-//! First-class callables: `strlen(...)`, `$repo->find(...)`, `Repo::find(...)`.
+//! First-class callables -- `strlen(...)`, `$repo->find(...)`, `Repo::find(...)` -- and PHP 8.6's
+//! partial applications, which are the same node with slots: `Repo::find($id, ?)`.
 //!
 //! Two things have to be true of this shape, and they are checked on two harnesses.
 //!
@@ -214,18 +215,17 @@ function go($repo, string $name): void
 }
 
 #[test]
-fn a_partial_application_php_does_not_have_stays_unmodelled_and_keeps_its_arguments() {
-    // mago parses the partial application an RFC proposed and no release adopted. Modelling it as a
-    // callable would drop the arguments it binds, so it keeps the unmodelled treatment -- and
-    // everything written inside it is still lowered.
+fn a_value_partially_applied_stays_unmodelled_and_keeps_its_arguments() {
+    // `$make($id, ?)` names no declaration to read the open parameters off, so it keeps the
+    // unmodelled treatment -- and everything written inside it is still lowered.
     check_bodies(
         r#"
 //- /src/a.php
 <?php
 
-function go($repo, int $id): void
+function go(\Closure $make, int $id): void
 {
-    $fn = $repo->find($id, ?);
+    $fn = $make($id, ?);
 }
 "#,
         expect![[r#"
@@ -234,12 +234,72 @@ function go($repo, int $id): void
                 ?? declaration (arrival) @ 3:1-6:2
             function go
               body @ 4:1-6:2
-                assign @ 5:5-5:30
+                assign @ 5:5-5:24
                   $fn @ 5:5-5:8
                   =
-                    ?? expression @ 5:11-5:30
-                      $repo @ 5:11-5:16
-                      $id @ 5:23-5:26
+                    ?? expression @ 5:11-5:24
+                      $make @ 5:11-5:16
+                      $id @ 5:17-5:20
+        "#]],
+    );
+}
+
+#[test]
+fn a_partial_application_keeps_its_slots_and_the_values_it_bound() {
+    // PHP 8.6's partial application is the callable node with slots, not an unmodelled shape: the
+    // view reads which parameters stay open off the slots, and a variable bound there is read like
+    // any argument. Every slot kind once, on each of the three forms.
+    check_bodies(
+        r#"
+//- /src/a.php
+<?php
+
+class Repo
+{
+    public static function find(int $id, string $mode): void {}
+
+    public function one(int $id, string ...$tags): void {}
+}
+
+function go(Repo $repo, int $id): void
+{
+    $a = Repo::find($id, ?);
+    $b = $repo->one(?, 'x', ...);
+    $c = str_pad(length: 3, string: ?);
+}
+"#,
+        expect![[r#"
+            <file scope>
+              body @ 1:1-16:1
+                ?? declaration (arrival) @ 3:1-8:2
+                ?? declaration (arrival) @ 10:1-15:2
+            function go
+              body @ 11:1-15:2
+                assign @ 12:5-12:28
+                  $a @ 12:5-12:7
+                  =
+                    callable Repo::find(v, ?) @ 12:10-12:28 (name @ 12:16-12:20)
+                      args
+                        $id @ 12:21-12:24
+                assign @ 13:5-13:33
+                  $b @ 13:5-13:7
+                  =
+                    callable ->one(?, v, ...) @ 13:10-13:33 (name @ 13:17-13:20)
+                      receiver
+                        $repo @ 13:10-13:15
+                      args
+                        string @ 13:24-13:27
+                assign @ 14:5-14:39
+                  $c @ 14:5-14:7
+                  =
+                    callable str_pad(length: v, string: ?) @ 14:10-14:39
+                      args
+                        arg length: @ 14:18-14:27
+                          int @ 14:26-14:27
+            Repo::find
+              body @ 5:62-5:64
+            Repo::one
+              body @ 7:57-7:59
         "#]],
     );
 }

@@ -89,6 +89,7 @@ mod outline;
 mod overridable;
 mod overrides;
 mod parameters;
+mod partial;
 mod placeholders;
 mod position;
 mod promotable;

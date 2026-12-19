@@ -468,6 +468,7 @@ impl Renderer<'_> {
                 selector,
                 name_range,
                 range,
+                partial,
                 presumed,
             } => {
                 let written = match receiver {
@@ -483,7 +484,8 @@ impl Renderer<'_> {
                 let written_as = if *presumed { " presumed" } else { "" };
                 let _ = writeln!(
                     out,
-                    "{indent}callable{written_as} {written}(...) @ {} (name @ {})",
+                    "{indent}callable{written_as} {written}({}) @ {} (name @ {})",
+                    Self::partial_slots(partial.as_deref()),
                     self.range(*range),
                     self.range(*name_range)
                 );
@@ -503,15 +505,22 @@ impl Renderer<'_> {
                     let _ = writeln!(out, "{deeper}name");
                     self.expression(out, *selector, &format!("{deeper}  "));
                 }
+                self.partial_args(out, partial.as_deref(), &deeper);
             }
             // `callable`, never `call`, for the reason `CallableMember` renders that way.
-            ExprData::CallableFunction { name, range } => {
+            ExprData::CallableFunction {
+                name,
+                range,
+                partial,
+            } => {
                 let _ = writeln!(
                     out,
-                    "{indent}callable {}(...) @ {}",
+                    "{indent}callable {}({}) @ {}",
                     self.hir.name_ref(*name).path,
+                    Self::partial_slots(partial.as_deref()),
                     self.range(*range)
                 );
+                self.partial_args(out, partial.as_deref(), &deeper);
             }
             ExprData::FunctionCall {
                 name, args, range, ..
@@ -781,6 +790,36 @@ impl Renderer<'_> {
             ClassTarget::Named(name) => self.hir.name_ref(name).path.as_str().to_owned(),
             ClassTarget::Relative { relative, .. } => relative.as_str().to_owned(),
             ClassTarget::Expr(_) => "<value>".to_owned(),
+        }
+    }
+
+    /// What a callable's parentheses hold: `...` for a first-class callable, and for a partial
+    /// application each slot in written order -- `v` for a value, `?` for a hole.
+    fn partial_slots(partial: Option<&crate::body::Partial>) -> String {
+        use crate::body::PartialSlot;
+        let Some(partial) = partial else {
+            return "...".to_owned();
+        };
+        partial
+            .slots
+            .iter()
+            .map(|slot| match slot {
+                PartialSlot::Bound => "v".to_owned(),
+                PartialSlot::NamedBound(name) => format!("{}: v", name.as_str()),
+                PartialSlot::Hole => "?".to_owned(),
+                PartialSlot::NamedHole(name) => format!("{}: ?", name.as_str()),
+                PartialSlot::Rest => "...".to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// The values a partial application bound, rendered as a call's arguments are.
+    fn partial_args(&self, out: &mut String, partial: Option<&crate::body::Partial>, indent: &str) {
+        if let Some(partial) = partial
+            && !partial.args.is_empty()
+        {
+            self.arguments(out, partial.args, indent);
         }
     }
 

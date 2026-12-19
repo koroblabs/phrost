@@ -12,7 +12,7 @@ pub use self::{
         ArgumentLiteral, ArithmeticOp, ArrayElementKind, AssignOp, BindKind, BodyData,
         CallableReceiver, CatchData, ClassTarget, ClosureKind, CompareOp, ExprData,
         INTERPOLATION_HOLE, LeaveKind, LiteralArgument, LiteralKind, LogicalOp, MatchArmData,
-        NullTestKind, Passage, StmtData, SwitchCaseData, UnmodelledKind,
+        NullTestKind, Partial, PartialSlot, Passage, StmtData, SwitchCaseData, UnmodelledKind,
     },
     render::render_body,
 };

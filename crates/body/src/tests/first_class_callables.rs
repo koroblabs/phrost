@@ -259,9 +259,9 @@ function go(): void
 }
 
 #[test]
-fn a_partial_application_php_does_not_have_keeps_what_it_wrote() {
-    // mago parses the partial-application syntax an RFC proposed and no PHP release accepts.
-    // Nothing models it, but the arguments it binds are written expressions and stay reachable --
+fn a_partial_application_is_a_callable_and_keeps_what_it_bound() {
+    // PHP 8.6's partial application is the callable node with slots: a value holding the callable,
+    // a member site on the method it names, and the arguments it binds still written expressions --
     // the call inside `$repo->find($this->id(), ?)` resolves like a call anywhere else.
     check(
         r#"<?php
@@ -281,11 +281,12 @@ class Caller
 "#,
         expect![[r#"
             member sites
+              find [Method] on $repo
               id [Method] on $this
             call sites
               $this->id()
             values
-              $fn = <no path>
+              $fn = callable(...): $repo->find()
         "#]],
     );
 }

@@ -8,7 +8,7 @@ use mago_syntax::cst::{
 };
 use phrost_hir::{
     ExprId, ImportKind,
-    body::{CallableReceiver, ClassTarget, ExprData},
+    body::{CallableReceiver, ExprData, Partial, PartialSlot},
 };
 use phrost_model::TextRange;
 use phrost_syntax::identifier_text;
@@ -106,79 +106,111 @@ impl<'p> Lowerer<'_, 'p> {
     /// then `$fn(1)->title()` reaches the title.
     pub(crate) fn partial_application(
         &mut self,
-        partial: &mago_syntax::cst::PartialApplication<'p>,
+        partial_application: &mago_syntax::cst::PartialApplication<'p>,
         range: TextRange,
     ) -> ExprData {
         use mago_syntax::cst::PartialApplication;
 
-        // Only `(...)` is PHP. mago's `PartialApplication` is a superset: it also covers the partial
-        // application an RFC proposed and no release adopted -- `Repo::find($id, ?)` -- where real
-        // arguments are written between the parentheses. Modelling those as a callable would drop
-        // them, so they stay unmodelled with everything they wrote still lowered.
-        let first_class = partial.is_first_class_callable();
-        let mut inner = Vec::new();
+        // `(...)` is PHP 8.1's first-class callable; anything else between the parentheses is
+        // PHP 8.6's partial application -- `formatPair('id:', ?)` -- which is the same value with
+        // some parameters bound. Both are one node with the slots on it, because both are a
+        // `Closure` handing back what the callee returns and differ only in which parameters it
+        // still takes.
+        let list = partial_application.get_argument_list();
 
-        match partial {
+        match partial_application {
             PartialApplication::Function(application) => match application.function {
                 // A written callee is a name in the function table, exactly as it is for a call. No
                 // member site: a function has no receiver, and the name reference already puts it
                 // where goto and find-references look.
                 Expression::Identifier(identifier) => {
                     let name = self.name_ref_of(identifier, ImportKind::Function);
-                    if first_class {
-                        return ExprData::CallableFunction { name, range };
+                    ExprData::CallableFunction {
+                        name,
+                        range,
+                        partial: self.partial(list),
                     }
                 }
-                callee => inner.push(self.expression(callee)),
+                // `$f(1, ?)`: a callable value partially applied names no declaration to read, so
+                // it stays unmodelled with everything it wrote lowered.
+                callee => {
+                    let mut inner = vec![self.expression(callee)];
+                    inner.extend(self.partial_argument_values(list));
+                    ExprData::Unmodelled {
+                        inner: self.builder.alloc_expr_list(&inner),
+                        range,
+                    }
+                }
             },
             PartialApplication::Method(application) => {
                 let receiver = self.expression(application.object);
                 // A computed selector -- `$obj->$name(...)` -- is a value, and is kept either way:
                 // it holds a variable, and one nothing can reach is one a rename would not change.
                 let (name, selector) = self.member_selector(&application.method);
-                if first_class {
-                    return ExprData::CallableMember {
-                        receiver: CallableReceiver::Value(receiver),
-                        name,
-                        selector,
-                        name_range: self.within_the_text(application.method.span()),
-                        range,
-                        // `(...)` says outright that a method is named and not called.
-                        presumed: false,
-                    };
+                let partial = self.partial(list);
+                ExprData::CallableMember {
+                    receiver: CallableReceiver::Value(receiver),
+                    name,
+                    selector,
+                    name_range: self.within_the_text(application.method.span()),
+                    range,
+                    partial,
+                    // `(...)` says outright that a method is named and not called.
+                    presumed: false,
                 }
-                inner.push(receiver);
-                inner.extend(selector);
             }
             PartialApplication::StaticMethod(application) => {
                 // The class is recorded class-like whichever form this is, which is the table an
                 // import is bound in and the one goto has to search.
                 let class = self.class_target(application.class);
                 let (name, selector) = self.member_selector(&application.method);
-                if first_class {
-                    return ExprData::CallableMember {
-                        receiver: CallableReceiver::Class(class),
-                        name,
-                        selector,
-                        name_range: self.within_the_text(application.method.span()),
-                        range,
-                        // `(...)` says outright that a method is named and not called.
-                        presumed: false,
-                    };
+                let partial = self.partial(list);
+                ExprData::CallableMember {
+                    receiver: CallableReceiver::Class(class),
+                    name,
+                    selector,
+                    name_range: self.within_the_text(application.method.span()),
+                    range,
+                    partial,
+                    // `(...)` says outright that a method is named and not called.
+                    presumed: false,
                 }
-                if let ClassTarget::Expr(expr) = class {
-                    inner.push(expr);
-                }
-                inner.extend(selector);
             }
         }
+    }
 
-        inner.extend(self.partial_argument_values(partial.get_argument_list()));
-
-        ExprData::Unmodelled {
-            inner: self.builder.alloc_expr_list(&inner),
-            range,
+    /// The slots of a callable's parentheses, and the values its bound ones were given.
+    ///
+    /// `None` for `(...)`, which binds nothing; see [`Partial`].
+    fn partial(&mut self, list: &PartialArgumentList<'p>) -> Option<Box<Partial>> {
+        if list.is_first_class_callable() {
+            return None;
         }
+        let mut slots = Vec::with_capacity(list.arguments.len());
+        let mut args = Vec::new();
+        for argument in list.arguments.iter() {
+            match argument {
+                PartialArgument::Positional(positional) => {
+                    slots.push(PartialSlot::Bound);
+                    args.push(self.positional_argument(positional));
+                }
+                PartialArgument::Named(named) => {
+                    let name = self.interner.name(&identifier_text(named.name.value));
+                    slots.push(PartialSlot::NamedBound(name));
+                    args.push(self.named_argument(named));
+                }
+                PartialArgument::NamedPlaceholder(placeholder) => {
+                    let name = self.interner.name(&identifier_text(placeholder.name.value));
+                    slots.push(PartialSlot::NamedHole(name));
+                }
+                PartialArgument::Placeholder(_) => slots.push(PartialSlot::Hole),
+                PartialArgument::VariadicPlaceholder(_) => slots.push(PartialSlot::Rest),
+            }
+        }
+        Some(Box::new(Partial {
+            slots: slots.into_boxed_slice(),
+            args: self.builder.alloc_expr_list(&args),
+        }))
     }
 
     /// `$x |> f(...)`: PHP 8.5's pipe, lowered as the call it makes.

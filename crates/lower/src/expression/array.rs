@@ -119,6 +119,7 @@ impl<'p> Lowerer<'_, 'p> {
             selector: None,
             name_range,
             range,
+            partial: None,
             presumed,
         })
     }
