@@ -5339,3 +5339,28 @@ reduction §8.1 names:
   arrival from where the reader looks is its own change.
 
 Symfony 15 -> 13, and on default checks Symfony -2 (both false positives), nothing new anywhere.
+
+The rest, read one by one: seven are the check working -- a docblock narrower than the code
+(`Filesystem::dumpFile`'s `@param string|resource`, `ChoiceListInterface::getStructuredValues`'s
+`string[]`), a native `ReadableStream` property tested with `is_string`, a `?array` property
+assigned a `bool` that PHP would refuse with a `TypeError`, and the `PDO` pair. Three more were
+phrost:
+
+- **A name bound to no path read as unbound.** `local_binding` is empty both when nothing bound a
+  name and when what bound it has no path -- `$result = $repo->{$method}()`, an untyped parameter --
+  and `nothing_bound` read the empty answer as the first, so a join left the skipped path out:
+  `UniqueEntityValidator`'s `$result` was only ever the `Traversable` its `IteratorAggregate` branch
+  wrote. `bound_on_some_path` now asks the question positionally, over reaching writes and
+  parameters -- not `locals_in_scope`, whose textual "before" counts a write in an arm that always
+  returns, and which turned PHPMailer's `?string` into `mixed` on the way. It moved four answers in
+  Symfony's coverage dump, every one an untyped parameter now joined as `mixed` as PHPStan reads it,
+  and none in WordPress's.
+- **The last template argument taken over what a parent fixed.** `InputBag<string>` extends a plain
+  `ParameterBag`, which implements `IteratorAggregate<string, mixed>`; `iterated_slot` only followed
+  parents written with arguments, so the convention of taking the last one made every cookie a
+  `string`. A parent named without arguments now counts for a type it fixed -- one seam for all
+  three spellings (`Applied`, `Stored`, `Written`), since each asks `iterated_slot`.
+- **A slot write after a declared element.** `explode()` gives `list<string>`, and `$now[1] += ...`
+  makes that slot a number -- but a declared element is asked before any write into the slot, so the
+  write is never seen (`$now[0] = 5` reads `string` too, where a literal-built array reads `int`).
+  Open: putting the write first is a body walk on every keyed read, and wants a measurement.

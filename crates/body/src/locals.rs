@@ -520,6 +520,38 @@ fn is_a_bare_container(hir: &FileHir, id: phrost_hir::TypeRefId) -> bool {
     }
 }
 
+/// Whether something binds `name` on some path that reaches `offset`, whatever it binds it to.
+///
+/// The question [`local_binding`] cannot answer by being empty, because it is empty for two
+/// reasons: nothing bound the name, or what bound it is no path -- `$result = $repo->{$method}()`,
+/// an untyped parameter. A join's skipped path holds nothing in the first case and a value of
+/// unknown type in the second, and telling them apart is what keeps the join from looking surer
+/// than the code. Positional and reaching, unlike [`locals_in_scope`]: a write in an arm that always
+/// returns is behind the reader, and binds nothing it can see.
+pub fn bound_on_some_path(
+    hir: &FileHir,
+    offset: TextSize,
+    name: &str,
+    never: crate::walk::NeverReturns<'_>,
+) -> bool {
+    let facts = BodyFacts::of(hir);
+    Scope::chain_at(hir, offset).iter().any(|scope| {
+        scope.parameter(hir, name).is_some()
+            || facts
+                .writes_that_may_root_at(scope.body(), Some(name))
+                .any(|site| {
+                    site.root.as_ref().is_some_and(|root| root.as_str() == name)
+                        && site.range.end() <= offset
+                        && matches!(
+                            hir.expr(site.expr),
+                            ExprData::Assign { target, .. }
+                                if matches!(hir.expr(*target), ExprData::Variable { .. })
+                        )
+                        && facts.reach_of(hir, site, offset, never).is_some()
+                })
+    })
+}
+
 /// Every local bound at `offset`, nearest scope first.
 ///
 /// What completion after a `$` offers. Names only: a type is a separate question and most of these

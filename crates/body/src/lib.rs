@@ -80,7 +80,8 @@ pub use self::{
     iteration::{IteratedSubject, iterated_subjects},
     keyed_elements::{KeyedElement, keyed_element_at, keyed_elements, keyed_siblings_at},
     locals::{
-        BindingKind, LocalBinding, element_key_name, local_binding, local_name, locals_in_scope,
+        BindingKind, LocalBinding, bound_on_some_path, element_key_name, local_binding, local_name,
+        locals_in_scope,
     },
     matches::{MatchSite, match_sites},
     members::{

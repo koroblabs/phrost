@@ -284,7 +284,8 @@ impl IndexView<'_> {
     ) -> Option<IteratedSlot> {
         let depth = depth.checked_sub(1)?;
         let types = self.skeleton.types();
-        self.class_declaration(class)?
+        let declaration = self.class_declaration(class)?;
+        declaration
             .supertype_arguments()
             .iter()
             .find_map(|&tag| {
@@ -311,6 +312,24 @@ impl IndexView<'_> {
                         .names_something_real(ty)
                         .then_some(IteratedSlot::Fixed(ty)),
                 }
+            })
+            // And through a parent named without arguments, for a type it fixed: Symfony's
+            // `InputBag<string>` extends a plain `ParameterBag`, which implements
+            // `IteratorAggregate<string, mixed>` -- so iterating a bag yields `mixed`, and the
+            // convention of taking the last argument made every cookie a `string` and an
+            // `is_array($v)` over them always false. Only a fixed type: an argument position
+            // there names the parent's template, which nothing here supplied.
+            .or_else(|| {
+                declaration
+                    .extends()
+                    .iter()
+                    .chain(declaration.implements())
+                    .find_map(|parent| {
+                        match self.iterated_slot_within(parent.fqn.as_str(), bound, depth)? {
+                            fixed @ IteratedSlot::Fixed(_) => Some(fixed),
+                            IteratedSlot::Argument(_) => None,
+                        }
+                    })
             })
     }
 

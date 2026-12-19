@@ -210,6 +210,15 @@ impl IndexView<'_> {
         )
         .is_none()
             && self.unbound_held(name.as_str(), 1).is_none()
+            // `local_binding` answers nothing as well for a write whose value is no path at all --
+            // `$result = $repo->{$method}()` -- and that name *was* bound, to something unknown.
+            // Read as unbound, the join left the skipped path out and `if ($result instanceof
+            // IteratorAggregate) { $result = $result->getIterator(); }` made it only ever a
+            // `Traversable`, so Symfony's `is_array($result)` below read as always false. Reaching
+            // writes only: one in an arm that always returns binds nothing here.
+            && !phrost_body::bound_on_some_path(hir, offset, name.as_str(), &|hir, expr| {
+                self.call_never_returns(offset, hir, expr)
+            })
     }
 
     pub(crate) fn unbound_held(&self, name: &str, budget: u8) -> Option<Held> {
