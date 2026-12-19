@@ -19,6 +19,14 @@
 //! the file had them, Laravel and Drupal unchanged at 2 and 8. What is left is the first class a
 //! file's docblocks ever name, where the file has not said yet. The project as a whole has, and a
 //! tally the index holds would answer for it; nothing has needed that.
+//!
+//! That first name stays rooted even when the file *imports* it, on purpose. Tried and reverted:
+//! treating a file with no rooted docblock name as one that names classes short wrote `@throws
+//! MissingGrant` under its `use` line, which reads right, and is the minority spelling where it
+//! was measured -- `@param`/`@return`/`@throws`/`@var` from the root 7 132 times against 228 in the
+//! reference project's own modules, 4 892 against 44 in Drupal core, 237 against 90 in a Laravel
+//! application. An import says how the *code* names a class, and the comments follow another
+//! rule in most projects this is used on.
 
 use phrost_hir::{ImportKind, NameAnchor};
 
