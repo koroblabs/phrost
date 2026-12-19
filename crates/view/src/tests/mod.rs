@@ -180,6 +180,7 @@ mod a_write_after_a_reference_call;
 mod alias_binding;
 mod an_accumulator_written_as_a_union;
 mod an_annotation_above_its_own_assignment;
+mod an_annotation_over_a_docblock_type;
 mod an_argument_two_hops_up_a_bounded_chain;
 mod an_array_a_filter_dropped_nulls_from;
 mod an_array_a_guard_found_empty;

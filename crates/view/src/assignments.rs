@@ -146,6 +146,14 @@ impl IndexView<'_> {
                     if self.null_reach_of(hir, &held) != SentinelReach::Impossible {
                         continue;
                     }
+                    // And a value only a docblock says anything about is the other thing the tag
+                    // is written for: correcting a comment somebody else wrote. Sabre documents a
+                    // string property `@var array`, and `/** @var string $uri */ $uri =
+                    // $this->principalUri;` is how a subclass says so. PHPStan judges an
+                    // annotation against the native type alone, for the same reason.
+                    if self.read_of_a_member_typed_by_its_docblock(at, hir, path) {
+                        continue;
+                    }
                     // And for the same reason, an annotation narrower than the value is the author
                     // saying which of its branches this one is: `/** @var object|false $item */`
                     // over Drupal's `bool|object` `claimItem()`. Only an annotation no branch of
@@ -273,6 +281,37 @@ impl IndexView<'_> {
     /// `None` wherever the target is not a property the index can account for -- which includes the
     /// annotated-local shape the module docs describe, and every case where naming a type would be
     /// a guess about somebody else's class.
+    /// Whether `path` ends in reading a property or calling a method whose declaration has no
+    /// native type -- so what it holds is a docblock's claim, which nothing at runtime checks.
+    fn read_of_a_member_typed_by_its_docblock(
+        &self,
+        at: TextSize,
+        hir: &FileHir,
+        path: &phrost_body::ValuePath,
+    ) -> bool {
+        let Some((last, before)) = path.steps.split_last() else {
+            return false;
+        };
+        let (kind, name) = match last {
+            phrost_body::PathStep::Property(name) => (MemberKind::Property, name),
+            phrost_body::PathStep::MethodReturn { name, .. } => (MemberKind::Method, name),
+            _ => return false,
+        };
+        let receiver = phrost_body::ValuePath {
+            steps: before.to_vec(),
+            ..path.clone()
+        };
+        let Some(held) = self.resolve_path(at, hir, &receiver, FOLLOW_LIMIT) else {
+            return false;
+        };
+        let Some(class) = self.owner_of_member(at, hir, &held, kind, name.as_str()) else {
+            return false;
+        };
+        self.members(class.as_str())
+            .find(kind, name.as_str())
+            .is_some_and(|member| member.row.ty.is_none())
+    }
+
     fn declared_property(
         &self,
         hir: &FileHir,

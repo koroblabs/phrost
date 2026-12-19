@@ -5727,3 +5727,17 @@ once it has turned `mixed` into a kind (`locals::refined_again`): a sentinel tes
 empty-string test, the two `mixed` makes powerless. Typing conformance went from 338 to 339 of 347.
 A name with no hint at all is still not narrowed, because it does not resolve, so nothing reaches
 the arm. That is the next thing to measure.
+
+**A `@var` on a local was judged against a docblock as if the runtime had said it.** Monica's
+`/** @var string $principalUri */ $principalUri = $this->principalUri;` reported "declared string,
+and this is array". The `array` is Sabre's `@var array` on a property that holds a string, and the
+annotation is the subclass correcting it. That is half of what the tag is for: the other half,
+taking a null off, was already exempt. PHPStan judges an annotation against the expression's
+_native_ type alone (`varTag.nativeType`) and says nothing on this line, and nothing at runtime
+checks either comment. A read of a property or a method call whose declaration has no native type is
+now exempt from the annotated-local judgement. One over a native declaration is still reported,
+since the runtime has already settled what the value is. Measured: 43 gone on Symfony, mostly
+`/** @var ConstraintViolationInterface[] $violations */` over a test helper with no return type,
+plus one each on Laravel, BookStack and Monica, and nothing new anywhere. What is _not_ exempt yet:
+a local or a function return carrying the same docblock-only claim. Neither turned up on seven
+projects.
