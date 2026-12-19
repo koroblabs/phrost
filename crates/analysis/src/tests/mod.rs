@@ -104,6 +104,7 @@ mod a_named_argument_against_its_parameter;
 mod a_named_argument_signature;
 mod a_namespace_of_functions;
 mod a_native_type_php_refuses;
+mod a_non_empty_link_in_a_chain;
 mod a_null_test_settled_by_the_type;
 mod a_null_the_author_wrote;
 mod a_null_the_parameter_takes;
