@@ -898,6 +898,8 @@ impl Scope {
         let mut maybe: Vec<MaybeWrite<'_>> = Vec::new();
         let mut written = None;
         let mut created: Option<TextSize> = None;
+        // Whether every path to the read ran an element write -- see where `created` is read.
+        let mut created_on_every_path = false;
 
         // The body's writes through this name, from the facts derived once for the file, each with
         // how surely it ran before the position -- rather than a walk of the whole body per lookup.
@@ -1025,6 +1027,7 @@ impl Scope {
                     if created.is_none_or(|start| range.start() < start) {
                         created = Some(range.start());
                     }
+                    created_on_every_path |= matches!(reach, Reach::Certain);
                 }
                 Bound::Element(_) => {}
             }
@@ -1128,8 +1131,16 @@ impl Scope {
         // Nor for one declared as a sealed shape, which says more than the write does and is kept
         // for the layer that folds writes into a record: `$row['bar'] = 2` on an `array{foo: int}`
         // holds both keys, where the array this answers holds neither.
+        //
+        // And for a declared parameter, only where every path wrote an element: one written in a
+        // branch says nothing about the path that skipped it, where the declaration still stands.
+        // `if (\is_array($listener) && isset($listener[0])) { $listener[0] = ...; }` read a
+        // `callable|array` as an `array` from there on, and the `$listener instanceof \Closure`
+        // below it as always false. An untyped one keeps the rule either way, since the write is
+        // the only thing that says what it is.
         if let Some((Some(declared), _)) = self.parameter(hir, name)
             && (!Self::admits_an_array(hir, declared)
+                || !created_on_every_path
                 || matches!(
                     hir.type_ref(declared),
                     phrost_hir::TypeRefData::Shape { open: false, .. }

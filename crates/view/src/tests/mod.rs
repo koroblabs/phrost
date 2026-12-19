@@ -163,6 +163,7 @@ mod an_assertion_about_a_member_of_this;
 mod an_assertion_of_a_bool_value;
 mod an_assertion_read_on_the_branch_it_was_not_written_for;
 mod an_autoloaded_declaration_outranks_a_stub;
+mod an_element_written_in_a_branch;
 mod an_enum_constant_naming_a_case;
 mod an_identity_against_a_literal;
 mod an_immediately_invoked_closure;

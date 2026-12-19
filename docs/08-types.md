@@ -5010,3 +5010,22 @@ and read unguarded, `MockResponse`'s `$body` is declared `string|iterable|null` 
 reference, where the old answer was a shape that held only one branch -- and a `mixed` written into
 a `?array` property leaves the declaration standing, null and all, as a plain `= $mixed` always did.
 `impossible-instanceof` went from 38 to 35.
+
+## An element written in a branch does not make a declared parameter an array
+
+The fourth found the same way. An element write settles that the name holds an array -- PHP creates
+one when an element is written to a name that held nothing -- and the rule was taken for a declared
+parameter that admits one, wherever the write was. Symfony's `EventDispatcher` writes `$listener[0]`
+behind `is_array($listener) && isset($listener[0])`, and the `callable|array` read as an `array`
+from there on, so `$listener instanceof \Closure` below it was "always false" twice. For a declared
+parameter the rule now needs a write on every path; an untyped one keeps it either way, since the
+write is the only thing that says what it is.
+
+Measured: Symfony +1, nothing else -- `ExprBuilder::buildExpressions()` returns its
+`(ExprBuilder|\Closure)[]` parameter after replacing the builders in a loop, which the declaration
+cannot see and which read as a bare `array`, and so as nothing to judge, only because of this.
+`impossible-instanceof` went from 35 to 33. What is left of its 33 is, by reading every one, a
+docblock narrower than the code that checks it -- `@param string|string[]` tested for `Traversable`,
+`@global MO[]` tested for `NOOP_Translations`, an inline `@var` that leaves out `InvalidTag` --
+which PHPStan reports too where PHPDoc types are treated as certain, and one not reproduced outside
+its project (`TransMethodVisitor`'s `$node->name` on `MethodCall|FuncCall`, read as `Expr`).
