@@ -57,8 +57,12 @@ def phpstan(project, level, config, paths) -> dict:
          f"--level={level}", "--error-format=json", *chosen, *paths],
         cwd=project, capture_output=True, text=True,
     )
+    # A PHP that cannot load an extension its ini names says so on stdout, before the report:
+    # `PHP Startup: Unable to initialize module` then the JSON. That is a warning about the PHP,
+    # not a failed run, so the report is read from where it starts.
+    start = run.stdout.find('{"totals"')
     try:
-        report = json.loads(run.stdout)
+        report = json.loads(run.stdout[start:] if start >= 0 else run.stdout)
     except json.JSONDecodeError:
         sys.exit(f"phpstan produced no report at level {level}:\n{run.stdout[-2000:]}")
     # A crashed worker leaves the count at zero and says so here rather than in the exit code.
