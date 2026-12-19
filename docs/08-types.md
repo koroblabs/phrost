@@ -5505,3 +5505,18 @@ thirty-three patterns to the reference project's vendored PHPStan (`\PHPStan\dum
 `\Q(a)\E` as a group and gives up on `(?'name'...)`, and phrost refuses a branch reset and a
 conditional group where PHPStan reads them. No finding moved on six projects; the weaker answer was
 waiting for a read of `[1]` after an alternation that leaves it nothing to report.
+
+**A leaving guard conditioned on a flag said nothing, and the flag tested again is where it
+speaks.** `if ($isLoggedIn && $socialAccount === null) { return; }` above
+`if ($isLoggedIn && $socialAccount->user->id === $currentUser->id)` -- BookStack's social login --
+was two `possibly-null-receiver` findings that PHPStan does not report (its conditional
+expressions). Past the guard either the flag was false or the value is there, so wherever the same
+local is known to test the same way again -- an enclosing branch, the left of an `&&`, the else of
+its negation -- the guard's other operand is read failed, as any leaving guard's complement is
+(`narrowing/when.rs`). Narrow on purpose: a bare `$flag` or `!$flag` operand of the guard's `&&`, no
+write to it between the guard and the test, and the claim ranked against the others by where the
+guard ends. The first version cost 1.5 % of a serial WordPress check, because it read the guards
+around every position before asking whether any guard of the shape existed; the facts now keep each
+body's guards of that shape (`BodyFacts::flag_guards`), most bodies have none, and the cost is
+inside the noise. Corpora: BookStack -2, WordPress -1 (`$url ? ... : load_from_file($file)` below
+`if (!$url && !$file) return;`), nothing new anywhere.

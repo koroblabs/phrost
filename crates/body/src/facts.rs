@@ -74,6 +74,9 @@ struct OneBody {
     if_guards: Vec<Guard>,
     /// The spans `if_guards` cover, nested -- see [`BodyFacts::if_guards_at`].
     if_guard_spans: crate::range_nest::RangeNest,
+    /// The `if_guards` whose condition is a flag `&&` something else, the prefilter in front of the
+    /// walk that reads one where the flag holds again -- see [`BodyFacts::flag_guards`].
+    flag_guards: Vec<Guard>,
     /// Every `&&`, `||` and ternary condition with the operand it guards, in expression order.
     operand_guards: Vec<Guard>,
     /// The spans `operand_guards` cover, nested.
@@ -470,6 +473,13 @@ impl BodyFacts {
     /// Every assignment in `body`, in the order the reach walk would visit them.
     pub(crate) fn writes(&self, body: BodyId) -> &[WriteSite] {
         self.body(body).map_or(&[], |facts| &facts.writes)
+    }
+
+    /// Every `if` guard in `body` whose condition is `$flag && ...` or the same with `!$flag`,
+    /// in the order the guard walk emitted them. Most bodies have none, which is what lets the
+    /// conditional claim cost nothing there.
+    pub(crate) fn flag_guards(&self, body: BodyId) -> &[Guard] {
+        self.body(body).map_or(&[], |facts| &facts.flag_guards)
     }
 
     /// Every `if`, `while` and `for` guard in `body` that holds at `offset`, outermost first.
@@ -951,6 +961,15 @@ impl BodyFacts {
             let mut chain = Vec::new();
             facts.statements(hir, &mut one, body.statements, &mut chain);
             Self::if_guards(hir, &mut one, body.statements);
+            one.flag_guards = one
+                .if_guards
+                .iter()
+                .copied()
+                .filter(|guard| {
+                    guard.positive
+                        && crate::scope::Scope::flag_operand(hir, guard.condition).is_some()
+                })
+                .collect();
             Self::operand_guards(hir, &mut one, body.statements);
             Self::captured_by_reference(hir, &mut one, body.statements);
             crate::walk::visit_every_statement(hir, body.statements, &mut |hir, id| {

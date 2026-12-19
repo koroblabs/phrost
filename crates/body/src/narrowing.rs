@@ -17,6 +17,8 @@ use crate::{
     },
 };
 
+mod when;
+
 /// How many branches deep a claim may be read from.
 ///
 /// One level is the shape that prompted [`Scope::proved_by_both_ways`] -- a fallback inside a
@@ -223,6 +225,14 @@ impl Scope {
                 }
             },
         );
+
+        // A leaving guard conditioned on a flag, where the flag is tested again around the
+        // position -- ranked the same way, by where the guard ends.
+        if let Some((at, ends, proved)) = self.proved_when(hir, offset, subject, never, asserts)
+            && found.as_ref().is_none_or(|(previous, _)| *previous <= ends)
+        {
+            found = Some((ends, ValuePath::of(proved.root(at))));
+        }
 
         // A write to the value after the guard makes the guard stale, and the write is what holds.
         // `if (isset($this->application)) { return; } $this->application = $manager->load($id);`
