@@ -5708,3 +5708,22 @@ was always right, because its `}` puts the arm's end before the statement's. An 
 `array`, its element `mixed`, and nothing could be null. Typed, it surfaced, and fixing it removed
 five more findings on Symfony that had been there all along -- `ResolveLazyProxyPass` and
 `SigningSerializer` write exactly that chain -- and none anywhere else.
+
+**A type predicate about `mixed` answered `mixed`, by a refusal whose reason had stopped holding.**
+`if (is_array($payload))` on a `mixed` parameter is the commonest guard untyped data gets, and
+`of_kind` only took a declared union apart, which `mixed` is not. The comment there gave the reason:
+switched on once, it reported eleven working lines, because a claim built for the path that skipped
+a conditional write took the complement of a guard that enclosed the read as well. That case answers
+`mixed` now, so the refusal was guarding nothing. Switched on, on six projects: four Symfony false
+positives gone (`str_replace` over a string read `string|string[]`, because the subject had been
+`mixed`) and eight new findings. Each one is a null or a `false` the standard library or WordPress
+really returns, which the `mixed` beside it had been absorbing: `preg_replace`, `preg_split`,
+`get_term`, `$wpdb->get_results`, and a `?string` getter. And one new false positive, of the
+**reduction-that-hides** form (CLAUDE.md §8.1). `'' !== $value && is_string($value)` is how psl
+coerces to `non-empty-string`. The first guard took nothing from `mixed`, since it has no `''`
+operand, so the predicate after it produced a plain `string`, and the declaration's
+`non-empty-string` reported a coercion that is right. The guards a predicate sat on are asked again
+once it has turned `mixed` into a kind (`locals::refined_again`): a sentinel test and an
+empty-string test, the two `mixed` makes powerless. Typing conformance went from 338 to 339 of 347.
+A name with no hint at all is still not narrowed, because it does not resolve, so nothing reaches
+the arm. That is the next thing to measure.

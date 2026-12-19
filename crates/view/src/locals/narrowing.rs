@@ -366,16 +366,18 @@ impl IndexView<'_> {
                 true => self.narrowed_union(offset, hir, held, &survives),
                 false => Held::Builtin(kind),
             },
-            // Only where the two *contradict*. A value nothing described -- `mixed`, or a name with
-            // no hint -- is left as it was, although the guard is a true claim about it and saying
-            // so would type a great deal of untyped PHP. It was measured doing that and reporting
-            // eleven working lines: a claim built by `Otherwise` for the path that *skipped* a
-            // conditional write takes the complement of whatever guard narrows the name at the
-            // write, including one that encloses the read as well -- so
-            // `if (!is_array($t)) { if (...) { $t = str_replace(...); } trim($t); }` answers that
-            // the skipped path had an array, which is the one thing that branch rules out. That
-            // claim is wrong either way and was inert only while a kind nothing held could not be
-            // an answer. Widening this arm is worth revisiting once it is right.
+            // Where the two *contradict*, and where the value is `mixed`: the guard is a true claim
+            // about a value nothing described, and `is_array($payload)` is the commonest guard
+            // untyped data gets. A guard written before this one had nothing to take from `mixed`,
+            // and the reader asks it again -- see `locals::refined_again`.
+            //
+            // A name with no hint at all is still left alone; it does not resolve, so nothing
+            // reaches this arm. Refused once on a measurement of eleven working lines, when a
+            // claim `Otherwise` built for the path that skipped a conditional write took the
+            // complement of a guard that also enclosed the read -- `if (!is_array($t)) { if (...)
+            // { $t = str_replace(...); } trim($t); }` said the skipped path had an array. That
+            // claim says `mixed` now, and on 2026-12-19 the arm measured four false positives
+            // gone and eight true findings, all of them nulls the standard library returns.
             None => match self.kind_of_held(hir, &held) {
                 // Except an object tested for a resource, where the declaration is the one to
                 // believe and the branch never runs. Every class that stands where a resource used
@@ -389,6 +391,7 @@ impl IndexView<'_> {
                     Held::Builtin(BuiltinTy::Mixed)
                 }
                 Some(already) if Self::kinds_exclude(already, kind) => Held::Builtin(kind),
+                Some(BuiltinTy::Mixed) => Held::Builtin(kind),
                 _ => held,
             },
         }

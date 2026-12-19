@@ -611,21 +611,7 @@ impl IndexView<'_> {
             // needle the value was found to start with, end with or contain, whatever its text holds.
             PathRoot::NotEmptyString { of, at, like } => {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
-                let holding = match like.map(|like| hir.expr(like)) {
-                    None => BuiltinTy::NonEmptyString,
-                    Some(phrost_hir::body::ExprData::Literal { range, .. }) => {
-                        self.literal_string_holds(*at, *range)
-                    }
-                    // The haystack of a loose `in_array`: what its weakest string holds.
-                    Some(phrost_hir::body::ExprData::ArrayLiteral { elements, .. }) => {
-                        self.loosely_found_among(hir, hir.expr_list(*elements))
-                    }
-                    Some(_) => BuiltinTy::String,
-                };
-                match holding {
-                    BuiltinTy::String => held,
-                    holding => self.with_strings_holding(*at, hir, held, holding),
-                }
+                self.not_an_empty_string(*at, hir, held, *like)
             }
             // The key a container was found to hold is of the kind its keys are -- and only a
             // string key says anything, because PHP stores a numeric string as the integer it
@@ -974,7 +960,13 @@ impl IndexView<'_> {
                 settled,
             } => {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
-                self.of_kind(offset, hir, held, *kind, *holds, *settled)
+                let described = self.union_operands(offset, hir, &held).is_some()
+                    || self.kind_of_held(hir, &held) != Some(BuiltinTy::Mixed);
+                let narrowed = self.of_kind(offset, hir, held, *kind, *holds, *settled);
+                match described {
+                    true => narrowed,
+                    false => self.refined_again(hir, of, narrowed),
+                }
             }
             // The same guard, with the kind spelled as `gettype()` spells it. A name it never
             // answers proves nothing, and neither does the failed side of `'resource'`: a closed

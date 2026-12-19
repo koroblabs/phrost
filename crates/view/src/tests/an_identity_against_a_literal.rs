@@ -37,10 +37,7 @@ function f(string|int $k, mixed $m, int|string|null $n, ?string $s): void {
 "#,
         &[
             Query::variable_type("a string literal", "string"),
-            Query::variable_type(
-                "a literal on the left; a mixed stays as is_string() leaves it",
-                "mixed",
-            ),
+            Query::variable_type("a literal on the left; a mixed is a string", "mixed"),
             Query::variable_type("an int literal", "int"),
             Query::variable_type("past the else of !==", "after"),
             Query::variable_type("a loose comparison, without its null", "loose"),
@@ -48,8 +45,8 @@ function f(string|int $k, mixed $m, int|string|null $n, ?string $s): void {
         expect![[r#"
             a string literal
             - string
-            a literal on the left; a mixed stays as is_string() leaves it
-            - mixed
+            a literal on the left; a mixed is a string
+            - string
             an int literal
             - int
             past the else of !==

@@ -90,6 +90,7 @@ mod a_key_of_a_container_filled_by_slot;
 mod a_key_of_a_nullable_shape_from_another_file;
 mod a_keyless_array_beside_an_iterable_hint;
 mod a_kind_assertion_naming_a_template;
+mod a_kind_test_on_mixed;
 mod a_kind_that_is_not_a_family;
 mod a_list_a_call_built_then_written;
 mod a_list_of_a_stored_union_keeps_its_brackets_apart;
