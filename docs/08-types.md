@@ -5796,3 +5796,26 @@ findings appeared, all a setter-initialised property returned through a non-null
 (`private $context;` set by `setContext()`, handed back by `getContext(): RequestContext`), which a
 typed `?RequestContext` property would report the same way. Cold indexing of Symfony within noise
 (897 -> 908-924 ms).
+
+## A write into an `@property` is judged by the tag, and on a model by the column
+
+A typed property is checked by PHP, an `@property` is not -- the write goes to `__set` -- so
+`incompatible-assignment` and `possibly-false-assignment` stayed silent about every magic property,
+and PHPStan's `assign.propertyType` was the only place `$import->metadata = json_encode(...)` (a
+`string|false` into `@property string`) was ever said. `doc-property-assignment` says it now, as a
+warning, judged the typed property's way on a plain class with `__set`.
+
+A model is judged differently, and this is where PHPStan cannot follow. Its attributes go through
+casts and mutators, so a string written to an attribute tagged `Carbon` is how a date is set and is
+not reported; only `null` and `false` survive every cast. And for `null` the migrations outrank the
+tag: into a `NOT NULL` column it is `null-into-not-null-column`, naming the column, because the save
+fails whatever the comment says; into a nullable one the write is right and the tag is the mistake,
+so the writes stay quiet and `doc-property-omits-null` reports the tag once, where it is fixed,
+instead of once per correct write. An attribute with a mutator (`setXAttribute`, or an `x()`
+accessor-mutator) is left alone.
+
+Measured: BookStack +33 (31 tags over nullable columns, 17 of them `created_at`/`updated_at`, which
+`timestamps()` creates nullable and which this project's strict attribute policy reads as nullable
+too; and PHPStan's two `json_encode`/`filesize` writes in `ImportRepo`, word for word), Monica +2,
+everything else unchanged; `phrost check` on Symfony with one job 17.0-17.3 s before, 16.7-16.9 s
+after.

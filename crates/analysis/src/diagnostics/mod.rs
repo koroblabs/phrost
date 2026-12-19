@@ -29,6 +29,7 @@ pub(crate) mod context;
 pub(crate) mod deprecated;
 pub(crate) mod discarded;
 mod doc_contradictions;
+mod doc_property;
 pub(crate) mod docblocks;
 pub(crate) mod early_reads;
 pub(crate) mod foreach;
@@ -251,6 +252,8 @@ const SEMANTIC: &[&dyn Check] = &[
     &arguments::UninstantiableNew,
     &assignment::IncompatibleAssignment,
     &assignment::SentinelAssignment,
+    &doc_property::DocPropertyWrite,
+    &doc_property::DocPropertyOmitsNull,
     &catalog::UnknownCatalogKey,
     &inputs::UndefinedInput,
     &early_reads::ReadBeforeAssignment,

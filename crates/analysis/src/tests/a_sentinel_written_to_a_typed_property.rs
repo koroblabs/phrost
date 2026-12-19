@@ -4,8 +4,9 @@
 //! so PHP accepts it and `incompatible-assignment`, which asks what PHP rejects, accepted it too;
 //! the argument side has had `possibly-false-argument` all along, and PHPStan reports the write at
 //! level 8 as `assign.propertyType`. A null is the judgement's report and is not said twice. A
-//! property that takes `false`, a guarded write and an `@property` tag (written to `__set`, which
-//! PHP enforces nothing about) are silent.
+//! property that takes `false` and a guarded write are silent. An `@property` tag is written to
+//! `__set`, which PHP enforces nothing about, so it is not this check's -- it is
+//! `doc-property-assignment`'s, as a warning.
 
 use expect_test::expect;
 
@@ -50,6 +51,7 @@ class Stream
             18:26-18:34 warning [possibly-false-assignment] App\Stream::$content takes string, and this may be false
             19:26-19:31 warning [false-assignment] Cannot write false to App\Stream::$content, which takes string
             20:26-20:33 error [incompatible-assignment] App\Stream::$content takes string, and this is ?string
+            27:24-27:32 warning [doc-property-assignment] App\Stream::$magic is documented as string, and this may be false
         "#]],
     );
 }

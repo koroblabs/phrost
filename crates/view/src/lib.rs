@@ -55,6 +55,7 @@ mod deprecated_uses;
 mod discarded_results;
 mod dispatched;
 mod doc_contradictions;
+pub mod doc_property_writes;
 mod docblock_names;
 mod documentable;
 mod documentation;

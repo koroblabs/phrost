@@ -178,6 +178,7 @@ mod a_variadic_documented_as_its_array;
 mod a_where_a_column_spells;
 mod a_wrapper_the_project_bound_itself;
 mod a_write_in_an_elseif_condition;
+mod a_write_into_a_documented_property;
 mod a_write_still_being_typed;
 mod a_write_that_cannot_be_null;
 mod a_write_the_declaration_refuses;
