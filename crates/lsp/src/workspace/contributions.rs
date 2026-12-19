@@ -104,6 +104,14 @@ impl Workspace {
             .map(|name| (*name).into())
             .collect();
         self.skeleton.add_run_supertypes(run);
+        // And a method it calls before any other, which constructs what it writes.
+        self.skeleton.add_initializing_methods(
+            provider
+                .initializing_methods()
+                .iter()
+                .map(|method| (method.class.into(), method.method.into()))
+                .collect::<Vec<(Box<str>, Box<str>)>>(),
+        );
         // And the third: classes that answer names no declaration holds. See `dynamic_members`.
         self.skeleton.add_dynamic_supertypes(
             provider

@@ -259,6 +259,18 @@ pub struct StandInMethod {
     /// Calls between the double and the configuring one that hand back a builder for it.
     pub through: &'static [&'static str],
 }
+/// A method a framework calls on every instance of a class before anything else runs on it, which
+/// makes it a constructor for what it writes.
+///
+/// PHPUnit's `TestCase::setUp()`: a test class's typed properties are filled there and nowhere
+/// else, and a check asking which constructor writes them would report every test in a project.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InitializingMethod {
+    /// The class or interface the framework runs. Anything below it is covered.
+    pub class: &'static str,
+    pub method: &'static str,
+}
+
 /// A method whose first argument names the class it returns.
 ///
 /// `\Drupal::service('application.manager')` is declared `object`, and the id is the only thing in

@@ -156,6 +156,7 @@ mod a_type_argument_no_value_can_be;
 mod a_type_naming_no_class;
 mod a_type_the_cursor_jumps_to;
 mod a_type_the_language_writes_relatively;
+mod a_typed_property_nothing_initialises;
 mod a_union_of_shapes;
 mod a_union_that_holds_mixed;
 mod a_union_that_swallows_its_own_precision;

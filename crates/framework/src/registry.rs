@@ -479,6 +479,12 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Methods this framework calls on a new instance before anything else runs on it -- see
+    /// [`crate::rule::InitializingMethod`].
+    fn initializing_methods(&self) -> &'static [crate::rule::InitializingMethod] {
+        &[]
+    }
+
     /// Calls whose string argument names a key a sibling method writes into an array it builds.
     ///
     /// See [`crate::rule::BuiltKey`].

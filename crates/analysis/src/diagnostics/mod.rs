@@ -63,6 +63,7 @@ pub(crate) mod template;
 pub(crate) mod twice;
 pub(crate) mod unbound;
 pub(crate) mod unimplemented;
+mod uninitialized_property;
 pub(crate) mod union_member;
 pub(crate) mod unreachable;
 pub(crate) mod unused;
@@ -300,6 +301,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &impossible_instanceof::ImpossibleInstanceof,
     &doc_contradictions::DocContradictsHint,
     &doc_contradictions::DocParamOmitsNull,
+    &uninitialized_property::UninitializedProperty,
     &offsets::BadStringOffset,
     &sealed::SealedParent,
     &twice::TwiceDeclared,

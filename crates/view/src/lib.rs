@@ -125,6 +125,7 @@ pub mod twig;
 mod undocumented_throws;
 mod unhandled_cases;
 mod unimplemented;
+mod uninitialized_properties;
 mod unused_imports;
 mod unused_members;
 mod variables;
@@ -226,6 +227,7 @@ pub use self::{
     undocumented_throws::{ThrownByCall, UndeclaredThrow},
     unhandled_cases::UnhandledCases,
     unimplemented::{RequiredMethod, UnimplementedMethods},
+    uninitialized_properties::UninitializedProperty,
     unused_imports::UnusedImport,
     unused_members::UnusedMember,
     variables::{AssignedType, VariableInfo},

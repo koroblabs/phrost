@@ -5243,3 +5243,19 @@ is bound where it is written**, which needed `locals_never_bound` to stop being 
 `argument_bindings`: the copy knew neither a partial application nor a call through a value, and the
 second half was two false `unbound-variable`s in Symfony's `String` component,
 `$match($regexp, $this->string, $matches, ...)` with `$match` holding `'preg_match'`.
+
+**A typed property nothing initialises (`uninitialized-property`, asked for)** is PHPStan's
+`checkUninitializedProperties` and Psalm's `MissingConstructor`, and opt-in for their reason: an
+object a library hydrates -- an ORM entity, a DTO a serializer fills -- is initialised by code the
+class does not hold. What initialises a property is a closed list, in `uninitialized_properties`: a
+default, promotion, a `$this->` write in the constructor or in a method the constructor reaches
+through `$this->`, any write in a static method of the class (the `create()` that fills
+`new static()`), and a write in a method **a framework calls first** -- PHPUnit's `setUp()`, which
+is the one name a generic layer may not know, so it arrives through the provider's
+`initializing_methods` and the skeleton's `initializes`. A control test pins the seam: the same
+class with no framework stating `setUp()` is reported. A `$this->$key = $value` in an initialising
+body may write any property, and silences the class rather than guessing -- BookStack's
+`OidcProviderSettings` fills seven that way. Measured with the check asked for: Laravel 11,
+BookStack 4, the reference project 47 (thirty of them Drupal forms that write `$this->application`
+in `buildForm()`, which PHPStan reports too), Symfony 1 423 -- 1 146 of them in its tests, because
+that checkout installs no PHPUnit and so has no `TestCase` for the seam to be about.

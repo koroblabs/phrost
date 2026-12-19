@@ -16,7 +16,10 @@
 
 use std::path::Path;
 
-use crate::{FrameworkProvider, rule::StandInMethod};
+use crate::{
+    FrameworkProvider,
+    rule::{InitializingMethod, StandInMethod},
+};
 
 #[derive(Debug)]
 pub struct PhpUnit;
@@ -75,6 +78,15 @@ impl FrameworkProvider for PhpUnit {
             method: "method",
             at: 0,
             through: &["expects"],
+        }]
+    }
+
+    /// `setUp()` runs before every test method, so a property it writes is as initialised as one a
+    /// constructor writes -- and a test class has no constructor of its own to write it in.
+    fn initializing_methods(&self) -> &'static [InitializingMethod] {
+        &[InitializingMethod {
+            class: "PHPUnit\\Framework\\TestCase",
+            method: "setUp",
         }]
     }
 }

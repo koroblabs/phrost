@@ -63,6 +63,7 @@ mod tests;
 pub use self::{
     assignment_sites::{
         AssignmentSite, AssignmentTarget, assignment_sites, cloned_property_writes,
+        computed_this_writes,
     },
     bound_closures::{ClosureThis, bound_closure_scope, bound_scope_names, closure_this_at},
     calls::{

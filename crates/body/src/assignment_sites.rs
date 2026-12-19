@@ -15,7 +15,7 @@ use phrost_hir::{
 };
 use phrost_model::{Name, TextRange};
 
-use crate::{ValuePath, path::value_path_of, scope::Scope};
+use crate::{PathRoot, ValuePath, path::value_path_of, scope::Scope};
 
 /// One `=` written in the file.
 ///
@@ -67,6 +67,34 @@ pub fn assignment_sites(hir: &FileHir) -> Vec<AssignmentSite> {
     });
 
     sites
+}
+
+/// Where `$this->$name = ...` is written: a write to whichever property the name turns out to be.
+///
+/// Apart from [`assignment_sites`], which leaves a computed name out on purpose -- it names no
+/// member, and a reader learning what a property holds must not guess one. The question this
+/// answers is the other half: whether a body *could* have written a given property, which a
+/// computed write answers yes for every one of them. `applySettingsFromArray()` called from a
+/// constructor, looping `$this->$key = $value`, initialises whatever the settings name.
+pub fn computed_this_writes(hir: &FileHir) -> Vec<TextRange> {
+    let mut writes = Vec::new();
+    Scope::visit_every_expression(hir, &mut |hir, expr| {
+        let ExprData::Assign { target, .. } = hir.expr(expr) else {
+            return;
+        };
+        if let ExprData::PropertyAccess {
+            receiver,
+            name: None,
+            range,
+            ..
+        } = hir.expr(*target)
+            && value_path_of(hir, *receiver)
+                .is_some_and(|path| matches!(path.root, PathRoot::This) && path.steps.is_empty())
+        {
+            writes.push(*range);
+        }
+    });
+    writes
 }
 
 /// Every property a `clone($object, [...])` writes on its copy, as the assignment it is.

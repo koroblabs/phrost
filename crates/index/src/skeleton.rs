@@ -161,6 +161,9 @@ pub struct ProjectSkeleton {
     /// `runs_and_catches`. Apart from the list above because the two say different things: one is
     /// about a class being built and this is about its exceptions having no caller to be told to.
     run_supertypes: Vec<Box<str>>,
+    /// Methods a framework calls on a new instance before anything else -- `(class, method)`, see
+    /// `initializing_methods`.
+    initializing_methods: Vec<(Box<str>, Box<str>)>,
     /// Prefixes that make a string literal name a method of the class it is written in -- see
     /// `own_method_prefixes`. Drupal's `'::districtCallback'` is the one that exists.
     own_method_prefixes: Vec<Box<str>>,
@@ -481,6 +484,7 @@ impl Default for ProjectSkeleton {
             discovered_namespaces: Vec::new(),
             discovered_supertypes: Vec::new(),
             run_supertypes: Vec::new(),
+            initializing_methods: Vec::new(),
             dynamic_supertypes: Vec::new(),
             own_method_prefixes: Vec::new(),
             stand_in_methods: Vec::new(),
@@ -677,6 +681,7 @@ impl ProjectSkeleton {
             discovered_namespaces: Vec::new(),
             discovered_supertypes: Vec::new(),
             run_supertypes: Vec::new(),
+            initializing_methods: Vec::new(),
             dynamic_supertypes: Vec::new(),
             own_method_prefixes: Vec::new(),
             stand_in_methods: Vec::new(),
@@ -961,6 +966,7 @@ impl ProjectSkeleton {
             discovered_namespaces: _,
             discovered_supertypes: _,
             run_supertypes: _,
+            initializing_methods: _,
             dynamic_supertypes: _,
             own_method_prefixes: _,
             stand_in_methods: _,
@@ -1387,9 +1393,27 @@ impl ProjectSkeleton {
     /// Drops what the providers contributed, for a re-read of the project's configuration.
     pub fn forget_run_supertypes(&mut self) {
         self.run_supertypes.clear();
+        self.initializing_methods.clear();
         self.dynamic_supertypes.clear();
         self.stand_in_methods.clear();
         self.built_keys.clear();
+    }
+
+    /// Methods a framework calls on every instance of a class before anything else runs on it.
+    pub fn add_initializing_methods(
+        &mut self,
+        methods: impl IntoIterator<Item = (Box<str>, Box<str>)>,
+    ) {
+        self.initializing_methods.extend(methods);
+    }
+
+    /// Whether a framework calls `method` on a new `class` before anything else runs on it -- so
+    /// what it writes is initialised as surely as what a constructor writes.
+    pub fn initializes(&self, class: &str, method: &str) -> bool {
+        self.initializing_methods.iter().any(|(supertype, named)| {
+            named.eq_ignore_ascii_case(method)
+                && self.inherits_any_of(class, std::slice::from_ref(supertype))
+        })
     }
 
     pub fn add_dynamic_supertypes(&mut self, supertypes: impl IntoIterator<Item = Box<str>>) {

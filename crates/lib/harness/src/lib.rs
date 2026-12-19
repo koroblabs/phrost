@@ -230,6 +230,13 @@ impl World {
             }]);
     }
 
+    /// A method a framework calls on every instance of `class` before anything else: PHPUnit's
+    /// `setUp()`. Stated rather than detected, for the reason every other framework fact here is.
+    pub fn set_initializing_method(&mut self, class: &str, method: &str) {
+        self.skeleton
+            .add_initializing_methods([(class.into(), method.into())]);
+    }
+
     /// A call whose first argument names the key of an element the enclosing class builds, with
     /// Drupal's spelling of what an element is: `#`-prefixed properties, `#type`, `#parents`.
     pub fn set_built_key(&mut self, class: &str, method: &str) {
