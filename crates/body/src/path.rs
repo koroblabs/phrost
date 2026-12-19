@@ -323,6 +323,17 @@ pub enum PathRoot {
     },
     /// A written type: a parameter's hint, or a `catch` clause's.
     Written(TypeRefId),
+    /// A parameter whose docblock names classes beside a hint naming one: `@param Identifier|Expr`
+    /// over `Node $name`.
+    ///
+    /// Kept as the question, the way [`Self::InheritedParameter`] is: the docblock is read when
+    /// every class it names descends from the hint's, and that needs the class hierarchy, which
+    /// nothing at this layer has. Without it the hint won wherever a docblock named a subclass --
+    /// which is how a framework's interface is narrowed to the class a method really receives.
+    DocumentedParameter {
+        native: TypeRefId,
+        doc: TypeRefId,
+    },
     /// A method parameter with no type of its own, at this position in the declaration.
     ///
     /// Kept as the question rather than answered here, the way [`crate::Leaving::Ask`] is: what it
@@ -793,6 +804,7 @@ impl PathRoot {
             | Self::MaybeWritten { .. }
             | Self::RewrittenElements { .. }
             | Self::Written(..)
+            | Self::DocumentedParameter { .. }
             | Self::InheritedParameter { .. }
             | Self::VariadicValues(..)
             | Self::ClassName(..)

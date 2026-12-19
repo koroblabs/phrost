@@ -305,7 +305,7 @@ pub fn local_binding(
                     written_at: None,
                 });
         }
-        if let Some((declared, is_variadic)) = scope.parameter(hir, name) {
+        if let Some((declared, is_variadic, subclassed)) = scope.parameter(hir, name) {
             // A callback's parameter, where its own declaration says nothing useful about what it
             // receives and the call it was passed to does. Any position, not only the first: the
             // callee's declared signature speaks about every one of them, and the container
@@ -349,6 +349,13 @@ pub fn local_binding(
             {
                 return Some(LocalBinding {
                     value: ValuePath::of(PathRoot::InheritedParameter { position }),
+                    kind: BindingKind::Parameter,
+                    written_at: None,
+                });
+            }
+            if !is_variadic && let Some((native, doc)) = subclassed {
+                return Some(LocalBinding {
+                    value: ValuePath::of(PathRoot::DocumentedParameter { native, doc }),
                     kind: BindingKind::Parameter,
                     written_at: None,
                 });
@@ -490,6 +497,37 @@ pub(crate) fn callee_of_target(
     })
 }
 
+/// What a parameter declares: the type read, whether it is variadic, and a hint and a docblock
+/// naming classes beside it for the view to choose between.
+type DeclaredParameter = (
+    Option<phrost_hir::TypeRefId>,
+    bool,
+    Option<(phrost_hir::TypeRefId, phrost_hir::TypeRefId)>,
+);
+
+/// Whether a hint names one class, nullable or not -- what a docblock can name subclasses of.
+fn names_one_class(hir: &FileHir, id: phrost_hir::TypeRefId) -> bool {
+    match hir.type_ref(id) {
+        phrost_hir::TypeRefData::Named(_) => true,
+        phrost_hir::TypeRefData::Nullable(inner) => names_one_class(hir, *inner),
+        _ => false,
+    }
+}
+
+/// Whether a docblock names nothing but classes, with or without arguments, and `null`.
+fn names_only_classes(hir: &FileHir, id: phrost_hir::TypeRefId) -> bool {
+    match hir.type_ref(id) {
+        phrost_hir::TypeRefData::Named(_) | phrost_hir::TypeRefData::Generic { .. } => true,
+        phrost_hir::TypeRefData::Builtin(phrost_model::BuiltinTy::Null) => true,
+        phrost_hir::TypeRefData::Nullable(inner) => names_only_classes(hir, *inner),
+        phrost_hir::TypeRefData::Union(parts) => hir
+            .type_ref_list(*parts)
+            .iter()
+            .all(|&part| names_only_classes(hir, part)),
+        _ => false,
+    }
+}
+
 /// `array` or `iterable` with nothing said about what is in it.
 ///
 /// A callback parameter written that way says only that it takes a container, which the call site
@@ -609,12 +647,9 @@ impl Scope {
     }
 
     /// `Some(type)` when a parameter of this scope declares the name; the inner option is absent
-    /// for an unannotated one, which still binds the name and so still stops the search.
-    fn parameter(
-        &self,
-        hir: &FileHir,
-        name: &str,
-    ) -> Option<(Option<phrost_hir::TypeRefId>, bool)> {
+    /// for an unannotated one, which still binds the name and so still stops the search. The third
+    /// is a hint and a docblock naming classes beside it, for the view to choose between.
+    fn parameter(&self, hir: &FileHir, name: &str) -> Option<DeclaredParameter> {
         hir.param_list(self.params())
             .iter()
             .map(|&id| hir.param(id))
@@ -623,10 +658,22 @@ impl Scope {
             // the only thing that says anything at all -- except over a bare `array`, where the two
             // are halves of one claim rather than competing ones.
             .map(|param| {
-                (
-                    phrost_hir::refined_type_ref(hir, param.type_ref, param.doc_type_ref),
-                    param.is_variadic,
-                )
+                let refined = phrost_hir::refined_type_ref(hir, param.type_ref, param.doc_type_ref);
+                // A docblock naming classes where the hint names one, which the hint won: whether it
+                // names *subclasses* is for the layer with a hierarchy. See
+                // `PathRoot::DocumentedParameter`.
+                let subclassed = match (param.type_ref, param.doc_type_ref) {
+                    (Some(native), Some(doc))
+                        if refined == Some(native)
+                            && doc != native
+                            && names_one_class(hir, native)
+                            && names_only_classes(hir, doc) =>
+                    {
+                        Some((native, doc))
+                    }
+                    _ => None,
+                };
+                (refined, param.is_variadic, subclassed)
             })
     }
 
@@ -1138,7 +1185,7 @@ impl Scope {
         // `callable|array` as an `array` from there on, and the `$listener instanceof \Closure`
         // below it as always false. An untyped one keeps the rule either way, since the write is
         // the only thing that says what it is.
-        if let Some((Some(declared), _)) = self.parameter(hir, name)
+        if let Some((Some(declared), _, _)) = self.parameter(hir, name)
             && (!Self::admits_an_array(hir, declared)
                 || !created_on_every_path
                 || matches!(

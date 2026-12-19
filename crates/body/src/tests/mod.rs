@@ -170,6 +170,13 @@ fn rendered(source: &str, variable: &str) -> String {
 fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
     let mut out = match &path.root {
         PathRoot::Written(id) => written(hir, *id),
+        PathRoot::DocumentedParameter { native, doc } => {
+            format!(
+                "{} documented as {}",
+                written(hir, *native),
+                written(hir, *doc)
+            )
+        }
         PathRoot::VariadicValues(id) => format!("variadic {}", written(hir, *id)),
         // The position, because that is the whole of what this layer decided -- which parameter the
         // question is about. What the overridden declaration says is the view's.

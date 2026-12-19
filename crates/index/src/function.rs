@@ -91,8 +91,9 @@ impl FunctionRow {
         self.ty
     }
 
-    /// What the docblock adds, for writing one to a cache.
-    pub(crate) fn doc_ty(&self) -> Option<TypeId> {
+    /// What the docblock adds: for writing one to a cache, and for the view to tell a docblock
+    /// naming subclasses of the hint from one competing with it.
+    pub fn doc_ty(&self) -> Option<TypeId> {
         self.doc_ty
     }
 

@@ -5069,3 +5069,27 @@ Symfony changed only the order of union operands; on WordPress 16 member reads o
 through `__get`. `check` on Symfony within noise, `impossible-instanceof` 33 to 32. Found beside it
 and left for its own step: inside a body a parameter's docblock naming a subclass of its hint is not
 read at all, and neither is a free function's `@return` naming one -- a method's return is.
+
+## A parameter documented as a subclass of its hint, and a free function's return
+
+The step the last section left. A docblock naming a subclass of the hint's class was read for a
+stored declaration -- `declared_ty` has the hierarchy in hand -- and for nothing the body layer
+decides: inside a body `@param Identifier` over `Node $node` read as `Node`, because
+`refined_type_ref` chooses with no hierarchy and the hint won. A free function's `@return` had the
+same gap one layer up, since its row took the table's ranking alone. Two constructors of one rule
+again; the method half was the one that had been taught.
+
+The body now keeps the question rather than answering it: a parameter whose docblock names only
+classes beside a hint naming one becomes `PathRoot::DocumentedParameter { native, doc }`, and the
+view reads the docblock when every class it names descends from the hint's (`documents_subclasses`),
+the hint otherwise. A `null` the hint does not admit makes the docblock a competing claim --
+stricter than the stored rule, which passes a `null` over as it always did, because a parameter
+reading null the runtime refuses would report every use of it. A free function's return goes through
+the same `documented_subclass` a member's declaration does.
+
+Measured: Symfony -30 +6, psl -2, the rest unmoved, `check` on Symfony within noise. The thirty are
+`undefined-property` and `undefined-method` on a method called on the interface where the docblock
+named the class -- `CurlResponse::perform(ClientState $multi)` documented `@param CurlClientState`,
+`NodeDefinition` documented as `ArrayNodeDefinition` in every security factory. The six are true:
+past them `$multi->handle` is `CurlClientState`'s, declared `?\CurlMultiHandle`. What an _argument_
+is checked against is not changed here: a caller is still judged against the hint, not the docblock.

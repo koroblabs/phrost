@@ -461,6 +461,51 @@ impl IndexView<'_> {
         }
     }
 
+    /// Whether a parameter's docblock names only subclasses of the class its hint names, and so is
+    /// read over it.
+    ///
+    /// The written-type form of the rule a stored declaration keeps in `declared_ty`, operand by
+    /// operand for the same reason: `@param Identifier|Expr` over `Node $name` names two classes that
+    /// share no parent. A `null` counts only where the hint admits one -- a docblock that adds it is
+    /// a claim the runtime refuses -- and at least one class has to be named.
+    pub(crate) fn documents_subclasses(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        native: TypeRefId,
+        doc: TypeRefId,
+    ) -> bool {
+        let (native, admits_null) = match hir.type_ref(native) {
+            TypeRefData::Nullable(inner) => (*inner, true),
+            _ => (native, false),
+        };
+        let Some(native_class) = self.class_of_type_ref(offset, hir, native) else {
+            return false;
+        };
+        let mut pending = vec![doc];
+        let mut named = false;
+        while let Some(id) = pending.pop() {
+            match hir.type_ref(id) {
+                TypeRefData::Nullable(inner) if admits_null => pending.push(*inner),
+                TypeRefData::Builtin(BuiltinTy::Null) if admits_null => {}
+                TypeRefData::Union(parts) => pending.extend(hir.type_ref_list(*parts).iter()),
+                _ => match self.class_of_type_ref(offset, hir, id) {
+                    Some(class)
+                        if self.descends_from(
+                            class.as_str(),
+                            native_class.as_str(),
+                            crate::resolve::hierarchy::HIERARCHY_DEPTH,
+                        ) =>
+                    {
+                        named = true;
+                    }
+                    _ => return false,
+                },
+            }
+        }
+        named
+    }
+
     /// The class a written type names, if it names exactly one.
     pub(crate) fn class_of_type_ref(
         &self,

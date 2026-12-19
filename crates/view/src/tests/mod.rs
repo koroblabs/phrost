@@ -104,6 +104,7 @@ mod a_normalised_value;
 mod a_number_class_under_arithmetic;
 mod a_pair_handed_to_a_callable;
 mod a_pair_invoked_where_it_stands;
+mod a_parameter_documented_as_a_subclass;
 mod a_parameter_of_a_closure_inside_a_closure;
 mod a_property_a_declared_kind_states;
 mod a_property_a_model_states;

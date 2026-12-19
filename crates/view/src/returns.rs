@@ -380,6 +380,11 @@ impl IndexView<'_> {
                 (&bound.value.root, held),
                 (phrost_body::PathRoot::Written(declared), Held::Written(arrived)) if declared == arrived
             )
+            || matches!(
+                (&bound.value.root, held),
+                (phrost_body::PathRoot::DocumentedParameter { native, doc }, Held::Written(arrived))
+                    if native == arrived || doc == arrived
+            )
     }
 
     /// The class a declared `self` or `static` return stands for: the one the `return` is written

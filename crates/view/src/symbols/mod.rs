@@ -89,8 +89,9 @@ impl<'a> IndexView<'a> {
             .rank(self.skeleton.owners().function(&key))
             .first()?;
         let file = self.skeleton.file(winner.file)?;
-        file.function_of(winner.symbol)?
-            .effective_ty(self.skeleton.types())
+        let row = file.function_of(winner.symbol)?;
+        let chosen = row.effective_ty(self.skeleton.types())?;
+        Some(self.documented_subclass(row.ty(), row.doc_ty(), chosen))
     }
 
     /// A free function's parameters, for a caller that needs the shape rather than the location.
@@ -917,13 +918,26 @@ impl<'a> IndexView<'a> {
     /// enforces.
     fn declared_ty(&self, row: &phrost_sema::MemberRow) -> Option<phrost_ty::TypeId> {
         let chosen = row.effective_ty(self.skeleton.types())?;
-        let (Some(native), Some(doc)) = (row.ty, row.doc_ty) else {
-            return Some(chosen);
+        Some(self.documented_subclass(row.ty, row.doc_ty, chosen))
+    }
+
+    /// The docblock over the hint where it names subclasses of the hint's class, and what the
+    /// table's ranking already chose otherwise. Shared by a member's declaration and a free
+    /// function's return, which had only the ranking: `@return Identifier` over `: Node` read as
+    /// `Node` on a function and as `Identifier` on a method.
+    fn documented_subclass(
+        &self,
+        native: Option<phrost_ty::TypeId>,
+        doc: Option<phrost_ty::TypeId>,
+        chosen: phrost_ty::TypeId,
+    ) -> phrost_ty::TypeId {
+        let (Some(native), Some(doc)) = (native, doc) else {
+            return chosen;
         };
         // Interning makes this the whole of the common case: a docblock that restates the hint is
         // the same id, and most docblocks beside a typed declaration restate it.
         if native == doc || chosen != native {
-            return Some(chosen);
+            return chosen;
         }
 
         // `None` for the scope, so a relative type on either side declines rather than being
@@ -933,11 +947,11 @@ impl<'a> IndexView<'a> {
         // interface's own `: self` means the interface, so a whole fluent chain lands one level too
         // high. That is what happened the first time this was written.
         let Some(native_class) = self.class_of_stored(native, None) else {
-            return Some(chosen);
+            return chosen;
         };
         match self.each_class_descends(doc, native_class.as_str()) {
-            true => Some(doc),
-            false => Some(chosen),
+            true => doc,
+            false => chosen,
         }
     }
 

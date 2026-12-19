@@ -123,6 +123,12 @@ impl IndexView<'_> {
 
         let held = match &path.root {
             PathRoot::Written(id) => Held::Written(*id),
+            PathRoot::DocumentedParameter { native, doc } => Held::Written(
+                match self.documents_subclasses(offset, hir, *native, *doc) {
+                    true => *doc,
+                    false => *native,
+                },
+            ),
             // The question `phrost_body` left open: a method parameter with no type of its own
             // holds whatever the declaration it overrides says about the same position.
             PathRoot::InheritedParameter { position } => {
