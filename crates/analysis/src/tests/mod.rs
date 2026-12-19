@@ -154,6 +154,7 @@ mod a_tuple_a_foreach_takes_apart;
 mod a_tuple_shapes_element;
 mod a_type_argument_no_value_can_be;
 mod a_type_naming_no_class;
+mod a_type_predicate_that_never_holds;
 mod a_type_the_cursor_jumps_to;
 mod a_type_the_language_writes_relatively;
 mod a_typed_property_nothing_initialises;

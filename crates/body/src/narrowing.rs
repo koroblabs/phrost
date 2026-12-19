@@ -2662,7 +2662,7 @@ impl RulesOut {
 
 /// The kind of value a PHP type predicate tests for: the ones that name a single type and nothing
 /// else. A test whose truth spans several is [`RulesOut`]'s.
-fn type_predicate(written: &str) -> Option<phrost_model::BuiltinTy> {
+pub fn type_predicate(written: &str) -> Option<phrost_model::BuiltinTy> {
     use phrost_model::BuiltinTy;
 
     // Written `\is_string` as often as not, and PHP compares function names without regard to case.

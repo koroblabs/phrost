@@ -71,6 +71,7 @@ mod hints;
 mod implementers;
 mod imports;
 mod impossible_instanceof;
+mod impossible_type_checks;
 mod impossible_use;
 mod inline;
 mod iteration;
@@ -191,6 +192,7 @@ pub use self::{
     implementers::{Implementer, Inherits},
     imports::ImportEdit,
     impossible_instanceof::ImpossibleInstanceof,
+    impossible_type_checks::ImpossibleTypeCheck,
     impossible_use::{ImpossibleUse, UsedAs},
     inline::Inlining,
     key_kinds::ImpossibleKey,

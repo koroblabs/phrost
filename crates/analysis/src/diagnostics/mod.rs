@@ -37,6 +37,7 @@ pub(crate) mod implementations;
 pub(crate) mod imports;
 pub(crate) mod impossible;
 mod impossible_instanceof;
+mod impossible_type_check;
 pub(crate) mod inputs;
 pub(crate) mod matches;
 pub(crate) mod member;
@@ -299,6 +300,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &context::OutOfContext,
     &impossible::ImpossibleUse,
     &impossible_instanceof::ImpossibleInstanceof,
+    &impossible_type_check::ImpossibleTypeCheck,
     &doc_contradictions::DocContradictsHint,
     &doc_contradictions::DocParamOmitsNull,
     &uninitialized_property::UninitializedProperty,

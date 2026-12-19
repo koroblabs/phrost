@@ -5269,3 +5269,46 @@ closed resource reads `'resource (closed)'`. The path that skipped a write learn
 (`Otherwise::Unproved`), for the same reason. Measured: Laravel's
 `if (gettype($this->socket) !== 'resource') return false;` lost two false `possibly-null-argument`s,
 nothing else moved, and the conformance suite's false positive on the `switch` arm went with them.
+
+## What a "never" check found on its way in
+
+`impossible-type-check` (asked for) is PHPStan's `function.impossibleType` and the mirror of
+`impossible-instanceof` for `is_string`, `is_int` and the rest: every alternative the value may be
+is asked the question the predicate asks -- `kind_answers`, and for `callable` and `iterable` the
+class too -- and the call is reported only when every one answers no. The always-true side is left
+out on purpose: `is_string($name)` over a `@param string` is defensive code over a claim PHP does
+not enforce. It trusts docblocks the way PHPStan does by default (`treatPhpDocTypesAsCertain`), and
+most of what it reports is a docblock narrower than the code that tests it. Two things it does not
+trust: a name that resolves to no class -- a template parameter, `?TFieldValue` from amphp --
+answers "maybe"; and a property its class does not declare, which is a framework's table (a Drupal
+field item's `$this->value`, read through `__get`): that is what the schema says should be stored,
+and the code testing it is usually the code making it so.
+
+Its first run was 230 findings on five corpora, and the useful part was the four phrost bugs under
+them, none of which any default-on check had spoken about:
+
+- **An element written to a null.** `$out = null;` then `$out[] = $dir;` in a loop or a branch read
+  as the null alone, because an element write only counted as creating the array where nothing had
+  assigned the name. PHP makes an array of the null, so past the write the name is an array, and
+  where the write may not have run it is that or the null. Only over a written `null`: over an array
+  or a shape the write is the record layer's to fold in.
+- **A computed key on a `foreach` target.** A read like `$value[$key]` takes the last write into
+  _any_ slot, which is right only for an array built here; a `foreach` target arrives holding what
+  the iterated value held, as a parameter does (`local_parameter`). Two loops reusing `$key` read
+  the caller's `'other'` as the `int` written into `'delta'`. A written key still finds its own
+  write.
+- **A `@global` naming a parameter.** `declared_body` put every `@global` of a function's docblock
+  at the top of its body as an annotation, and one naming a parameter replaced it: WordPress's
+  `notice( $post = null )` carries both `@global WP_Post $post` and `@param WP_Post|null $post`, and
+  the parameter read as a `WP_Post` that is never null. A parameter is bound by the call, and the
+  global of that name is reached only by a `global` statement, which is read where it is written.
+- **A default of `null` beside a docblock.** `@param string $ignore_class` over
+  `$ignore_class = null` read as `string`. The default is a null the parameter holds, and PHPStan's
+  parameter reflection adds it the same way; lowering now does (`with_the_null`, shared with
+  `keeping_the_null`). This one moves default checks: WordPress +23 and the reference project +2,
+  all `possibly-null-*` on a value that is null whenever the argument is left out -- the reference
+  project's two are formatters whose `view($items, $langcode = NULL)` hands `$langcode` to a
+  `viewElements()` documented as taking a `string`.
+
+After them: Laravel 96, WordPress 69, Symfony 15, BookStack 1, the reference project 0. Conformance
+344/349, with the `switch (gettype(...))` test passing whole.
