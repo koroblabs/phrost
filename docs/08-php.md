@@ -1582,6 +1582,18 @@ review that was asked to refute it found four passwords it would have silenced. 
 A security rule's narrowing is judged by what it lets through, which a corpus that holds no such
 password cannot show.
 
-What is left on both projects is test fixtures and seeders -- `'Password$123'`, `'admin123'`, a
-bcrypt hash in a factory -- which is the rule working as its own note says it should. Symfony,
-WordPress, psl and the reference project did not move; Laravel lost one validation rule.
+What is left on both projects is test fixtures and seeders -- `'Password$123'`, `'admin123'` --
+which is the rule working as its own note says it should. Symfony, WordPress, psl and the reference
+project did not move; Laravel lost one validation rule.
+
+**A second pass took out what names its slot rather than filling it.** A placeholder word
+(`'secret'`, `'test'`, `'api_key'`) or the tail of the name it stands under
+(`'mail.api_key' => 'api_key'`); a value quoted twice (`'"0042-feed7"'`), which is how HTTP writes
+an entity tag and WebDAV a sync token; a bcrypt or argon2 hash, which is how a password is kept
+_out_ of code and which an earlier version of this note listed among the fixtures it was right to
+keep; and a single presence rule, `'token' => 'required'`. Symfony -57, Laravel -38, Monica 27 ->
+14, every one of them read. Where the line falls is a choice, and the one taken is that a word every
+codebase uses as a placeholder is not sensitive data in any slot -- so
+`$form['_password'] = 'foobar'` goes quiet in a test that does sign in with it, while `'admin123'`
+and `'Password$123'`, which read as somebody's real password, stay. Only whole values:
+`'Password123!'` holds a placeholder word and is reported.

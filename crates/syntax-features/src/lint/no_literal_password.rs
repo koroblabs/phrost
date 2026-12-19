@@ -364,3 +364,49 @@ return [
             .collect::<String>(),
     );
 }
+
+/// A placeholder, an entity tag and a password's hash: none of them is a credential, and each was
+/// reported on a Laravel application's tests and factories.
+#[test]
+fn a_placeholder_a_quoted_tag_and_a_hash_are_not_credentials() {
+    let source = r#"<?php
+
+function fixtures(): array
+{
+    return [
+        'services.weather_api_key' => 'api_key',
+        'client_secret' => 'secret',
+        'sync_token' => '"0042-feed7"',
+        'reset_token' => 'required',
+        'password' => '$2y$12$WAYSE1/.81VXhNQdPoZUee0WqGCD.ODRdE.UfyfZWTK9L2WCHEePS',
+        'admin_password' => '$argon2id$v=19$m=65536,t=4,p=1$dXNnbkMzcnlqY09manVBTw$uykrP78iTOajqHIiLlzdoF1QeN2ksMRqeeoB9/a25Ng',
+    ];
+}
+"#;
+
+    expect![[r#"
+        no findings
+    "#]]
+    .assert_eq(&render(&security_findings(source)));
+}
+
+/// And what a test signs in with is still a literal password, a placeholder word inside it or not.
+#[test]
+fn a_fixtures_password_is_still_reported_beside_them() {
+    let source = r#"<?php
+
+function sign_in(): array
+{
+    return [
+        'password' => 'Password$123',
+        'current_password' => 'harbor-light',
+    ];
+}
+"#;
+
+    expect![[r#"
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+        Error no-literal-password: Literal passwords or sensitive data should not be stored in code.
+    "#]]
+    .assert_eq(&render(&security_findings(source)));
+}

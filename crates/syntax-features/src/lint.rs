@@ -30,6 +30,7 @@ mod deprecation_notice;
 mod descent;
 mod message_catalog;
 mod php_floor;
+mod placeholder;
 
 use deprecation_notice::DeprecationNotice;
 use message_catalog::MessageCatalog;
@@ -287,7 +288,7 @@ fn is_credential_shaped(name: &str, value: &str) -> bool {
     if (!value.is_ascii() && is_a_word(value)) || looks_like_validation_rules(value) {
         return false;
     }
-    if value.eq_ignore_ascii_case(name) {
+    if value.eq_ignore_ascii_case(name) || placeholder::Placeholder::is(name, value) {
         return false;
     }
 
@@ -347,7 +348,22 @@ fn is_a_message(value: &str) -> bool {
 /// one of them a rule nearly every list of them holds. Lowercase words between pipes alone are a
 /// passphrase someone could choose (`'correct|horse|battery'`), and an argument with capitals in it
 /// is a shape a key takes (`'hmac:Kx9fQ2|v:1'`).
+///
+/// Or one rule alone, where it is one of the rules that say only whether the field is there:
+/// `'token' => 'required'` beside `'email' => 'required|email'` in a reset form's rules. Nobody's
+/// password is the word `required`.
 fn looks_like_validation_rules(value: &str) -> bool {
+    const PRESENCE: &[&str] = &[
+        "required",
+        "nullable",
+        "sometimes",
+        "confirmed",
+        "filled",
+        "present",
+    ];
+    if PRESENCE.contains(&value) {
+        return true;
+    }
     const COMMON: &[&str] = &[
         "required",
         "nullable",
