@@ -204,6 +204,7 @@ mod an_object_storage;
 mod an_override_that_declares_nothing;
 mod an_unsettled_conditional_names_a_shared_operand_once;
 mod an_untyped_parameter_of_an_override;
+mod an_untyped_private_property;
 mod anonymous_class;
 mod applied_generics;
 mod argument_assertions;

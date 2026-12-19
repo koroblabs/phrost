@@ -507,6 +507,10 @@ impl MemberRow {
         if self.ty_from_value {
             return;
         }
+        // Nor is a property's type read off what its class writes into it.
+        if self.kind == MemberKind::Property && self.ty.is_none() && self.doc_ty_from_body {
+            return;
+        }
         if let Some(ty) = self.effective_ty(types) {
             out.push_str(&types.render(ty));
             out.push(' ');

@@ -656,6 +656,17 @@ impl FileHirBuilder {
         self.hir.class(id)
     }
 
+    /// Reads back a member already added.
+    pub fn member(&self, id: MemberId) -> &MemberData {
+        self.hir.member(id)
+    }
+
+    /// For a fact about a member only its class's other members can settle -- what an untyped
+    /// property holds is written in the methods lowered beside it.
+    pub fn member_mut(&mut self, id: MemberId) -> &mut MemberData {
+        &mut self.hir.members[id]
+    }
+
     /// Reads back a name reference already added, for a decision about how it was spelled.
     pub fn name_ref(&self, id: NameRefId) -> &NameRefData {
         self.hir.name_ref(id)

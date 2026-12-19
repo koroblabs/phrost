@@ -5770,3 +5770,29 @@ since the runtime has already settled what the value is. Measured: 43 gone on Sy
 plus one each on Laravel, BookStack and Monica, and nothing new anywhere. What is _not_ exempt yet:
 a local or a function return carrying the same docblock-only claim. Neither turned up on seven
 projects.
+
+## An untyped private property holds what its class writes, and PHPStan reads it as `mixed`
+
+`private $slot;` beside `$this->slot = $slot;` in a constructor taking `Slot $slot` is how PHP was
+written before promotion, and the property had no type at all -- every chain through it unresolved.
+PHPStan reads it as `mixed`; `inferPrivatePropertyTypeFromConstructor` looks at the constructor
+only, and a method without a return type that hands the property back is `mixed` again. Only the
+declaring class can write a private property, so `phrost_lower`'s `property_writes.rs` walks every
+method of the class and takes the union of the default -- or the `null` an untyped property starts
+as, unless the constructor's top level writes it -- and every value written: a literal, a cast, a
+`new`, `$this`, a `.`, an array, or a parameter of the writing method that the method does not
+reassign (with the `null` an `= null` default adds).
+
+It adds a claim, so it is all or nothing in the other direction from the text scans beside it: an
+increment, a reference, a `foreach`/`list()` target, `unset`, a by-reference builtin, a compound
+assignment other than `.=`, a value it cannot name, or a write inside a closure or an anonymous
+class refuses the property, and a write through a dynamic name refuses the class. Protected counts
+only in a final or anonymous class. Stored in the docblock slot marked as read off the body, so an
+assignment is never judged against it and a declaration card does not print a type nobody wrote.
+
+Measured: Symfony 20 more member accesses resolved, Laravel 3, WordPress, Monica and BookStack none
+-- their private properties carry `@var` already, which is the convention this fills in for. Four
+findings appeared, all a setter-initialised property returned through a non-nullable declaration
+(`private $context;` set by `setContext()`, handed back by `getContext(): RequestContext`), which a
+typed `?RequestContext` property would report the same way. Cold indexing of Symfony within noise
+(897 -> 908-924 ms).

@@ -356,6 +356,11 @@ impl IndexView<'_> {
         if member.row.from_docblock {
             return None;
         }
+        // Read off what the class writes into it, which PHP enforces nothing about -- and every write
+        // the class makes is in the union by construction.
+        if member.row.ty.is_none() && member.row.doc_ty_from_body {
+            return None;
+        }
         // Out of reach from here, so either `__set` takes the write -- and the declared type says
         // nothing about it -- or the mistake is the access, which the visibility check owns.
         if self

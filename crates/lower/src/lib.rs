@@ -44,6 +44,7 @@ mod lowerer;
 mod members;
 mod own_arguments;
 mod params;
+mod property_writes;
 mod reference_writes;
 mod returned_local;
 mod returns;

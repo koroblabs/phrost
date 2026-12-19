@@ -79,6 +79,7 @@ impl<'p> Lowerer<'_, 'p> {
             }
         }
 
+        self.infer_untyped_properties(class, members, &member_ids);
         let members = self.builder.alloc_member_list(&member_ids);
         self.builder.set_class_members(class, members);
 
