@@ -32,11 +32,33 @@ function same(MethodCall|FuncCall $node): void {
 function one(MethodCall|Other $node): void {
     $c@one@ = $node->name;
 }
+interface Mock {}
+function intersected((Mock&MethodCall)|FuncCall $node): void {
+    $d@intersected@ = $node->name;
+}
+/** @template T */
+class Box { /** @var T */ public $value; }
+class Plain { public string $value; }
+/** @param Box<int>|Box<float>|Plain $box */
+function boxed($box): void {
+    $e@boxed@ = $box->value;
+}
+/** @property-read bool $name */
+class Magic { public function __get(string $n): mixed {} }
+class Dynamic { public function __get(string $n) {} }
+function magic(MethodCall|Magic $node, MethodCall|Dynamic $other): void {
+    $f@magic@ = $node->name;
+    $g@dynamic@ = $other->name;
+}
 "#,
         &[
             Query::variable_type("each declares it differently", "both"),
             Query::variable_type("each declares it alike", "same"),
             Query::variable_type("a native and a docblock type", "one"),
+            Query::variable_type("one operand an intersection", "intersected"),
+            Query::variable_type("one class with two sets of arguments", "boxed"),
+            Query::variable_type("a magic property", "magic"),
+            Query::variable_type("an untyped __get", "dynamic"),
         ],
         expect![[r#"
             each declares it differently
@@ -45,6 +67,14 @@ function one(MethodCall|Other $node): void {
             - int
             a native and a docblock type
             - Identifier|Expr|string
+            one operand an intersection
+            - Identifier|Expr|Name
+            one class with two sets of arguments
+            - int|float|string
+            a magic property
+            - Identifier|Expr|bool
+            an untyped __get
+            - mixed
         "#]],
     );
 }

@@ -25,17 +25,21 @@ class Call {
     public Node $unrelated;
     /** @var Identifier|Expr|null */
     public ?Node $maybe;
+    /** @var null */
+    public ?Node $nothing;
 }
 function read(Call $call): void {
     $a@subclasses@ = $call->name;
     $b@unrelated@ = $call->unrelated;
     $c@nullable@ = $call->maybe;
+    $d@null@ = $call->nothing;
 }
 "#,
         &[
             Query::variable_type("each a subclass", "subclasses"),
             Query::variable_type("one unrelated", "unrelated"),
             Query::variable_type("with null", "nullable"),
+            Query::variable_type("only null", "null"),
         ],
         expect![[r#"
             each a subclass
@@ -44,6 +48,8 @@ function read(Call $call): void {
             - Node
             with null
             - Identifier|Expr|null
+            only null
+            - ?Node
         "#]],
     );
 }

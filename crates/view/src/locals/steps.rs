@@ -57,14 +57,20 @@ impl IndexView<'_> {
 
     /// What a property holds on a union whose several classes declare it: each one's, joined.
     ///
-    /// `None` when fewer than two operands declare it, which is every receiver that is not a union
+    /// `None` when fewer than two operands supply it, which is every receiver that is not a union
     /// and costs that receiver one `union_operands` that answers nothing. The owner
     /// `owner_of_member` names is the *first* operand declaring the name, which is the right answer
     /// for goto and the wrong one for a type: `MethodCall|FuncCall` declares `$name` twice, as
     /// `Identifier|Expr` and as `Name|Expr`, and reading only the first made
-    /// `$node->name instanceof Name` "always false" on Symfony's own visitor. An operand whose
-    /// property says nothing makes the whole unknown, and unknown is `mixed` -- the rule a join
-    /// already keeps, since dropping it would claim more than the code does.
+    /// `$node->name instanceof Name` "always false" on Symfony's own visitor.
+    ///
+    /// Every operand that supplies the property counts, however it does: declared, by `@property`
+    /// or a framework's table (whatever `member_held_on` reads), through `__get`, or through the
+    /// part of an intersection that has it -- and each with its own template arguments, so
+    /// `Box<int>|Box<string>` is two operands and not one. An operand that supplies it with no type
+    /// it can state makes the whole `mixed`, the rule a join already keeps, since dropping it would
+    /// claim more than the code does. One that does not supply it at all is left out: reaching a
+    /// property on part of a union is a finding of its own.
     fn property_of_each_operand(
         &self,
         offset: TextSize,
@@ -73,39 +79,53 @@ impl IndexView<'_> {
         name: &str,
         called_on: Option<&Name>,
     ) -> Option<Held> {
-        let operands = self.union_operands(offset, hir, held)?;
-        let mut declaring: Vec<(Name, Held)> = Vec::new();
-        for operand in operands {
-            let Some(class) = operand.class else { continue };
-            if declaring.iter().any(|(seen, _)| *seen == class)
-                || self
-                    .members(class.as_str())
-                    .find(MemberKind::Property, name)
-                    .is_none()
-            {
+        let mut operands = self.union_operands(offset, hir, held)?;
+        let mut each = Vec::new();
+        // A docblock's `A|B|C<int>` arrives nested, `(A|B)|C<int>`, and an operand that is a union
+        // is taken apart here: it names no class of its own, or -- `Box<int>|Box<float>` -- one
+        // whose arguments it cannot say.
+        while let Some(operand) = operands.pop() {
+            if let Some(inner) = self.union_operands(offset, hir, &operand.held) {
+                operands.extend(inner);
                 continue;
             }
-            declaring.push((class, operand.held));
-        }
-        if declaring.len() < 2 {
-            return None;
-        }
-        let each = declaring
-            .iter()
-            .map(|(class, operand)| {
-                let arguments = self.arguments_of_held(hir, operand);
-                self.member_held_through(
+            let classes = match operand.class {
+                Some(class) => vec![class],
+                None => self.intersection_of_held(offset, hir, &operand.held),
+            };
+            let arguments = self.arguments_of_held(hir, &operand.held);
+            let supplied = classes.iter().find_map(|class| {
+                let reached = self.member_held_through(
                     offset,
                     class.as_str(),
                     MemberKind::Property,
                     name,
                     called_on.cloned(),
                     &arguments,
-                )
-                .unwrap_or(Held::Builtin(phrost_model::BuiltinTy::Mixed))
-            })
-            .collect::<Vec<_>>();
-        Some(Self::one_of(each))
+                );
+                let table = self.members(class.as_str());
+                match reached {
+                    Some(reached) => Some(reached),
+                    None if table.find(MemberKind::Property, name).is_some()
+                        || table.find(MemberKind::Method, "__get").is_some() =>
+                    {
+                        Some(Held::Builtin(phrost_model::BuiltinTy::Mixed))
+                    }
+                    None => None,
+                }
+            });
+            // `mixed` in whichever spelling it came -- a `__get(): mixed` hands it back stored -- so
+            // the union absorbs it rather than reading as `int|mixed`.
+            each.extend(supplied.map(|held| match self.kind_of_held(hir, &held) {
+                Some(phrost_model::BuiltinTy::Mixed) => {
+                    Held::Builtin(phrost_model::BuiltinTy::Mixed)
+                }
+                _ => held,
+            }));
+        }
+        // Popped from the end, so put back in the order the union was written.
+        each.reverse();
+        (each.len() >= 2).then(|| Self::one_of(each))
     }
 
     /// What a member holds on one class it was reached on, past the scope's view of it.

@@ -941,8 +941,9 @@ impl<'a> IndexView<'a> {
         }
     }
 
-    /// Whether every class a docblock names descends from the hint's class. A `null` among them is
-    /// passed over, as it was when the docblock was read as the one class it reduces to.
+    /// Whether every class a docblock names descends from the hint's class. A `null` beside them is
+    /// passed over, as it was when the docblock was read as the one class it reduces to; a `null`
+    /// alone names no class and is refused, as it was then.
     ///
     /// Operand by operand rather than through the class a union reduces to: `@var Identifier|Expr`
     /// beside `Node $name` names two classes that each implement `Node` and share no parent, so the
@@ -959,14 +960,20 @@ impl<'a> IndexView<'a> {
             TypeRef::Union(parts) => types.operands(*parts).to_vec(),
             _ => vec![doc],
         };
-        operands.iter().all(|&operand| {
+        let null = |operand| {
             matches!(
                 types.get(operand),
                 TypeRef::Builtin(phrost_model::BuiltinTy::Null)
-            ) || self.class_of_stored(operand, None).is_some_and(|class| {
-                self.descends_from(class.as_str(), native_class, HIERARCHY_DEPTH)
+            )
+        };
+        // At least one class: a docblock of nothing but `null` names no subclass of anything.
+        operands.iter().any(|&operand| !null(operand))
+            && operands.iter().all(|&operand| {
+                null(operand)
+                    || self.class_of_stored(operand, None).is_some_and(|class| {
+                        self.descends_from(class.as_str(), native_class, HIERARCHY_DEPTH)
+                    })
             })
-        })
     }
 
     /// The interned name of a class, for putting in a scope rather than for locating it.

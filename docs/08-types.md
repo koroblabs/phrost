@@ -5039,10 +5039,19 @@ The first: a property read on a union took the type of the _first_ operand decla
 `owner_of_member` answers "which class owns this name" with the first operand that has it, which is
 right for goto and wrong for a type -- `MethodCall|FuncCall` declares `$name` as `Identifier|Expr`
 and as `Name|Expr`, and reading only the first made `$node->name instanceof Name` always false.
-`member_through` now joins every declaring operand's property when two or more declare it, and an
-operand whose property says nothing makes the whole `mixed`, the rule a join already keeps. Methods
-on a union have the same shape and are not done here: their return goes through the contract readers
-on one owner.
+`member_through` now joins every operand's property when two or more supply it -- declared, by
+`@property` or a framework's table, through `__get`, or through the part of an intersection that has
+it, each with its own template arguments -- and an operand whose property says nothing makes the
+whole `mixed`, the rule a join already keeps. Methods on a union have the same shape and are not
+done here: their return goes through the contract readers on one owner.
+
+A review of the first version found what that sentence lists, and the probes for it found two
+degenerate forms. A docblock's `A|B|C<int>` arrives _nested_, `(A|B)|C<int>`, and
+`Box<float>|Box<string>` inside it reduces to the class `Box` with no arguments it can say -- so an
+operand is taken apart whenever it is a union, not only when it names no class. And `mixed` arrives
+stored from a `__get(): mixed`, which `one_of` cannot see through, so `int|mixed` was rendered until
+each operand's answer was spelled `mixed` before the join. Also from the review: a docblock of
+nothing but `null` passed "every class descends" vacuously; one class is now required.
 
 The second is why the paraphrase did not reproduce. A docblock naming a subclass of the native
 hint's class is read over the hint, and the rule asked it of the one class the docblock reduces to:
@@ -5051,8 +5060,12 @@ share no parent, so the reduction found nothing and the hint won. A probe with a
 between them answered, which is why `Identifier|Expr` came back for the real files and `Node` for
 the paraphrase. The rule now asks it of each operand; a `null` among them is passed over, as it was.
 
-Measured: no finding moved on the six projects, the answer dump on Symfony changed only the order of
-union operands in 19 places, `check` on Symfony within noise, and `impossible-instanceof` went from
-33 to 32. Found beside it and left for its own step: inside a body a parameter's docblock naming a
-subclass of its hint is not read at all, and neither is a free function's `@return` naming one -- a
-method's return is.
+Measured: Symfony, Laravel, psl and the reference project unmoved, WordPress -1, BookStack +8 --
+`Bookshelf::visibleBooks()` is declared a bare `BelongsToMany`, so its rows are
+`(Model&object{pivot})|Book`, and `Model`'s `created_at` is a nullable `Carbon`; the old answer took
+`Book`'s alone. True to the declarations, and the fix for it is a typed relation. The answer dump on
+Symfony changed only the order of union operands; on WordPress 16 member reads on
+`get_queried_object()`'s union became `mixed`, because `WP_Post` and `WP_User` reach `term_id`
+through `__get`. `check` on Symfony within noise, `impossible-instanceof` 33 to 32. Found beside it
+and left for its own step: inside a body a parameter's docblock naming a subclass of its hint is not
+read at all, and neither is a free function's `@return` naming one -- a method's return is.
