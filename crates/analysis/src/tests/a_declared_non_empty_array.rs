@@ -65,7 +65,7 @@ function run(): void
         ),
         expect![[r#"
             24:12-24:18 warning [possibly-false-return] Doc|false returned where \App\Doc is declared
-            32:10-32:12 error [incompatible-argument] $ids takes non-empty-array<int, int>, and this is array
+            32:10-32:12 error [incompatible-argument] $ids takes non-empty-array<int, int>, and this is array{}
         "#]],
     );
 }

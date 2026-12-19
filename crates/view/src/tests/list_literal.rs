@@ -107,7 +107,7 @@ class Caller
             keys of its own
             - array{a: int}
             nothing in it
-            - array
+            - array{}
             a spread of a typed array
             - array{0: Row, 1: Row}
             a spread beside an entry

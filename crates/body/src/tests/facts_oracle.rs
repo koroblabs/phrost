@@ -45,6 +45,21 @@ function g(array $rows) {
     return $last;
 }
 "#,
+    // A `do` body runs once before its condition: what it writes ahead of a `break` is certain past
+    // the loop, and what it writes after one is not. Nested, so the inner body is judged inside
+    // the outer one.
+    r#"<?php
+function g2(array $rows, bool $stop) {
+    $seen = NULL; $tail = NULL; $inner = NULL;
+    do {
+        $seen = first($rows);
+        if ($stop) { break; }
+        $tail = $seen;
+        do { $inner = $tail; } while ($inner = next($rows));
+    } while ($seen = next($rows));
+    return [$seen, $tail, $inner];
+}
+"#,
     // try / catch / finally with writes in each part and uses in the handlers.
     r#"<?php
 function h(Client $client) {

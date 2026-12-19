@@ -160,7 +160,9 @@ pub struct DefaultedReturn {
     /// method sees. Which is the whole fact: the branch below is the one the *default* selects.
     pub unless_given: u16,
     /// Which branch of the method's own declared union a call that leaves the argument out gets,
-    /// fully qualified and without a leading separator.
+    /// fully qualified and without a leading separator -- or a builtin's name, `string`, for a
+    /// union whose branch is one: `Url::toString()` is `string|GeneratedUrl` until it is asked for
+    /// the object.
     pub then: &'static str,
 }
 

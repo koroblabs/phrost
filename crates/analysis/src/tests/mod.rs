@@ -199,6 +199,7 @@ mod an_argument_written_back;
 mod an_array_literal_handed_to_a_template;
 mod an_assertion_written_as_a_statement;
 mod an_element_written_into_a_typed_parameter;
+mod an_empty_array_written_out;
 mod an_enum_has_what_php_gives_it;
 mod an_error_control_operator_is_transparent;
 mod an_identity_against_a_literal;

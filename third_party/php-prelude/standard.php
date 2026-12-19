@@ -6072,7 +6072,7 @@ function array_last(array $array): mixed {}
  *
  * @param object|array<array-key, V> $array
  *
- * @return ($array is object ? mixed : (V|false))
+ * @return ($array is non-empty-array|non-empty-list ? V : V|false)
  *
  * @pure
  */
@@ -6719,7 +6719,7 @@ function reset(object|array &$array): mixed {}
  *
  * @param object|array<array-key, V> $array
  *
- * @return ($array is object ? mixed : (V|false))
+ * @return ($array is non-empty-array|non-empty-list ? V : V|false)
  *
  * @pure
  */

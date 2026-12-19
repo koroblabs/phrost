@@ -90,12 +90,40 @@ pub(super) static BINDINGS: &[ArgumentBinding] = &[
 /// ObjectType(ClassResolverInterface::class);` and nothing else.
 ///
 /// Measured on one real project: 15 member accesses with no receiver type, all of them the bare call.
-pub(super) static DEFAULTED_RETURNS: &[DefaultedReturn] = &[DefaultedReturn {
-    class: "Drupal",
-    method: "classResolver",
-    unless_given: 0,
-    then: "Drupal\\Core\\DependencyInjection\\ClassResolverInterface",
-}];
+///
+/// The URL builders are the same shape with a builtin for a branch. `Url::toString()`,
+/// `UrlGeneratorInterface::generateFromRoute()` and `UnroutedUrlAssemblerInterface::assemble()` are
+/// declared `string|GeneratedUrl` and take `$collect_bubbleable_metadata = FALSE` last; their docblocks
+/// say the object comes back "when `$collect_bubbleable_metadata` is TRUE", and the bodies end in
+/// `return $collect_bubbleable_metadata ? $generated_url->setGeneratedUrl($url) : $url;`. Called
+/// without it -- which is how a controller builds a link for a JSON row -- the answer is the string,
+/// and reading the union put a `GeneratedUrl` into every `url: string` shape such a row is declared as.
+pub(super) static DEFAULTED_RETURNS: &[DefaultedReturn] = &[
+    DefaultedReturn {
+        class: "Drupal",
+        method: "classResolver",
+        unless_given: 0,
+        then: "Drupal\\Core\\DependencyInjection\\ClassResolverInterface",
+    },
+    DefaultedReturn {
+        class: "Drupal\\Core\\Url",
+        method: "toString",
+        unless_given: 0,
+        then: "string",
+    },
+    DefaultedReturn {
+        class: "Drupal\\Core\\Routing\\UrlGeneratorInterface",
+        method: "generateFromRoute",
+        unless_given: 3,
+        then: "string",
+    },
+    DefaultedReturn {
+        class: "Drupal\\Core\\Utility\\UnroutedUrlAssemblerInterface",
+        method: "assemble",
+        unless_given: 2,
+        then: "string",
+    },
+];
 
 /// The other half of the class resolver: what it hands back once it has been asked for something.
 ///

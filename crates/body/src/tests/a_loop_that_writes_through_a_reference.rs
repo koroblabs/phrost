@@ -133,6 +133,6 @@ function run(array $ints): void
 }
 "#,
         "ints",
-        expect!["(array)"],
+        expect!["list literal of 0"],
     );
 }

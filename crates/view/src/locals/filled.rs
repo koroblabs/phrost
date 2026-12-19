@@ -209,8 +209,18 @@ impl IndexView<'_> {
             Some(_) if fill.compound => {}
             Some((_, old)) => {
                 let new = value.unwrap_or(Held::Builtin(BuiltinTy::Mixed));
+                // `$card['extra'] = []` and then `$card['extra']['file'] = ...` in a branch: the
+                // write into the slot leaves an array that may be empty itself, so the empty one
+                // beside it is one of its values and not a second claim -- kept, it read as a slot
+                // that might hold no key at all, whatever the writes after it settled.
+                let empty = matches!(old, Held::Record(fields) if fields.is_empty());
+                let may_be_empty = matches!(
+                    new,
+                    Held::Builtin(BuiltinTy::Array) | Held::ListOf(_) | Held::MapOf { .. }
+                );
                 *old = match fill.certain {
                     true => new,
+                    false if empty && may_be_empty => new,
                     false => Self::one_of(vec![old.clone(), new]),
                 };
             }

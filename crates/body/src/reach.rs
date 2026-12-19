@@ -172,6 +172,34 @@ fn reaching_statements(
                     visit,
                 );
             }
+            // A `do ... while` body runs before its condition is tested, so from past the loop
+            // whatever it writes before anything in it can leave is as certain as the loop is.
+            StmtData::While {
+                condition,
+                body,
+                tested_first: false,
+                ..
+            } if branch_range(hir, *body).is_some_and(|range| offset > range.end())
+                && !leaves(hir, *body, false, never) =>
+            {
+                reaching_expression(hir, *condition, offset, reach, visit);
+                let mut first = branch_range(hir, *body).map_or(from, |range| range.end());
+                crate::walk::visit_every_statement(hir, *body, &mut |hir, statement| {
+                    if let StmtData::Leave { range, .. } = hir.stmt(statement) {
+                        first = first.min(range.start());
+                    }
+                });
+                let mut wrapped = |hir: &FileHir, expr: ExprId, inner: Reach| {
+                    let inner = match hir.expr(expr).range().end() <= first {
+                        true => inner,
+                        false => reach.inside(from),
+                    };
+                    visit(hir, expr, inner);
+                };
+                // Behind a `dyn`, so that a `do` inside a `do` instantiates nothing new.
+                let mut wrapped: &mut dyn FnMut(&FileHir, ExprId, Reach) = &mut wrapped;
+                reaching_statements(hir, *body, offset, never, reach, &mut wrapped);
+            }
             StmtData::While {
                 condition, body, ..
             } => {

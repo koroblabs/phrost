@@ -156,11 +156,17 @@ impl IndexView<'_> {
         //
         // Through `kind_of_held` because a builtin arrives in three spellings and only one of them
         // is `Held::Builtin`.
+        //
+        // The empty array is the same declaration in an array's spelling: `$reasons = [];` above
+        // `$rules->apply($log, $reasons)` names the variable the call fills, and keeping `array{}`
+        // past it says the call put nothing there -- which every read of a key then reports as
+        // impossible.
         if let Some(prior) = prior
             && !matches!(
                 self.kind_of_held(hir, prior),
                 Some(BuiltinTy::Mixed | BuiltinTy::Null | BuiltinTy::False)
             )
+            && !matches!(prior, Held::Record(fields) if fields.is_empty())
             && !matches!(
                 self.fit_held(offset, hir, prior, ty),
                 phrost_ty::compat::Fit::Rejected

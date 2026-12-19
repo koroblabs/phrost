@@ -321,6 +321,17 @@ like a stub that does not work, and only a sentence can say which.
   `@return ($strict is true ? string|false : string)`, which the docblock language says exactly.
   `the_added_type_tags_survive` is the tripwire. **Worth reporting upstream.**
 
+- **`current()` and `pos()` read a non-empty array as holding an element** (`standard.php`),
+  `@return ($array is non-empty-array|non-empty-list ? V : V|false)` -- `end()`'s spelling -- where
+  the set has `($array is object ? mixed : (V|false))`. The `false` is reachable on a non-empty
+  array only once something has moved the internal pointer past the end, which no reader here
+  follows, and PHPStan's own extension answers `V` there for the same reason. `end()` and `reset()`
+  already said so, because they move the pointer themselves; `if (1 === count($procs)) {
+  current($procs) }` reported a `false` the guard rules out. The object branch is gone because a
+  non-empty test is read only as a conditional of its own -- in a chain behind `is object` it
+  settled nothing, guarded or not -- and an object, deprecated there since PHP 8.1, still reads as
+  `mixed`: nothing binds `V`.
+
 - **Four DOM methods return the node they were given**, and the set declares `DOMNode|false` --
   which is true and useless: `$parent->appendChild($doc->createElement('p'))->setAttribute(...)` then
   reads as a `setAttribute` on a bare `DOMNode`, reported 29 times on Symfony. `appendChild`,

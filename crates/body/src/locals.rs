@@ -266,6 +266,26 @@ pub fn local_binding(
                 best = Some(candidate);
             }
         }
+        if let Some((at, value, BindingKind::Assignment)) = &best
+            && Scope::empty_literal(hir, value)
+        {
+            // A `foreach` target written through the name -- `foreach ($lists as $into[])` -- fills
+            // it where neither the slot writes nor the calls see, and so does a reference taken of
+            // it or a destructuring into one of its slots: there `[]` says no more than the bare
+            // `array` it always read as.
+            let facts = BodyFacts::of(hir);
+            let unseen = facts.foreach_may_bind(scope.body(), name)
+                || facts.written_unseen(scope.body(), name);
+            let filled = match unseen {
+                true => Some(ValuePath::of(PathRoot::Builtin(
+                    phrost_model::BuiltinTy::Array,
+                ))),
+                false => scope.maybe_filled_since(hir, *at, offset, name, never),
+            };
+            if let Some(filled) = filled {
+                best = Some((*at, filled, BindingKind::Assignment));
+            }
+        }
         // A `catch` that binds the name and falls through is a write the code after its `try` may
         // have come by -- unless something gave the name a value since. See `crate::caught`.
         if let Some(caught) = scope.caught_before(hir, offset, name, never)
@@ -1010,6 +1030,86 @@ impl Scope {
         ))
     }
 
+    /// Whether a binding is the empty array written out: `$found = [];`.
+    fn empty_literal(hir: &FileHir, value: &ValuePath) -> bool {
+        match value.root {
+            PathRoot::ArrayLiteral(literal) if value.steps.is_empty() => matches!(
+                hir.expr(literal),
+                ExprData::ArrayLiteral { elements, .. } if elements.is_empty()
+            ),
+            _ => false,
+        }
+    }
+
+    /// The empty array a name was bound to at `at`, beside what calls that may have run since
+    /// left in it: `$query = []; if ($string) { parse_str($string, $query); }`.
+    ///
+    /// `[]` is how PHP declares the variable a call fills by reference, and it is `array{}` -- so
+    /// read alone past such a call it says the call put nothing there, and every read of a key is
+    /// then impossible. A call the position certainly came through is the narrow walk's, which
+    /// replaces the literal outright (`contract_narrowed`); this is for the calls in a branch or a
+    /// loop the position is not in, which may not have run and so join rather than replace.
+    ///
+    /// Each operand is the name read where its branch ends, which is past the call's statement
+    /// and so where that walk reads the call -- or reads nothing, for a call that takes the name by
+    /// value, and the operand is then the literal again. Only the latest construct's calls, for
+    /// the reason `maybe_written` gives: the value before it is read where it begins, and holds
+    /// any earlier ones. Only for the empty literal, where a call is the one thing that gives the
+    /// name a value: any other binding is already a claim, and a by-reference parameter leaves a
+    /// claim standing unless it contradicts it.
+    fn maybe_filled_since(
+        &self,
+        hir: &FileHir,
+        at: TextSize,
+        offset: TextSize,
+        name: &str,
+        never: crate::walk::NeverReturns<'_>,
+    ) -> Option<ValuePath> {
+        let facts = BodyFacts::of(hir);
+        let mut since: Option<TextSize> = None;
+        let mut ends: Vec<TextSize> = Vec::new();
+        let mut named = None;
+        for site in facts.handed_over(self.body()) {
+            if !site.root.as_ref().is_some_and(|root| root.as_str() == name)
+                || site.range.start() <= at
+                || site.range.end() > offset
+            {
+                continue;
+            }
+            let Some(Reach::Possible(before)) = facts.reach_of(hir, site, offset, never) else {
+                continue;
+            };
+            let Some(end) = facts.branch_end(site, offset) else {
+                continue;
+            };
+            match since {
+                Some(seen) if seen > before => continue,
+                Some(seen) if seen < before => ends.clear(),
+                _ => {}
+            }
+            since = Some(before);
+            named = site.root.clone();
+            if !ends.contains(&end) {
+                ends.push(end);
+            }
+        }
+        let before = since?;
+        let named = named?;
+        let local = || ValuePath::of(PathRoot::Local(named.clone()));
+        Some(ValuePath::of(PathRoot::MaybeWritten {
+            writes: ends
+                .into_iter()
+                .map(|end| crate::path::WriteSite {
+                    value: local(),
+                    at: end,
+                })
+                .collect(),
+            read: Box::new(local()),
+            before,
+            otherwise: crate::path::Otherwise::Unproved,
+        }))
+    }
+
     fn assignment_before(
         &self,
         hir: &FileHir,
@@ -1067,7 +1167,9 @@ impl Scope {
                     // What a carried write *is* for is a value the loop settles independently:
                     // `$lowest = $grade` takes the loop's own target, which the header binds and no
                     // write in the body touches.
-                    Some(_) if Self::depends_on_the_loop(hir, facts, self.body(), site.expr) => {
+                    Some(_)
+                        if Self::depends_on_the_loop(hir, facts, self.body(), site.expr, name) =>
+                    {
                         continue;
                     }
                     Some(from) => Reach::Possible(from),
@@ -1352,20 +1454,32 @@ impl Scope {
         }
     }
 
-    /// Whether what an assignment writes depends on a name the same body also assigns.
+    /// Whether what an assignment to `name` writes depends on `name` itself, through the
+    /// assignments the same body makes.
     ///
     /// The target is not part of the answer -- what is read is the *value*. `$x = $x->next()`
-    /// depends on itself, `$dir = $renamed . SEP` depends on `$renamed` where a line beside it
-    /// writes that too, and `$lowest = $grade` depends on the loop's own target, which the header
-    /// binds and no assignment touches.
+    /// depends on itself, `$dir = $renamed . SEP` depends on `$dir` where a line beside it writes
+    /// `$renamed = substr_replace($dir, ...)`, and `$lowest = $grade` depends on the loop's own
+    /// target, which the header binds and no assignment touches.
+    ///
+    /// Through the name, and not through any name the body writes. `$best = ['ts' => $ts]` beside
+    /// `$ts = $row['ts']` reads a name the loop writes and is no fixed point -- `$ts` arrives from
+    /// the loop's target, whatever `$best` held -- and refusing it left the value before the loop
+    /// as the whole answer: `$best = [];` read as only ever `array{}`, and the key the loop wrote
+    /// as impossible. Read as a cycle, it is what the rule was written for: each pass reads what
+    /// the last wrote, the name resolves through the loop again until the budget stops, and the
+    /// union widens a step at a time.
     ///
     /// Assignments only, and in this body only. A name the *header* binds is exactly the stable one
-    /// a carried write is for, and a name written in a nested closure belongs to that scope.
+    /// a carried write is for, and a name written in a nested closure belongs to that scope. A
+    /// write with no variable under it -- a static property -- is not followed, since nothing the
+    /// loop reads can name it back.
     fn depends_on_the_loop(
         hir: &FileHir,
         facts: &BodyFacts,
         body: phrost_hir::BodyId,
         assignment: ExprId,
+        name: &str,
     ) -> bool {
         // A compound assignment reads the very name it writes, so a pass's write is what the
         // next pass reads: `$total += $row->amount` is a fixed point, never a value arriving whole.
@@ -1375,20 +1489,24 @@ impl Scope {
         let ExprData::Assign { value, .. } = hir.expr(assignment) else {
             return false;
         };
-        let mut found = false;
+        let mut read: Vec<Box<str>> = Vec::new();
         crate::walk::visit_expression(hir, *value, &mut |hir, expr| {
-            if found {
-                return;
+            if let ExprData::Variable { name: one, .. } = hir.expr(expr) {
+                read.push(one.as_str().into());
             }
-            let ExprData::Variable { name: read, .. } = hir.expr(expr) else {
-                return;
-            };
-            found = facts
-                .writes(body)
-                .iter()
-                .any(|site| site.rooted_at(read.as_str()));
         });
-        found
+        let mut seen: Vec<Box<str>> = Vec::new();
+        while let Some(one) = read.pop() {
+            if &*one == name {
+                return true;
+            }
+            if seen.contains(&one) {
+                continue;
+            }
+            read.extend(facts.read_by_writes_of(hir, body, &one).iter().cloned());
+            seen.push(one);
+        }
+        false
     }
 
     /// The writes a branch may have made, beside the name to read for what it held if none did.

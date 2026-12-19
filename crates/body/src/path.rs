@@ -1297,10 +1297,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                     }),
                 }
             }
-            ExprData::ArrayLiteral { elements, .. } => match describes_nothing(hir, *elements) {
-                true => ValuePath::of(PathRoot::Builtin(phrost_model::BuiltinTy::Array)),
-                false => ValuePath::of(PathRoot::ArrayLiteral(current)),
-            },
+            ExprData::ArrayLiteral { .. } => ValuePath::of(PathRoot::ArrayLiteral(current)),
             ExprData::FunctionCall {
                 name,
                 args,
@@ -1698,19 +1695,4 @@ impl Eq for CallSource {}
 
 impl std::hash::Hash for CallSource {
     fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
-}
-
-/// Whether an array literal describes nothing at all, which is only ever the empty one.
-///
-/// `[]` says what a bare `array` says, and what it eventually holds is settled by the writes into
-/// it rather than by the literal. Everything else keeps its node and is read above: a list's entries
-/// are each a path, so their union is what iterating yields, and a keyed literal's entries are each
-/// a *slot*, so the keys and what they hold are a record.
-///
-/// This used to refuse a keyed literal as well, on the ground that `['a' => 1]` is a shape and not a
-/// list. True, and it made the shape unreachable: the root was replaced by the bare `array` here,
-/// below the only layer that can resolve what a key holds, so the distinction was gone before any
-/// reader existed. One node, and which of the two readings applies is decided where the types are.
-fn describes_nothing(hir: &FileHir, elements: lspkit_arena::IdSlice<phrost_hir::ExprId>) -> bool {
-    hir.expr_list(elements).is_empty()
 }

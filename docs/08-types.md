@@ -5578,3 +5578,44 @@ is a declaration exactly as `$out = null;` is -- and a call in a branch or a loo
 filled the name is not joined with the literal at all (`parse_str` under an `if`, `array_push` in a
 `foreach`). The last is a `MaybeWritten` write the walk has no constructor for, and is what stands
 between `[]` and `array{}` now.
+
+**`[]` written out is `array{}` now, and what it took was everything that can fill the name.** Read
+as the bare `array`, a literal that starts a collection said nothing, and every rule the
+collection's writes feed was blind behind it -- Laravel's `ScheduleTestCommand` passed an unknown
+element to `str_replace`, got `string|string[]` back and reported `trim()` of it. Read as `array{}`,
+it says exactly what was written, which is right only while each way of filling the name is read
+beside it, and the blockers named above were each one such way. A call in a branch or a loop that
+may have filled it is a `MaybeWritten` over the name read where each branch ends
+(`maybe_filled_since`, from `BodyFacts::handed_over`: the bare variables handed to calls, kept only
+for names already emptied above). A by-reference parameter with no `@param-out` lets its declaration
+win over a prior `array{}`, as it does over a prior `null`. A record built by certain appends is
+non-empty to `end()`'s conditional (`proven_truthy` asks `slots_filled_since`), and a `do` body runs
+before its condition is tested, so a write ahead of anything that can leave it is certain past the
+loop -- both halves of the reach rule learned that, the walk and the facts, and `facts_oracle` holds
+them to each other on a nested `do` with a `break`. A write the loop carries was refused when its
+value read any name the body writes; it is refused now only when the value depends on the name
+itself, through the body's assignments, because `$best = ['ts' => $ts]` beside `$ts = $row->ts` is
+no fixed point and refusing it left `array{}` as the whole answer. And where nothing can see the
+write -- a `foreach` target `$into[]`, a destructuring into slots, `&$ref` -- the literal falls back
+to the bare `array`, which is all it can claim.
+
+Two things the change exposed that were not the change. `current()` and `pos()` had no non-empty
+branch in the stubs while `end()` and `reset()` did, so `if (1 === count($procs)) current($procs)`
+reported a `false` PHPStan does not; the stub is `end()`'s spelling now, because a non-empty test is
+read only as a conditional of its own and in a chain behind `is object` it settled nothing. And a
+slot emptied and written through in a branch, `$card['extra'] = []` then
+`$card['extra']['file'] = ...`, joined `array{}|array` and so read as a slot that might hold no key
+whatever the writes after it settled -- the empty operand is one of the bare array's values.
+
+Measured on six projects against the commit before: Symfony 12 585 -> 12 595, WordPress 8 752 -> 8
+806, Laravel unchanged at 8 081 (one false positive gone, one true found), psl 1 187 -> 1 204,
+BookStack unchanged, the reference project 162 -> 164. Every new finding sampled is a declaration
+taken at its word -- getID3's `int|float|false`, `preg_replace`'s null, `get_term`'s `WP_Error`,
+`$wpdb->prepare()`'s `void`, a `?Duration` the parameter declares -- and the two on the reference
+project are ones PHPStan at level 8 reports too. Two of them are worded worse than they should be,
+for reasons older than this: a foreach key of a bare `array` is unstated, so `str_replace` on it
+answers `string|string[]` (`GlobResource`), and `array_merge()` of an argument that may be `false`
+puts the `false` in its result rather than reporting the argument. Cost, serial `check`: WordPress
++2.3 % (5.84 -> 5.98 s user), the reference project +0.5 %. Of that, the binding-side work is about
+0.08 s and the collections now typed are the rest; walking every assigned value of every body to
+learn what each write reads cost another 0.1 s until it was built only when a carried write asks.

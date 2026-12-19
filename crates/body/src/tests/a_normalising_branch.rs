@@ -87,6 +87,6 @@ class Repo
 }
 "#,
         "r",
-        expect!["(array) or $r before minus falsehood"],
+        expect!["list literal of 0 or $r before minus falsehood"],
     );
 }

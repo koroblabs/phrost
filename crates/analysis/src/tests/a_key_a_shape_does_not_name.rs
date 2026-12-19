@@ -72,7 +72,7 @@ function run(): void
 }
 "#,
         expect![[r#"
-            10:12-10:14 error [incompatible-argument] $shape takes array{foo: int}, and this is array
+            10:12-10:14 error [incompatible-argument] $shape takes array{foo: int}, and this is array{}
         "#]],
     );
 }

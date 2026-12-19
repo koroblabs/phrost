@@ -291,8 +291,16 @@ impl IndexView<'_> {
                 // node and only one of them can be true: a literal keyed throughout is a record and
                 // a literal keyed nowhere is a list. Asked the other way round a record would fall
                 // to the element rule, whose all-or-nothing test its values have no reason to pass.
+                let empty = matches!(
+                    hir.expr(*expr),
+                    phrost_hir::body::ExprData::ArrayLiteral { elements, .. }
+                        if hir.expr_list(*elements).is_empty()
+                );
                 match self.record_literal_fields(offset, hir, *expr, budget) {
                     Some(fields) => Held::Record(fields),
+                    // `[]` is the record of no keys -- `array{}` -- which is what lets the writes
+                    // that follow fill it the way they fill any other literal.
+                    None if empty => Held::Record(Box::default()),
                     None => match self.list_literal_element(offset, hir, *expr, budget) {
                         Some(element) => Held::ListOf(Box::new(element)),
                         None => Held::Builtin(BuiltinTy::Array),
@@ -1697,10 +1705,16 @@ impl IndexView<'_> {
                 // `array` a falsy guard on one branch and nothing on the other leave.
                 // The kinds are asked only of a union that holds an empty array at all, which is
                 // nearly none of them: this runs for every union a join or an operator builds.
+                //
+                // Only beside an array that may itself be empty. A record with keys, or a
+                // `non-empty-array`, is an array `[]` is not one of: `$d = ['a' => 1]; if ($reset)
+                // { $d = []; }` joined to `array{a: int}` and read as surely holding `a`.
                 let empty = |held: &Held| matches!(held, Held::Record(fields) if fields.is_empty());
                 let empty_beside_an_array = operands.iter().any(empty)
                     && operands.iter().any(|held| {
-                        !empty(held) && self.kind_of_held(hir, held) == Some(BuiltinTy::Array)
+                        !matches!(held, Held::Record(_))
+                            && self.kind_of_held(hir, held) == Some(BuiltinTy::Array)
+                            && !self.declared_non_empty(hir, held)
                     });
                 // Two strings are one, holding what both are known to: `''` written in one arm and
                 // `'name'` in another join to a `string`, whichever spelling each arrived in. Where

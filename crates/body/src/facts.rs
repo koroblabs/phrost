@@ -48,6 +48,17 @@ struct OneBody {
     /// `ExprData::FunctionCall::written_back` -- with the argument as the site's expression and
     /// the call's range. See [`BodyFacts::written_back`].
     written_back: Vec<WriteSite>,
+    /// Every variable handed to a call as an argument of its own, whatever the callee does with it,
+    /// with the argument as the site's expression and the call's range -- see
+    /// [`BodyFacts::handed_over`].
+    handed_over: Vec<WriteSite>,
+    /// Every variable written through in a way the slot readers do not follow, sorted: one a
+    /// reference is taken of (`$alias = &$rows`) and one a destructuring writes a slot of (`[$row['a'],
+    /// $row['b']] = ...`). See [`BodyFacts::written_unseen`].
+    written_unseen: Vec<Box<str>>,
+    /// Every variable the body assigns `[]` to, sorted: the only names `handed_over` is kept for,
+    /// since only a name bound to the empty array asks which calls may have filled it.
+    emptied: Vec<Box<str>>,
     /// Indices into `writes`, ordered by where each write starts -- see [`BodyFacts::writes_within`].
     writes_by_start: Vec<u32>,
     /// Every variable name written inside a `foreach` target of this body, sorted -- the prefilter
@@ -69,6 +80,12 @@ struct OneBody {
     rootless: Vec<u32>,
     /// The same, per variable a write is rooted at -- see [`BodyFacts::writes_rooted_at`].
     writes_by_root: std::collections::HashMap<Box<str>, Vec<u32>>,
+    /// Per variable, every variable the values assigned to it read, sorted -- a compound
+    /// assignment's own target among them. See [`BodyFacts::read_by_writes_of`].
+    ///
+    /// Built the first time something asks, which is a loop carrying a write -- most bodies never
+    /// do, and walking every assigned value of every body for them cost a full pass.
+    reads_by_root: std::sync::OnceLock<std::collections::HashMap<Box<str>, Vec<Box<str>>>>,
     /// Every `if`, `while` and `for` condition with the span it guards, in the order the guard walk
     /// emits them: an outer guard before what it encloses.
     if_guards: Vec<Guard>,
@@ -130,7 +147,13 @@ pub(crate) struct Guard {
 /// of the loop's header runs again with it.
 enum Pass {
     Once,
-    Repeats { again: Option<TextRange> },
+    Repeats {
+        again: Option<TextRange>,
+    },
+    /// A `do ... while` body: it repeats, and its first pass is not conditional.
+    RunsFirst {
+        again: Option<TextRange>,
+    },
 }
 
 /// One branch a write can sit in, and what a position elsewhere means for the write.
@@ -173,6 +196,15 @@ enum Node {
         /// init's certain write sits after that and outranks it -- a limit shared with a read in
         /// the body, and one that needs the arrival and the lookup position told apart.
         again: Option<TextRange>,
+        /// How far into the branch control certainly gets whenever the construct is reached at
+        /// all: a `do ... while` body runs before its condition is ever tested, up to the first
+        /// statement that can leave it. `None` for every branch that may be skipped outright.
+        ///
+        /// A write before that point ran on every path that got past the loop, so it is no more
+        /// conditional than one written beside it: `$seen = []; do { $seen[$n->name] = $n; } while
+        /// ($n = $n->parent);` leaves something in `$seen`, and reading the write as one that may
+        /// not have run said the array might still be empty.
+        runs_first: Option<TextSize>,
     },
     /// A loop header's per-pass parts -- `foreach` targets, `for` conditions and step -- which are
     /// as conditional as the body they run for, without ruling anything out.
@@ -404,6 +436,63 @@ impl BodyFacts {
     pub(crate) fn written_back(&self, body: BodyId) -> &[WriteSite] {
         self.body(body)
             .map_or(&[], |one| one.written_back.as_slice())
+    }
+
+    /// Whether `name` is written somewhere in `body` the readers of what went into its slots do not
+    /// look -- under a reference taken of it, or in a destructuring's slot -- so that what it was
+    /// bound to is not all it can hold. A prefilter, and a superset: a name is in it however it is
+    /// reached.
+    pub(crate) fn written_unseen(&self, body: BodyId, name: &str) -> bool {
+        self.body(body).is_some_and(|one| {
+            one.written_unseen
+                .binary_search_by(|known| (**known).cmp(name))
+                .is_ok()
+        })
+    }
+
+    /// Every variable handed to a call in the body as an argument of its own: the calls that *may*
+    /// write it, since whether the parameter is by reference is the callee's to say and nothing at
+    /// this layer can look it up.
+    /// Every variable read by the values `body` assigns to `name`: `$dir = $renamed . SEP` reads
+    /// `$renamed`, and `$n += $step` reads `$n` and `$step`. What the writes a loop carries ask,
+    /// through each other, without walking an expression per question.
+    pub(crate) fn read_by_writes_of(&self, hir: &FileHir, body: BodyId, name: &str) -> &[Box<str>] {
+        let Some(one) = self.body(body) else {
+            return &[];
+        };
+        one.reads_by_root
+            .get_or_init(|| {
+                let mut reads: std::collections::HashMap<Box<str>, Vec<Box<str>>> =
+                    std::collections::HashMap::new();
+                for site in &one.writes {
+                    let Some(root) = &site.root else {
+                        continue;
+                    };
+                    let read = match hir.expr(site.expr) {
+                        ExprData::Assign { value, .. } => *value,
+                        ExprData::CompoundAssign { .. } => site.expr,
+                        _ => continue,
+                    };
+                    let names = reads.entry(root.as_str().into()).or_default();
+                    visit_expression(hir, read, &mut |hir, expr| {
+                        if let ExprData::Variable { name, .. } = hir.expr(expr) {
+                            names.push(name.as_str().into());
+                        }
+                    });
+                }
+                for names in reads.values_mut() {
+                    names.sort_unstable();
+                    names.dedup();
+                }
+                reads
+            })
+            .get(name)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn handed_over(&self, body: BodyId) -> &[WriteSite] {
+        self.body(body)
+            .map_or(&[], |one| one.handed_over.as_slice())
     }
 
     /// Every method call written in the body, each with the variable under its receiver.
@@ -840,10 +929,16 @@ impl BodyFacts {
                     leaves,
                     escapes,
                     repeats,
+                    runs_first,
                     ..
                 } => {
                     if range.contains_inclusive(offset) {
                         inside_a_loop |= *repeats;
+                        continue;
+                    }
+                    if runs_first
+                        .is_some_and(|first| site.range.end() <= first && offset > range.end())
+                    {
                         continue;
                     }
                     let leaving = match inside_a_loop {
@@ -1016,6 +1111,19 @@ impl BodyFacts {
             );
             one.foreach_names.sort_unstable();
             one.foreach_names.dedup();
+            one.written_unseen.sort_unstable();
+            one.written_unseen.dedup();
+            one.emptied.sort_unstable();
+            one.emptied.dedup();
+            let emptied = std::mem::take(&mut one.emptied);
+            one.handed_over.retain(|site| {
+                site.root.as_ref().is_some_and(|root| {
+                    emptied
+                        .binary_search_by(|known| (**known).cmp(root.as_str()))
+                        .is_ok()
+                })
+            });
+            one.handed_over.shrink_to_fit();
             one.by_reference_subjects.sort_unstable();
             one.by_reference_subjects.dedup();
             one.writes_by_start = (0..one.writes.len())
@@ -1035,7 +1143,8 @@ impl BodyFacts {
                 }
             }
             for &index in &one.writes_by_start {
-                if let Some(root) = &one.writes[index as usize].root {
+                let site = &one.writes[index as usize];
+                if let Some(root) = &site.root {
                     one.writes_by_root
                         .entry(root.as_str().into())
                         .or_default()
@@ -1168,6 +1277,7 @@ impl BodyFacts {
                             // An `if` arm runs once; only a loop body comes round again.
                             repeats: false,
                             again: None,
+                            runs_first: None,
                         });
                         self.branch(hir, one, *branch, chain, node);
                     }
@@ -1215,7 +1325,11 @@ impl BodyFacts {
                         ));
                     }
                     let again = Some(hir.expr(*condition).range());
-                    self.shared_branch(hir, one, *body, construct, chain, Pass::Repeats { again });
+                    let pass = match tested_first {
+                        true => Pass::Repeats { again },
+                        false => Pass::RunsFirst { again },
+                    };
+                    self.shared_branch(hir, one, *body, construct, chain, pass);
                 }
                 StmtData::For {
                     init,
@@ -1339,9 +1453,21 @@ impl BodyFacts {
         let Some(range) = branch_range(hir, branch) else {
             return;
         };
-        let (repeats, again) = match pass {
-            Pass::Once => (false, None),
-            Pass::Repeats { again } => (true, again),
+        let (repeats, again, runs_first) = match pass {
+            Pass::Once => (false, None, None),
+            Pass::Repeats { again } => (true, again, None),
+            Pass::RunsFirst { again } => {
+                // Up to the first statement that can leave -- a `break`, a `continue`, a `return`
+                // or a `throw`, at any depth: the last two do not reach a position past the loop
+                // at all, and counting them only makes the claim narrower.
+                let mut first = range.end();
+                crate::walk::visit_every_statement(hir, branch, &mut |hir, statement| {
+                    if let StmtData::Leave { range, .. } = hir.stmt(statement) {
+                        first = first.min(range.start());
+                    }
+                });
+                (true, again, Some(first))
+            }
         };
         let node = self.push(Node::Branch {
             range,
@@ -1351,6 +1477,7 @@ impl BodyFacts {
             escapes: Leaving::of(hir, branch, true),
             repeats,
             again,
+            runs_first,
         });
         self.branch(hir, one, branch, chain, node);
     }
@@ -1378,8 +1505,74 @@ impl BodyFacts {
         let mut sites: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
         let mut calls: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
         let mut filled: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
+        let mut handed: Vec<(ExprId, TextRange, Option<Name>, Vec<usize>)> = Vec::new();
+        let mut unseen: Vec<Name> = Vec::new();
+        let mut emptied: Vec<Name> = Vec::new();
         visit_expression(hir, expr, &mut |hir, id| {
             let whole = hir.expr(id).range();
+            match hir.expr(id) {
+                ExprData::Reference { value, .. } => unseen.extend(write_root(hir, *value)),
+                ExprData::Assign { target, .. }
+                    if matches!(hir.expr(*target), ExprData::ArrayLiteral { .. }) =>
+                {
+                    visit_expression(hir, *target, &mut |hir, inner| {
+                        if let ExprData::Index { base, .. } = hir.expr(inner) {
+                            unseen.extend(write_root(hir, *base));
+                        }
+                    });
+                }
+                ExprData::Assign { target, value, .. } => {
+                    // Through a chain: `$query = $hosts = [];` empties both.
+                    let mut value = *value;
+                    while let ExprData::Assign { value: inner, .. } = hir.expr(value) {
+                        value = *inner;
+                    }
+                    if matches!(
+                        hir.expr(value),
+                        ExprData::ArrayLiteral { elements, .. } if elements.is_empty()
+                    ) {
+                        emptied.extend(write_root(hir, *target));
+                    }
+                }
+                _ => {}
+            }
+            if let ExprData::MethodCall { args, .. }
+            | ExprData::StaticCall { args, .. }
+            | ExprData::FunctionCall { args, .. }
+            | ExprData::New { args, .. } = hir.expr(id)
+            {
+                for &argument in hir.expr_list(*args) {
+                    let value = match hir.expr(argument) {
+                        ExprData::Argument {
+                            value,
+                            spread: false,
+                            ..
+                        } => *value,
+                        ExprData::Argument { .. } => continue,
+                        _ => argument,
+                    };
+                    // Only a name already emptied above: a call before `$x = []` fills nothing
+                    // the literal says, and every other argument is a chain cloned for nothing --
+                    // which, for every variable handed to every call, measured as a full point of
+                    // a whole-project check.
+                    let root = match hir.expr(value) {
+                        ExprData::Variable { name, .. } => name,
+                        _ => continue,
+                    };
+                    let known = |names: &[Name]| names.iter().any(|known| known == root);
+                    let emptied_above = known(&emptied)
+                        || one.emptied.iter().any(|known| &**known == root.as_str());
+                    if emptied_above {
+                        let inside = spans
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (span, _, _))| span.contains_range(whole))
+                            .map(|(index, _)| index)
+                            .collect();
+                        handed.push((value, whole, write_root(hir, value), inside));
+                    }
+                }
+            }
             match hir.expr(id) {
                 ExprData::Match { arms, .. } => {
                     for &arm in hir.match_arm_list(*arms) {
@@ -1478,6 +1671,7 @@ impl BodyFacts {
                 // None of them repeats.
                 repeats: false,
                 again: None,
+                runs_first: None,
             });
         }
         for (expr, range, root, inside) in sites {
@@ -1513,6 +1707,23 @@ impl BodyFacts {
                 .chain(inside.into_iter().map(|index| first + index))
                 .collect();
             one.written_back.push(WriteSite {
+                expr,
+                range,
+                root,
+                chain,
+            });
+        }
+        one.written_unseen
+            .extend(unseen.into_iter().map(|name| name.as_str().into()));
+        one.emptied
+            .extend(emptied.into_iter().map(|name| name.as_str().into()));
+        for (expr, range, root, inside) in handed {
+            let chain = chain
+                .iter()
+                .copied()
+                .chain(inside.into_iter().map(|index| first + index))
+                .collect();
+            one.handed_over.push(WriteSite {
                 expr,
                 range,
                 root,

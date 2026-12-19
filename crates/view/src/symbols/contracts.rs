@@ -231,6 +231,11 @@ impl IndexView<'_> {
         if !self.declares_return_operand(class_fqn, method, &branch.then) {
             return None;
         }
+        // A builtin branch is the builtin: `Url::toString()` is declared `string|GeneratedUrl`, and
+        // called bare it is the string.
+        if let Some(builtin) = BuiltinTy::from_name(&branch.then) {
+            return Some(Held::Builtin(builtin));
+        }
         // Through the index rather than straight to the name, for the reason
         // [`Self::returned_from_argument`] gives: a `Held` for a class with no declaration would
         // report every member of it as missing.
@@ -254,13 +259,19 @@ impl IndexView<'_> {
         let phrost_ty::TypeRef::Union(operands) = *self.skeleton.types().get(declared) else {
             return false;
         };
+        let builtin = BuiltinTy::from_name(named);
         self.skeleton
             .types()
             .operands(operands)
             .iter()
-            .any(|&operand| {
-                self.class_of_stored(operand, None)
-                    .is_some_and(|class| class.as_str().eq_ignore_ascii_case(named))
+            .any(|&operand| match builtin {
+                Some(builtin) => matches!(
+                    self.skeleton.types().get(operand),
+                    phrost_ty::TypeRef::Builtin(written) if *written == builtin
+                ),
+                None => self
+                    .class_of_stored(operand, None)
+                    .is_some_and(|class| class.as_str().eq_ignore_ascii_case(named)),
             })
     }
 
@@ -1683,10 +1694,24 @@ impl IndexView<'_> {
                 }
                 _ => self.proven_truthy(at, hir, value),
             };
+        // `$models = [];` and then `$models[] = ...` that certainly ran: the literal is empty as
+        // written and holds what went in since, so long as nothing took a slot out again.
+        let filled_since = |at: phrost_model::TextSize| {
+            let phrost_body::PathRoot::Local(name) = &path.root else {
+                return false;
+            };
+            let fills = phrost_body::slots_filled_since(hir, offset, name.as_str(), at, &never);
+            let removed = |fill: &phrost_body::SlotFill| {
+                matches!(fill.slot, phrost_body::FilledSlot::Removed(_))
+            };
+            fills.iter().any(|fill| fill.certain && !removed(fill))
+                && !fills.iter().any(removed)
+                && untouched_since(at)
+        };
         match &narrowed.root {
             phrost_body::PathRoot::NotNull { refused, .. } => refused.proves_truth(),
             phrost_body::PathRoot::ArrayLiteral(_) => {
-                written_at.is_some_and(|at| written_non_empty(&narrowed, at))
+                written_at.is_some_and(|at| written_non_empty(&narrowed, at) || filled_since(at))
             }
             phrost_body::PathRoot::MaybeWritten {
                 writes,
@@ -1715,7 +1740,7 @@ impl IndexView<'_> {
     /// Declared, and not a [`Held::Record`] built from a literal, although a literal is never empty
     /// as written: whether it is still holding something is a question about what has had it since,
     /// which [`Self::proven_truthy`] asks and a type cannot.
-    fn declared_non_empty(&self, hir: &FileHir, held: &Held) -> bool {
+    pub(crate) fn declared_non_empty(&self, hir: &FileHir, held: &Held) -> bool {
         match held {
             Held::Written(id) => match hir.type_ref(*id) {
                 phrost_hir::TypeRefData::Generic { non_empty, .. } => *non_empty,
