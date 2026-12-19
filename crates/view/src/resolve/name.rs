@@ -61,7 +61,7 @@ impl IndexView<'_> {
             // The body and not the declaration: an anonymous class writes its constructor
             // arguments between the `class` keyword and the braces, and PHP evaluates them where
             // the `new` is -- see `ClassData::body_range`.
-            .filter(|(_, class)| class.body_range.contains_inclusive(offset))
+            .filter(|(_, class)| Self::in_class_scope(class, offset))
             .min_by_key(|(_, class)| class.body_range.len())
             .and_then(|(id, _)| {
                 // The declared symbol, never the name as written: an anonymous class's written
@@ -75,6 +75,16 @@ impl IndexView<'_> {
             // A template has no class around it, and a framework may still run it inside one:
             // Livewire binds its component's template to the component, `$this` and scope both.
             .or_else(|| self.template_class())
+    }
+
+    /// Whether `self` and `static` at `offset` mean this class: inside its braces, or -- for a named
+    /// class -- anywhere in its declaration, which is where its attributes are written.
+    /// `#[QueueWorker(id: self::QUEUE)]` above the class reads the class's own constant, as PHP
+    /// evaluates it. Not for an anonymous class, whose constructor arguments sit between `class`
+    /// and the braces and belong to the scope the `new` is written in.
+    fn in_class_scope(class: &phrost_hir::ClassData, offset: TextSize) -> bool {
+        class.body_range.contains_inclusive(offset)
+            || (!class.is_anonymous && class.full_range.contains_inclusive(offset))
     }
 
     /// Whether `$this` is bound at `offset`: inside a class, and not inside a static method of it.

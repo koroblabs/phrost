@@ -317,6 +317,7 @@ mod rename_alias;
 mod rename_family;
 mod rename_promoted;
 mod rename_refusals;
+mod self_in_a_class_attribute;
 mod semantic_tokens;
 mod shape_key_completion;
 mod shape_keys;
