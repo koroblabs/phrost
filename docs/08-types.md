@@ -5476,8 +5476,7 @@ proves only what all the admitted ones agree on, and then _stops_, so no rule fu
 is how a parser bails on the wrong number of groups -- and `ExprData::Literal` now keeps an
 integer's value so the two can be told apart. Corpora: Symfony -12/+15, WordPress -7/+15, Laravel
 -7, psl -9, BookStack +8, the reference project +13; every new one read is a `preg_match` whose
-answer the code never tests, and PHPStan reports the reference project's. Two edges left:
-`isset($m[1])` does not drop `array{}` from the union (Symfony's `ResolveBindingsPass`), and
+answer the code never tests, and PHPStan reports the reference project's. One edge left:
 `assertSame(1, preg_match(...))` cannot be read without a literal integer type, which the template
 `=ExpectedType` would have to carry -- two test files on the reference project.
 
