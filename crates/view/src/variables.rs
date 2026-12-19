@@ -175,6 +175,7 @@ impl IndexView<'_> {
                 name,
                 range,
                 declared: None,
+                ..
             } if let Some(held) =
                 self.resolve_local_held(range.start(), name.as_str(), FOLLOW_LIMIT) =>
             {
@@ -196,31 +197,46 @@ impl IndexView<'_> {
                 name,
                 range,
                 declared,
-            } => Some(VariableInfo {
-                name,
-                file,
-                range,
-                declared_at: Some((range, BindingKind::Parameter)),
-                rendered_at: None,
-                ty: declared.and_then(|id| {
-                    self.render_held(
-                        offset,
-                        hir,
-                        &crate::resolve::Held::Written(id),
-                        Naming::Short,
-                    )
-                }),
-                binding: None,
-                class: declared.and_then(|id| {
-                    self.class_of_held(offset, hir, &crate::resolve::Held::Written(id))
-                }),
-                element_class: declared.and_then(|id| {
-                    self.element_class_of(offset, hir, &crate::resolve::Held::Written(id))
-                }),
-                classes: declared
-                    .map(|id| self.union_classes(offset, hir, &crate::resolve::Held::Written(id)))
-                    .unwrap_or_default(),
-            }),
+                documented,
+            } => {
+                // What every use of it reads, so the declaration does not answer less than its uses.
+                let declared = match documented {
+                    Some((native, doc)) => {
+                        Some(match self.documents_subclasses(offset, hir, native, doc) {
+                            true => doc,
+                            false => native,
+                        })
+                    }
+                    None => declared,
+                };
+                Some(VariableInfo {
+                    name,
+                    file,
+                    range,
+                    declared_at: Some((range, BindingKind::Parameter)),
+                    rendered_at: None,
+                    ty: declared.and_then(|id| {
+                        self.render_held(
+                            offset,
+                            hir,
+                            &crate::resolve::Held::Written(id),
+                            Naming::Short,
+                        )
+                    }),
+                    binding: None,
+                    class: declared.and_then(|id| {
+                        self.class_of_held(offset, hir, &crate::resolve::Held::Written(id))
+                    }),
+                    element_class: declared.and_then(|id| {
+                        self.element_class_of(offset, hir, &crate::resolve::Held::Written(id))
+                    }),
+                    classes: declared
+                        .map(|id| {
+                            self.union_classes(offset, hir, &crate::resolve::Held::Written(id))
+                        })
+                        .unwrap_or_default(),
+                })
+            }
             // The assignment the cursor is standing on is the binding being asked about.
             VariableSite::Assigned { name, range, value } => {
                 let held = self.resolve_path(offset, hir, &value, FOLLOW_LIMIT);

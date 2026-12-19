@@ -27,14 +27,18 @@ class Other {}
  * @param Other $unrelated
  * @param Identifier|null $addsNull
  * @param Identifier|null $keepsNull
+ * @param ?Identifier $shortNull
+ * @param Node $restated
  * @return Identifier|Expr
  */
-function f(Node $several, Node $one, Node $unrelated, Node $addsNull, ?Node $keepsNull): Node {
+function f(Node $several, Node $one, Node $unrelated, Node $addsNull, ?Node $keepsNull, Node $shortNull, Node $restated): Node {
     $a@several@ = $several;
     $b@one@ = $one;
     $c@unrelated@ = $unrelated;
     $d@adds_null@ = $addsNull;
     $e@keeps_null@ = $keepsNull;
+    $h@short_null@ = $shortNull;
+    $i@restated@ = $restated;
     return $several;
 }
 class K {
@@ -43,8 +47,16 @@ class K {
         $g@method@ = $node;
     }
 }
+class L extends K {
+    public function m($node): void {
+        $j@inherited@ = $node;
+    }
+}
+/** @return Identifier|null */
+function nullable(): Node {}
 function g(): void {
-    $r@returned@ = f(new Identifier(), new Identifier(), new Identifier(), new Identifier(), null);
+    $r@returned@ = f(new Identifier(), new Identifier(), new Identifier(), new Identifier(), null, new Identifier(), new Identifier());
+    $s@returned_null@ = nullable();
 }
 "#,
         &[
@@ -53,8 +65,12 @@ function g(): void {
             Query::variable_type("an unrelated class", "unrelated"),
             Query::variable_type("a null the hint refuses", "adds_null"),
             Query::variable_type("a null the hint admits", "keeps_null"),
+            Query::variable_type("a short null the hint refuses", "short_null"),
+            Query::variable_type("the hint restated", "restated"),
             Query::variable_type("a method's parameter", "method"),
+            Query::variable_type("an untyped override's parameter", "inherited"),
             Query::variable_type("a free function's return", "returned"),
+            Query::variable_type("a return adding a null the hint refuses", "returned_null"),
         ],
         expect![[r#"
             several subclasses
@@ -67,10 +83,18 @@ function g(): void {
             - Node
             a null the hint admits
             - ?Identifier
+            a short null the hint refuses
+            - Node
+            the hint restated
+            - Node
             a method's parameter
+            - Identifier
+            an untyped override's parameter
             - Identifier
             a free function's return
             - Identifier|Expr
+            a return adding a null the hint refuses
+            - Node
         "#]],
     );
 }

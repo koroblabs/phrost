@@ -505,29 +505,6 @@ type DeclaredParameter = (
     Option<(phrost_hir::TypeRefId, phrost_hir::TypeRefId)>,
 );
 
-/// Whether a hint names one class, nullable or not -- what a docblock can name subclasses of.
-fn names_one_class(hir: &FileHir, id: phrost_hir::TypeRefId) -> bool {
-    match hir.type_ref(id) {
-        phrost_hir::TypeRefData::Named(_) => true,
-        phrost_hir::TypeRefData::Nullable(inner) => names_one_class(hir, *inner),
-        _ => false,
-    }
-}
-
-/// Whether a docblock names nothing but classes, with or without arguments, and `null`.
-fn names_only_classes(hir: &FileHir, id: phrost_hir::TypeRefId) -> bool {
-    match hir.type_ref(id) {
-        phrost_hir::TypeRefData::Named(_) | phrost_hir::TypeRefData::Generic { .. } => true,
-        phrost_hir::TypeRefData::Builtin(phrost_model::BuiltinTy::Null) => true,
-        phrost_hir::TypeRefData::Nullable(inner) => names_only_classes(hir, *inner),
-        phrost_hir::TypeRefData::Union(parts) => hir
-            .type_ref_list(*parts)
-            .iter()
-            .all(|&part| names_only_classes(hir, part)),
-        _ => false,
-    }
-}
-
 /// `array` or `iterable` with nothing said about what is in it.
 ///
 /// A callback parameter written that way says only that it takes a container, which the call site
@@ -659,20 +636,7 @@ impl Scope {
             // are halves of one claim rather than competing ones.
             .map(|param| {
                 let refined = phrost_hir::refined_type_ref(hir, param.type_ref, param.doc_type_ref);
-                // A docblock naming classes where the hint names one, which the hint won: whether it
-                // names *subclasses* is for the layer with a hierarchy. See
-                // `PathRoot::DocumentedParameter`.
-                let subclassed = match (param.type_ref, param.doc_type_ref) {
-                    (Some(native), Some(doc))
-                        if refined == Some(native)
-                            && doc != native
-                            && names_one_class(hir, native)
-                            && names_only_classes(hir, doc) =>
-                    {
-                        Some((native, doc))
-                    }
-                    _ => None,
-                };
+                let subclassed = crate::documented::documented_subclasses(hir, param);
                 (refined, param.is_variadic, subclassed)
             })
     }

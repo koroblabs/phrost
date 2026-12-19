@@ -925,7 +925,7 @@ impl<'a> IndexView<'a> {
     /// table's ranking already chose otherwise. Shared by a member's declaration and a free
     /// function's return, which had only the ranking: `@return Identifier` over `: Node` read as
     /// `Node` on a function and as `Identifier` on a method.
-    fn documented_subclass(
+    pub(crate) fn documented_subclass(
         &self,
         native: Option<phrost_ty::TypeId>,
         doc: Option<phrost_ty::TypeId>,
@@ -949,26 +949,32 @@ impl<'a> IndexView<'a> {
         let Some(native_class) = self.class_of_stored(native, None) else {
             return chosen;
         };
-        match self.each_class_descends(doc, native_class.as_str()) {
+        match self.each_class_descends(doc, native, native_class.as_str()) {
             true => doc,
             false => chosen,
         }
     }
 
-    /// Whether every class a docblock names descends from the hint's class. A `null` beside them is
-    /// passed over, as it was when the docblock was read as the one class it reduces to; a `null`
-    /// alone names no class and is refused, as it was then.
+    /// Whether every class a docblock names descends from the hint's class, with a `null` among
+    /// them only where the hint admits one, and at least one class.
     ///
     /// Operand by operand rather than through the class a union reduces to: `@var Identifier|Expr`
     /// beside `Node $name` names two classes that each implement `Node` and share no parent, so the
-    /// reduction found nothing and the hint won -- which is how php-parser declares the name of every
-    /// call node, and how `$node->name instanceof Name` came to read as always false.
-    fn each_class_descends(&self, doc: phrost_ty::TypeId, native_class: &str) -> bool {
+    /// reduction found nothing and the hint won. A `null` the hint refuses is a claim the runtime
+    /// refuses too -- `@return Sub|null` over `: Base` would make every call read as possibly null
+    /// -- and the rule a parameter's docblock is held to in the body says the same.
+    fn each_class_descends(
+        &self,
+        doc: phrost_ty::TypeId,
+        native: phrost_ty::TypeId,
+        native_class: &str,
+    ) -> bool {
         use phrost_ty::TypeRef;
         let types = self.skeleton.types();
-        let doc = match types.get(doc) {
-            TypeRef::Nullable(inner) => *inner,
-            _ => doc,
+        let admits_null = matches!(types.get(native), TypeRef::Nullable(_));
+        let (doc, doc_null) = match types.get(doc) {
+            TypeRef::Nullable(inner) => (*inner, true),
+            _ => (doc, false),
         };
         let operands = match types.get(doc) {
             TypeRef::Union(parts) => types.operands(*parts).to_vec(),
@@ -980,8 +986,9 @@ impl<'a> IndexView<'a> {
                 TypeRef::Builtin(phrost_model::BuiltinTy::Null)
             )
         };
-        // At least one class: a docblock of nothing but `null` names no subclass of anything.
-        operands.iter().any(|&operand| !null(operand))
+        (admits_null || (!doc_null && !operands.iter().any(|&operand| null(operand))))
+            // At least one class: a docblock of nothing but `null` names no subclass of anything.
+            && operands.iter().any(|&operand| !null(operand))
             && operands.iter().all(|&operand| {
                 null(operand)
                     || self.class_of_stored(operand, None).is_some_and(|class| {

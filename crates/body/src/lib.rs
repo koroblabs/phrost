@@ -26,6 +26,7 @@ mod calls;
 mod caught;
 mod clone_with;
 mod discarded_calls;
+mod documented;
 mod early_reads;
 mod elements;
 mod existence;

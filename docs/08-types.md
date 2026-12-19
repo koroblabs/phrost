@@ -5093,3 +5093,16 @@ named the class -- `CurlResponse::perform(ClientState $multi)` documented `@para
 `NodeDefinition` documented as `ArrayNodeDefinition` in every security factory. The six are true:
 past them `$multi->handle` is `CurlClientState`'s, declared `?\CurlMultiHandle`. What an _argument_
 is checked against is not changed here: a caller is still judged against the hint, not the docblock.
+
+A review of that commit found the rule still had two constructors that disagreed, and four smaller
+holes. The stored side passed a `null` over whether the hint admitted one, so `@return Sub|null`
+over `: Base` made every call of a free function read as possibly null while the same docblock on a
+parameter was refused; both now refuse it, and `?Sub` is `Sub|null` on both. Hovering the
+parameter's own name rendered the hint while every use one line down read the docblock -- the
+variable site now carries the pair too. An untyped override read its parent's parameter through the
+plain ranking while the parent's own body read the docblock. And lowering does not intern, so a
+docblock restating its hint -- `@param FormStateInterface $form_state` over the same hint, the
+commonest Drupal docblock there is -- became the new root and paid two name resolutions and a full
+climb of the ancestry on every use to learn the hint was right; the written names are compared in
+the body first (`documented_subclasses`). Measured after: no finding moved on six projects, `check`
+on the reference project 4.60-4.76 s against 4.58-4.88 s before the whole change.

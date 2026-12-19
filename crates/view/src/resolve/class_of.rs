@@ -486,8 +486,15 @@ impl IndexView<'_> {
         let mut named = false;
         while let Some(id) = pending.pop() {
             match hir.type_ref(id) {
-                TypeRefData::Nullable(inner) if admits_null => pending.push(*inner),
-                TypeRefData::Builtin(BuiltinTy::Null) if admits_null => {}
+                // `?Sub` is `Sub|null`, and refused with it where the hint admits no null.
+                TypeRefData::Nullable(inner) => match admits_null {
+                    true => pending.push(*inner),
+                    false => return false,
+                },
+                TypeRefData::Builtin(BuiltinTy::Null) => match admits_null {
+                    true => {}
+                    false => return false,
+                },
                 TypeRefData::Union(parts) => pending.extend(hir.type_ref_list(*parts).iter()),
                 _ => match self.class_of_type_ref(offset, hir, id) {
                     Some(class)

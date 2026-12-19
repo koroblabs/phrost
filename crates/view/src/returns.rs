@@ -376,15 +376,16 @@ impl IndexView<'_> {
         };
         bound.kind == phrost_body::BindingKind::Parameter
             && bound.value.steps.is_empty()
-            && matches!(
-                (&bound.value.root, held),
-                (phrost_body::PathRoot::Written(declared), Held::Written(arrived)) if declared == arrived
-            )
-            || matches!(
-                (&bound.value.root, held),
-                (phrost_body::PathRoot::DocumentedParameter { native, doc }, Held::Written(arrived))
-                    if native == arrived || doc == arrived
-            )
+            && match (&bound.value.root, held) {
+                (phrost_body::PathRoot::Written(declared), Held::Written(arrived)) => {
+                    declared == arrived
+                }
+                (
+                    phrost_body::PathRoot::DocumentedParameter { native, doc },
+                    Held::Written(arrived),
+                ) => native == arrived || doc == arrived,
+                _ => false,
+            }
     }
 
     /// The class a declared `self` or `static` return stands for: the one the `return` is written

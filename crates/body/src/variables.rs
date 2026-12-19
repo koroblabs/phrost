@@ -45,6 +45,10 @@ pub enum VariableSite {
         range: TextRange,
         /// The declared type, native or from `@param`.
         declared: Option<TypeRefId>,
+        /// A hint and a docblock that may name subclasses of its class, for the layer with a
+        /// hierarchy to choose between: what every use of the parameter reads, so its own name
+        /// says the same. See `PathRoot::DocumentedParameter`.
+        documented: Option<(TypeRefId, TypeRefId)>,
     },
 }
 
@@ -290,6 +294,7 @@ fn in_params(
             name: param.name.clone(),
             range: param.name_range,
             declared: phrost_hir::refined_type_ref(hir, param.type_ref, param.doc_type_ref),
+            documented: crate::documented::documented_subclasses(hir, param),
         })
 }
 

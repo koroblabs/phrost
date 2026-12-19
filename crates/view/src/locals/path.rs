@@ -1785,10 +1785,12 @@ impl IndexView<'_> {
             let Some((declarer, parent)) = self.overridden(above.as_str(), method.as_str()) else {
                 break;
             };
-            let found = parent
-                .params
-                .get(usize::from(position))
-                .and_then(|row| row.effective_ty(self.skeleton.types()));
+            // With the docblock where it names subclasses of the hint, which is what the parent's
+            // own body reads its parameter as.
+            let found = parent.params.get(usize::from(position)).and_then(|row| {
+                let chosen = row.effective_ty(self.skeleton.types())?;
+                Some(self.documented_subclass(row.ty, row.doc_ty, chosen))
+            });
             above = declarer.clone();
             if found.is_some() {
                 owner = Some(declarer);
