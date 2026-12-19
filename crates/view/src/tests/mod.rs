@@ -139,6 +139,7 @@ mod a_relation_keyed_by_an_enforced_column;
 mod a_relational_guard;
 mod a_relations_own_mixin_answers_before_its_contracts;
 mod a_relative_type_rendered;
+mod a_rendered_union_says_each_operand_once;
 mod a_return_a_configured_key_names;
 mod a_return_the_body_states;
 mod a_scope_reached_through_a_relation;

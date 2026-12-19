@@ -471,6 +471,34 @@ impl IndexView<'_> {
     ///
     /// One renderer with a parameter rather than two, for the reason §8 records four times over: a
     /// second constructor of one rule is how one of them comes to be missing what the other has.
+    /// A rendered type's operands at its outermost `|`, or the text whole where an `&`, a `?` or a
+    /// callable's `:` stands outside every bracket -- `A&B|C`, `?A|B` and `Closure(): A|B` say
+    /// something different taken apart.
+    fn top_level_operands(text: &str) -> Vec<String> {
+        let mut depth = 0_i32;
+        let mut cuts = Vec::new();
+        for (at, byte) in text.bytes().enumerate() {
+            match byte {
+                b'<' | b'(' | b'{' | b'[' => depth += 1,
+                b'>' | b')' | b'}' | b']' => depth -= 1,
+                b'&' | b'?' | b':' if depth == 0 => return vec![text.to_owned()],
+                b'|' if depth == 0 => cuts.push(at),
+                _ => {}
+            }
+        }
+        if cuts.is_empty() || depth != 0 {
+            return vec![text.to_owned()];
+        }
+        let mut operands = Vec::with_capacity(cuts.len() + 1);
+        let mut from = 0;
+        for cut in cuts {
+            operands.push(text[from..cut].to_owned());
+            from = cut + 1;
+        }
+        operands.push(text[from..].to_owned());
+        operands
+    }
+
     pub(crate) fn render_held(
         &self,
         offset: TextSize,
@@ -626,16 +654,12 @@ impl IndexView<'_> {
                     // An operand that is itself a plain pipe list holds operands of its own, and one
                     // of them can repeat a sibling: `$s .= ...` in one branch and `saveHTML()` in the
                     // other join a `string` beside a `string|false`, which read whole spell the
-                    // `string` twice. Opened out one level so the fold below can see them, and only
-                    // where the text carries no brackets -- a `|` inside `array<int|string, Row>` is
-                    // not an operand separator, and splitting there would print a type nobody wrote.
-                    .map(|one| {
-                        let one = one?;
-                        match one.contains(['<', '(', '&', '?']) {
-                            true => Some(vec![one]),
-                            false => Some(one.split('|').map(str::to_owned).collect()),
-                        }
-                    })
+                    // `string` twice. Opened out one level so the fold below can see them, at the
+                    // `|`s outside every bracket -- one inside `array<int|string, Row>` is not an
+                    // operand separator, and splitting there would print a type nobody wrote. It
+                    // used to refuse any text with a bracket in it, so `string|array<int, mixed>`
+                    // beside a `string` printed `string|string|array<int, mixed>` in a diagnostic.
+                    .map(|one| Some(Self::top_level_operands(&one?)))
                     .collect::<Option<Vec<Vec<_>>>>()?
                     .concat();
                 // `?string|string` says `?string` twice over: an operand whose nullable is also an
