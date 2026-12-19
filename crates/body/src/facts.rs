@@ -812,13 +812,18 @@ impl BodyFacts {
     /// Innermost, because that is the branch the guard is in. The chain is walked outwards-in, so
     /// the last one that does not hold the position is it.
     pub(crate) fn branch_end(&self, site: &WriteSite, offset: TextSize) -> Option<TextSize> {
+        self.branch_of(site, offset).map(|range| range.end())
+    }
+
+    /// The innermost branch [`Self::branch_end`] names the end of, whole -- for a reader that has to
+    /// look from inside it, which an offset at its end cannot say: see
+    /// `walk::visit_preceding_within`.
+    pub(crate) fn branch_of(&self, site: &WriteSite, offset: TextSize) -> Option<TextRange> {
         site.chain
             .iter()
             .rev()
             .find_map(|&node| match &self.nodes[node] {
-                Node::Branch { range, .. } if !range.contains_inclusive(offset) => {
-                    Some(range.end())
-                }
+                Node::Branch { range, .. } if !range.contains_inclusive(offset) => Some(*range),
                 _ => None,
             })
     }

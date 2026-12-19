@@ -140,8 +140,9 @@ pub(crate) struct MaybeWrite<'f> {
     /// Where the branch it is in ends, for the guard that may stand between the two.
     ///
     /// See [`crate::facts::BodyFacts::branch_end`]: the operand this write contributes is what the
-    /// name holds where control leaves the branch.
-    pub(crate) ends: Option<TextSize>,
+    /// name holds where control leaves the branch. The whole branch, because that is read from
+    /// inside it -- see [`crate::facts::BodyFacts::branch_of`].
+    pub(crate) ends: Option<phrost_model::TextRange>,
     /// Whether a `break` or `continue` beside the write skips the read too -- see
     /// [`crate::facts::BodyFacts::same_pass`].
     pub(crate) same_pass: bool,
@@ -1211,7 +1212,7 @@ impl Scope {
                         slot,
                         carried: range.start() > offset,
                         repeated: facts.skipped_a_loop(site, offset),
-                        ends: facts.branch_end(site, offset),
+                        ends: facts.branch_of(site, offset),
                         same_pass: facts.same_pass(site, offset),
                     }),
                 }
@@ -1242,7 +1243,7 @@ impl Scope {
                         slot: Vec::new(),
                         carried: range.start() > offset,
                         repeated: facts.skipped_a_loop(site, offset),
-                        ends: facts.branch_end(site, offset),
+                        ends: facts.branch_of(site, offset),
                         same_pass: facts.same_pass(site, offset),
                     }),
                 },
@@ -1578,10 +1579,10 @@ impl Scope {
             let value = match write
                 .ends
                 // A "never" of its own, so no memo: see `crate::proved_memo`.
-                .and_then(|ends| {
-                    self.narrowing_at(
+                .and_then(|arm| {
+                    self.narrowing_at_arm_end(
                         hir,
-                        ends,
+                        arm,
                         subject,
                         &|_, _| false,
                         &crate::proved_memo::WithoutMemo(asserts),

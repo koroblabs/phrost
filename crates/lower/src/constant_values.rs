@@ -117,13 +117,26 @@ impl Lowerer<'_, '_> {
     /// are each settled but of different kinds are no one element at all, and are the shape of what
     /// each key holds -- see [`Self::constant_shape_type`].
     fn constant_array_type(&mut self, value: &Expression<'_>) -> Option<TypeRefId> {
+        self.table_type_at(value, 0)
+    }
+
+    /// The table read with its nested tables, or -- where that reads nothing -- flat, every nested
+    /// literal the plain `array` it was before nested tables were read at all. So reading deeper
+    /// never answers less than the flat reading did.
+    pub(crate) fn table_type_at(&mut self, value: &Expression<'_>, depth: u8) -> Option<TypeRefId> {
+        self.table_type(value, depth)
+            .or_else(|| self.table_type(value, super::constant_tables::FLAT))
+    }
+
+    fn table_type(&mut self, value: &Expression<'_>, depth: u8) -> Option<TypeRefId> {
+        use super::constant_tables::TableValue;
         let elements = match value {
             Expression::Array(array) => &array.elements,
             Expression::LegacyArray(array) => &array.elements,
-            Expression::Parenthesized(inner) => return self.constant_array_type(inner.expression),
+            Expression::Parenthesized(inner) => return self.table_type(inner.expression, depth),
             _ => return None,
         };
-        let mut element: Option<BuiltinTy> = None;
+        let mut element: Option<TableValue> = None;
         // The classes a table of `Foo::class` names, in written order and without repeats.
         let mut classes: Vec<(String, phrost_hir::NameRefId)> = Vec::new();
         // `None` once two keys disagree, which a `V[]` states nothing about.
@@ -152,24 +165,31 @@ impl Lowerer<'_, '_> {
                     return None;
                 }
                 // `true` and `false` are both a bool, which is what a table of flags holds.
-                let this_value = match Self::builtin_of_value(this_value)? {
-                    BuiltinTy::True | BuiltinTy::False => BuiltinTy::Bool,
-                    BuiltinTy::Null => return None,
+                let this_value = match self.table_value(this_value, depth, elements.len())? {
+                    TableValue::Builtin(BuiltinTy::True | BuiltinTy::False) => {
+                        TableValue::Builtin(BuiltinTy::Bool)
+                    }
+                    TableValue::Builtin(BuiltinTy::Null) => return None,
                     other => other,
                 };
                 // Two strings are one element type, holding what both do -- the fold `true` and
                 // `false` get above, for the other refinement of a builtin.
-                let this_value = match element.and_then(|seen| seen.string_join(this_value)) {
-                    Some(joined) => {
-                        element = Some(joined);
-                        joined
+                let this_value = match (element, this_value) {
+                    (Some(TableValue::Builtin(seen)), TableValue::Builtin(this)) => {
+                        match seen.string_join(this) {
+                            Some(joined) => {
+                                element = Some(TableValue::Builtin(joined));
+                                TableValue::Builtin(joined)
+                            }
+                            None => this_value,
+                        }
                     }
-                    None => this_value,
+                    _ => this_value,
                 };
                 // Values of different kinds are no one element type, but every key is still
                 // written out -- which is what a shape states.
-                if element.is_some_and(|seen| seen != this_value) {
-                    return self.constant_shape_type(&elements.iter().collect::<Vec<_>>());
+                if element.is_some_and(|seen| !self.same_table_value(seen, this_value)) {
+                    return self.constant_shape_type(&elements.iter().collect::<Vec<_>>(), depth);
                 }
                 element = Some(this_value);
             }
@@ -182,7 +202,12 @@ impl Lowerer<'_, '_> {
             });
         }
         let element = match classes.as_slice() {
-            [] => self.builder.add_type_ref(TypeRefData::Builtin(element?)),
+            [] => match element? {
+                TableValue::Builtin(builtin) => {
+                    self.builder.add_type_ref(TypeRefData::Builtin(builtin))
+                }
+                TableValue::Table(table) => table,
+            },
             named => {
                 let names = named
                     .iter()
@@ -236,7 +261,12 @@ impl Lowerer<'_, '_> {
     /// else -- a computed key, a repeat, a value naming a class or another constant -- leaves the
     /// table the plain `array`. And short: a shape is a field per entry kept for every declaration,
     /// and a table this long is a dataset rather than a lookup anybody reads by a literal key.
-    fn constant_shape_type(&mut self, elements: &[&ArrayElement<'_>]) -> Option<TypeRefId> {
+    fn constant_shape_type(
+        &mut self,
+        elements: &[&ArrayElement<'_>],
+        depth: u8,
+    ) -> Option<TypeRefId> {
+        use super::constant_tables::TableValue;
         const SHAPE_ENTRIES: usize = 32;
         if elements.len() > SHAPE_ENTRIES {
             return None;
@@ -265,12 +295,16 @@ impl Lowerer<'_, '_> {
             }
             // A null refuses the table here as it does above, so the answer does not turn on
             // whether the null was written before the first value of another kind or after it.
-            let builtin = match Self::builtin_of_value(value)? {
-                BuiltinTy::True | BuiltinTy::False => BuiltinTy::Bool,
-                BuiltinTy::Null => return None,
-                other => other,
+            let ty = match self.table_value(value, depth, elements.len())? {
+                TableValue::Builtin(BuiltinTy::True | BuiltinTy::False) => self
+                    .builder
+                    .add_type_ref(TypeRefData::Builtin(BuiltinTy::Bool)),
+                TableValue::Builtin(BuiltinTy::Null) => return None,
+                TableValue::Builtin(builtin) => {
+                    self.builder.add_type_ref(TypeRefData::Builtin(builtin))
+                }
+                TableValue::Table(table) => table,
             };
-            let ty = self.builder.add_type_ref(TypeRefData::Builtin(builtin));
             fields.push(self.builder.add_type_ref(TypeRefData::ShapeField {
                 key: key.clone(),
                 optional: false,
@@ -328,7 +362,7 @@ impl Lowerer<'_, '_> {
     }
 
     /// Recursive so that the wrappers -- parentheses, a sign -- reach the value inside them.
-    fn builtin_of_value(value: &Expression<'_>) -> Option<BuiltinTy> {
+    pub(crate) fn builtin_of_value(value: &Expression<'_>) -> Option<BuiltinTy> {
         match value {
             Expression::Literal(literal) => Some(match literal {
                 // Which string is known from the text -- see `string_holding`.

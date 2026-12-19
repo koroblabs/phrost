@@ -30,6 +30,7 @@ mod annotations;
 mod attributes;
 mod body;
 mod conditional;
+mod constant_tables;
 mod constant_values;
 mod constructions;
 mod default_literal;

@@ -274,7 +274,7 @@ fn written_at(
                     // loop can never carry one round to here.
                     carried: false,
                     repeated: facts.skipped_a_loop(site, offset),
-                    ends: facts.branch_end(site, offset),
+                    ends: facts.branch_of(site, offset),
                     same_pass: facts.same_pass(site, offset),
                 }),
                 // A write to a value this slot is reached through. From here on nobody can name

@@ -1162,13 +1162,34 @@ pub(crate) fn visit_preceding_statements(
     never: NeverReturns<'_>,
     visit: &mut impl FnMut(&FileHir, StmtId),
 ) {
+    visit_preceding_within(hir, statements, offset, None, never, visit);
+}
+
+/// [`visit_preceding_statements`] at the end of one arm, `inside`, read from within that arm.
+///
+/// A position cannot say it on its own. An `elseif` is the last statement of the outer `else`, so
+/// that arm ends where the whole `if` does -- and at that offset the outer statement reads as one
+/// already behind, whose arms are not descended into, rather than as the one holding the arm.
+/// `if ($a) { $s = x(); } elseif (!$s = y()) { return; }` lost the only guard saying what the
+/// condition's write leaves on the way out. A statement that strictly holds `inside` and ends with
+/// it is therefore held, not passed.
+pub(crate) fn visit_preceding_within(
+    hir: &FileHir,
+    statements: IdSlice<StmtId>,
+    offset: TextSize,
+    inside: Option<TextRange>,
+    never: NeverReturns<'_>,
+    visit: &mut impl FnMut(&FileHir, StmtId),
+) {
     for &id in hir.stmt_list(statements) {
         let data = hir.stmt(id);
-        if data.range().end() <= offset {
+        let holds_the_arm =
+            inside.is_some_and(|arm| data.range() != arm && data.range().contains_range(arm));
+        if data.range().end() <= offset && !holds_the_arm {
             visit(hir, id);
             match data {
                 StmtData::Block { body, .. } => {
-                    visit_preceding_statements(hir, *body, offset, never, visit);
+                    visit_preceding_within(hir, *body, offset, inside, never, visit);
                 }
                 StmtData::Try {
                     body,
@@ -1176,13 +1197,13 @@ pub(crate) fn visit_preceding_statements(
                     finally,
                     ..
                 } => {
-                    visit_preceding_statements(hir, *finally, offset, never, visit);
+                    visit_preceding_within(hir, *finally, offset, inside, never, visit);
                     if hir
                         .catch_list(*catches)
                         .iter()
                         .all(|&catch| always_leaves(hir, hir.catch(catch).body, never))
                     {
-                        visit_preceding_statements(hir, *body, offset, never, visit);
+                        visit_preceding_within(hir, *body, offset, inside, never, visit);
                     }
                 }
                 StmtData::If {
@@ -1191,9 +1212,9 @@ pub(crate) fn visit_preceding_statements(
                     ..
                 } => {
                     if always_leaves(hir, *then_branch, never) {
-                        visit_preceding_statements(hir, *else_branch, offset, never, visit);
+                        visit_preceding_within(hir, *else_branch, offset, inside, never, visit);
                     } else if always_leaves(hir, *else_branch, never) {
-                        visit_preceding_statements(hir, *then_branch, offset, never, visit);
+                        visit_preceding_within(hir, *then_branch, offset, inside, never, visit);
                     }
                 }
                 _ => {}
@@ -1228,16 +1249,16 @@ pub(crate) fn visit_preceding_statements(
                     .map(|&first| hir.stmt(first).range().start())
                 {
                     Some(otherwise) if offset >= otherwise => {
-                        visit_preceding_statements(hir, *else_branch, offset, never, visit);
+                        visit_preceding_within(hir, *else_branch, offset, inside, never, visit);
                     }
-                    _ => visit_preceding_statements(hir, *then_branch, offset, never, visit),
+                    _ => visit_preceding_within(hir, *then_branch, offset, inside, never, visit),
                 }
             }
             StmtData::Foreach { body, .. }
             | StmtData::While { body, .. }
             | StmtData::For { body, .. }
             | StmtData::Block { body, .. } => {
-                visit_preceding_statements(hir, *body, offset, never, visit);
+                visit_preceding_within(hir, *body, offset, inside, never, visit);
             }
             StmtData::Try {
                 body,
@@ -1245,10 +1266,17 @@ pub(crate) fn visit_preceding_statements(
                 finally,
                 ..
             } => {
-                visit_preceding_statements(hir, *body, offset, never, visit);
-                visit_preceding_statements(hir, *finally, offset, never, visit);
+                visit_preceding_within(hir, *body, offset, inside, never, visit);
+                visit_preceding_within(hir, *finally, offset, inside, never, visit);
                 for &catch in hir.catch_list(*catches) {
-                    visit_preceding_statements(hir, hir.catch(catch).body, offset, never, visit);
+                    visit_preceding_within(
+                        hir,
+                        hir.catch(catch).body,
+                        offset,
+                        inside,
+                        never,
+                        visit,
+                    );
                 }
             }
             // The arm holding the offset, and the arms before it that fall into it -- not every arm
@@ -1267,10 +1295,11 @@ pub(crate) fn visit_preceding_statements(
                         .rposition(|&case| leaves(hir, hir.switch_case(case).body, true, never))
                         .map_or(0, |left| left + 1);
                     for &case in &cases[first..=holding] {
-                        visit_preceding_statements(
+                        visit_preceding_within(
                             hir,
                             hir.switch_case(case).body,
                             offset,
+                            inside,
                             never,
                             visit,
                         );

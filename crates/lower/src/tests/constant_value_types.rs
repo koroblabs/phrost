@@ -236,3 +236,38 @@ class Tables
         "#]],
     );
 }
+
+/// A table of tables is read row by row with the same rules as the outer one, so a lookup of
+/// records says what each record holds. Rows that read the same are one element type; rows that
+/// differ make the outer table a shape. Two levels down and no further: a third level is the plain
+/// `array` the flat reading gave every row.
+#[test]
+fn a_table_of_tables_types_its_rows() {
+    check_hir(
+        r#"
+//- /src/T.php
+<?php
+class Grades
+{
+    const BANDS = [
+        'low' => ['label' => 'Low', 'weight' => 1],
+        'high' => ['label' => 'High', 'weight' => 4],
+    ];
+    const NOTES = ['bronze' => [1 => 'One.', 2 => 'Two.'], 'silver' => ['3' => 'Three.']];
+    const PAIRS = [['north', 2], ['south', 3]];
+    const MIXED = ['a' => ['x' => 1], 'b' => ['y' => 'two']];
+    const DEEP = ['a' => ['b' => ['c' => ['d' => 1]]]];
+    const HALF = ['a' => [1, 2], 'b' => 'flat'];
+}
+"#,
+        expect![[r#"
+            class Grades @ 2:7-2:13
+              const BANDS: array<non-falsy-string, array{label: non-falsy-string, weight: int}>  public @ 4:11-4:16
+              const NOTES: array<non-falsy-string, array<int, non-falsy-string>>  public @ 8:11-8:16
+              const PAIRS: array<int, list{0: non-falsy-string, 1: int}>  public @ 9:11-9:16
+              const MIXED: array{a: array<non-falsy-string, int>, b: array<non-falsy-string, non-falsy-string>}  public @ 10:11-10:16
+              const DEEP: array<non-falsy-string, array<non-falsy-string, array<non-falsy-string, array>>>  public @ 11:11-11:15
+              const HALF: array{a: array<int, int>, b: non-falsy-string}  public @ 12:11-12:15
+        "#]],
+    );
+}

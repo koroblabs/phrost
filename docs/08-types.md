@@ -5682,3 +5682,29 @@ spellings collapsing into one": `list<V>` and `array<K, V>` met in one shape at 
 care in the reader could tell them apart afterwards. Nothing moved on six projects -- the keys are
 read mostly as array keys and echoed -- and `iterator_to_array` over a `Traversable<string, Row>`
 reads `array<string, Row>` where it read `Row[]`.
+
+**A class constant's table of tables gave every row the plain `array`, and typing the rows found a
+reader that had been wrong for as long as it existed.**
+`const STATUS = [0 => ['name' => 'Ok', 'severity' => 1], ...]` is how a lookup of records is
+written, and `constant_values` read a nested literal as `array` and stopped:
+`self::STATUS[$code]['name']` said nothing, and `foreach (self::PAIRS as [$label, $weight])` typed
+neither name. A nested literal is read by the same rules as the outer one now -- one element type
+when the rows read alike, a sealed shape when they differ -- two levels down, and only inside a
+table of at most 64 rows, because a constant's type is kept for every declaration in `vendor/`.
+Measured: the index's type store did not move (8.7 MB on the reference project, 305 more distinct
+types out of 71 615), and neither did `check`'s wall time. Two new findings there: a
+`@param array<string, string>` handed rows keyed `'1'` and `'2'` -- which PHP stores as integers, so
+the docblock really is wrong about them; PHPStan reports the same pair from level 7. **The other new
+finding was the reader's.** Symfony's
+`if ($exact = isset(T[$a][$b])) { $s = T[$a][$b]; } elseif (!$s = T[$a]['_default'] ?? null) { return; }`
+read `$s` as possibly null below the chain. What a write in a branch contributes to a join is read
+where the branch ends, and an `elseif` is the whole of the outer `else`, so that arm ends exactly
+where the outer `if` does. At that offset the outer statement reads as one already behind, whose
+arms are not descended into, and the `elseif`'s own leaving guard -- the only thing saying the
+condition's write got past truthy -- was never looked at. The same assignment inside a braced `else`
+was always right, because its `}` puts the arm's end before the statement's. An offset cannot say
+"the end of this arm, from inside it", so the arm travels with it now
+(`walk::visit_preceding_within`). The old constant reading had only hidden the bug: the row was
+`array`, its element `mixed`, and nothing could be null. Typed, it surfaced, and fixing it removed
+five more findings on Symfony that had been there all along -- `ResolveLazyProxyPass` and
+`SigningSerializer` write exactly that chain -- and none anywhere else.

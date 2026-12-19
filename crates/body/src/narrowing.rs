@@ -164,6 +164,31 @@ impl Scope {
         never: NeverReturns<'_>,
         asserts: AssertsArguments<'_>,
     ) -> Option<(TextSize, ValuePath)> {
+        self.narrowing_within(hir, offset, None, subject, never, asserts)
+    }
+
+    /// [`Self::narrowing_at`] where control leaves `arm`, read from inside it -- see
+    /// `walk::visit_preceding_within` for why the arm's end alone cannot say so.
+    pub(crate) fn narrowing_at_arm_end(
+        &self,
+        hir: &FileHir,
+        arm: phrost_model::TextRange,
+        subject: Subject<'_>,
+        never: NeverReturns<'_>,
+        asserts: AssertsArguments<'_>,
+    ) -> Option<(TextSize, ValuePath)> {
+        self.narrowing_within(hir, arm.end(), Some(arm), subject, never, asserts)
+    }
+
+    fn narrowing_within(
+        &self,
+        hir: &FileHir,
+        offset: TextSize,
+        inside: Option<phrost_model::TextRange>,
+        subject: Subject<'_>,
+        never: NeverReturns<'_>,
+        asserts: AssertsArguments<'_>,
+    ) -> Option<(TextSize, ValuePath)> {
         let mut found = None;
         // The subject's hash for the memo, once for every guard and statement below.
         let hash = asserts.memo().map(|_| subject.hash_key());
@@ -211,10 +236,11 @@ impl Scope {
         // A guard whose branch leaves narrows its *siblings*, not its children: after
         // `if (!($x instanceof T)) { return; }` the value is a `T` for the rest of the list. Later
         // wins, as everywhere else, so this is checked after the enclosing guards.
-        visit_preceding_statements(
+        crate::walk::visit_preceding_within(
             hir,
             hir.body(self.body()).statements,
             offset,
+            inside,
             never,
             &mut |hir, statement| {
                 if let Some((at, ends, proved)) =
