@@ -6,8 +6,8 @@
 //! the `::` position deliberately read the same expression differently. Keeping both readings
 //! here is what stops either from being "simplified" into the other.
 
-use phrost_hir::{ExprId, FileHir, body::ClassTarget};
-use phrost_model::{Name, RelativeTy, TextSize};
+use phrost_hir::{ExprId, FileHir, TypeRefData, body::ClassTarget};
+use phrost_model::{BuiltinTy, Name, RelativeTy, TextSize};
 
 use crate::{resolve::HIERARCHY_DEPTH, view::IndexView};
 
@@ -398,6 +398,79 @@ impl IndexView<'_> {
                     return None;
                 }
                 self.class_of_stored(*argument, scope.as_ref())
+            }
+            _ => None,
+        }
+    }
+
+    /// Every class a held `class-string` names, one per operand of its argument, or `None` where
+    /// the value is not a class-string.
+    ///
+    /// Not [`Self::class_named_by_held_class_string`], which answers one class or nothing because
+    /// a `::` and a `new` need one table to look in. A reader asking where the *type* is declared
+    /// wants all of them: `self::KINDS[$kind]` over a table of `Welcome::class` and
+    /// `Farewell::class` is a `class-string<Welcome|Farewell>`, and the shared parent is neither.
+    pub(crate) fn classes_a_class_string_names(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        held: &crate::resolve::Held,
+    ) -> Option<Vec<Name>> {
+        use crate::resolve::Held;
+        match held {
+            Held::Nullable(inner) => self.classes_a_class_string_names(offset, hir, inner),
+            Held::OneOf(operands) => {
+                let mut named = Vec::new();
+                for operand in operands.iter() {
+                    for class in self.classes_a_class_string_names(offset, hir, operand)? {
+                        if !named.contains(&class) {
+                            named.push(class);
+                        }
+                    }
+                }
+                Some(named)
+            }
+            Held::Written(id) => {
+                let TypeRefData::Generic { base, args, .. } = hir.type_ref(*id) else {
+                    return None;
+                };
+                if !matches!(hir.type_ref(*base), TypeRefData::Builtin(BuiltinTy::String)) {
+                    return None;
+                }
+                let [argument] = hir.type_ref_list(*args) else {
+                    return None;
+                };
+                let operands = match hir.type_ref(*argument) {
+                    TypeRefData::Union(parts) => hir.type_ref_list(*parts).to_vec(),
+                    _ => vec![*argument],
+                };
+                operands
+                    .into_iter()
+                    .map(|operand| self.class_of_type_ref(offset, hir, operand))
+                    .collect()
+            }
+            Held::Stored { ty, scope } => {
+                let types = self.skeleton.types();
+                let phrost_ty::TypeRef::Generic { base, args, .. } = types.get(*ty) else {
+                    return None;
+                };
+                if !matches!(
+                    types.get(*base),
+                    phrost_ty::TypeRef::Builtin(BuiltinTy::String)
+                ) {
+                    return None;
+                }
+                let [argument] = types.operands(*args) else {
+                    return None;
+                };
+                let operands = match types.get(*argument) {
+                    phrost_ty::TypeRef::Union(parts) => types.operands(*parts).to_vec(),
+                    _ => vec![*argument],
+                };
+                operands
+                    .into_iter()
+                    .map(|operand| self.class_of_stored(operand, scope.as_ref()))
+                    .collect()
             }
             _ => None,
         }

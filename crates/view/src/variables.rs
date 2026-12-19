@@ -349,6 +349,15 @@ impl IndexView<'_> {
         if self.class_of_held(offset, hir, held).is_some() {
             return None;
         }
+        // A class-string is a string with a class in it, not a container of one: the class is
+        // its own answer when there is one, and several are [`Self::union_classes`]'s to list --
+        // read as an element, they were reduced to the parent they share, which none of them is.
+        if let Some(named) = self.classes_a_class_string_names(offset, hir, held) {
+            return match named.as_slice() {
+                [one] => Some(one.clone()),
+                _ => None,
+            };
+        }
         let element = self.element_of_held(offset, hir, held)?;
         self.class_of_held(offset, hir, &element)
     }
@@ -361,6 +370,12 @@ impl IndexView<'_> {
         hir: &phrost_hir::FileHir,
         held: &crate::resolve::Held,
     ) -> Vec<Name> {
+        if let Some(named) = self.classes_a_class_string_names(offset, hir, held) {
+            return match named.len() {
+                0 | 1 => Vec::new(),
+                _ => named,
+            };
+        }
         let Some(operands) = self.union_operands(offset, hir, held) else {
             let parts = self.intersection_of_held(offset, hir, held);
             return match parts.len() {

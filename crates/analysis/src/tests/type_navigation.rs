@@ -373,3 +373,66 @@ class Action
         "#]],
     );
 }
+
+#[test]
+fn a_class_string_of_several_classes_lands_on_each_of_them() {
+    check(
+        r#"
+//- /src/Letters.php
+<?php
+namespace App;
+
+abstract class Letter {}
+final class Welcome extends Letter {}
+final class Farewell extends Letter {}
+
+final class Letters
+{
+    private const array KINDS = [
+        'welcome' => Welcome::class,
+        'farewell' => Farewell::class,
+    ];
+
+    public function make(string $kind): Letter
+    {
+        $class = self::KINDS[$kind];
+        return new $cl@here@ass();
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            definition: variable class @ src/Letters.php 17:9-17:15
+            type: class App\Welcome @ src/Letters.php 5:13-5:20
+            type: class App\Farewell @ src/Letters.php 6:13-6:21
+        "#]],
+    );
+}
+
+#[test]
+fn a_class_string_of_one_class_lands_on_it() {
+    check(
+        r#"
+//- /src/Reports.php
+<?php
+namespace App;
+
+abstract class Report {}
+final class Monthly extends Report {}
+
+final class Reports
+{
+    /** @param class-string<Monthly> $kind */
+    public function make(string $kind): Report
+    {
+        return new $ki@here@nd();
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            definition: parameter kind @ src/Reports.php 10:33-10:38
+            type: class App\Monthly @ src/Reports.php 5:13-5:20
+        "#]],
+    );
+}

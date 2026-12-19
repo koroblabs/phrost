@@ -16,6 +16,10 @@ So is a call whose return is `static`, `$this` or `self`, where the two answers 
 things on purpose: hover renders the signature of the method as *declared*, so it names the class
 declaring it, while the value's type is the receiver's. `$this->state(...)` in a Laravel factory is
 declared on `Factory` and worth `UserFactory`, and both answers are right.
+
+And a hover writes a class the way the file does, so an imported alias is its name there: `use
+UUIDv7 as OfferId` makes the card say `OfferId` and the declaration say `UUIDv7`, one class
+under two names. The file's own `use ... as` lines translate one into the other.
 """
 import argparse
 import importlib.util
@@ -28,6 +32,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lspclient import Closed, Server, Timeout, path_of, uri_of  # noqa: E402
+
+
+ALIAS = re.compile(r"^use\s+\\?([\w\\]+)\s+as\s+(\w+)\s*;", re.M)
 
 
 def _sibling(name):
@@ -197,6 +204,10 @@ def main():
     wrong, unnamed = [], []
     for path in paths:
         text = read(path)
+        aliased = {
+            alias.lower(): written.rsplit("\\", 1)[-1].lower()
+            for written, alias in ALIAS.findall(text)
+        }
         lines = compare.Lines(text)
         probe.server.open(path, text)
         chosen = compare.stride(
@@ -205,9 +216,12 @@ def main():
         )
         for site in chosen:
             position = lines.position(site.offset)
-            named = hovered_classes(probe.ask("textDocument/hover", {
-                "textDocument": {"uri": uri_of(path)}, "position": position
-            }))
+            named = {
+                aliased.get(one, one)
+                for one in hovered_classes(probe.ask("textDocument/hover", {
+                    "textDocument": {"uri": uri_of(path)}, "position": position
+                }))
+            }
             if not named:
                 continue
             asked += 1
