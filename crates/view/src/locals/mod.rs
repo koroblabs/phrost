@@ -24,6 +24,7 @@ mod filled;
 mod identity;
 mod loose_equality;
 mod membership;
+mod method_return;
 mod narrowing;
 mod path;
 mod produced_by;

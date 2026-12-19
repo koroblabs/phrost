@@ -5124,3 +5124,34 @@ The switch arms read as loose guards since `4aa69ba6`, so they took this for fre
 WordPress -1, the other five unmoved. The typing-conformance case asking this
 (`assertions_key_loose_narrowing`) passes its first probe; its second needs literal string types,
 `'foo'|'bar'|int` minus the two strings, which phrost does not have.
+
+## A method on a union of classes, and a guard on a call in the middle of a chain
+
+The method half of the union note above. `(A|B)->m()` with `A::m(): int` and `B::m(): string` read
+as `int`, the first owner's. The step's body moved to `method_return_on` (one class, one receiver,
+in `locals/method_return.rs`, which also took `steps.rs` back under a thousand lines), and
+`method_of_each_operand` runs it on every class of a union that has the method -- the classes
+counted first, so a union where one class has it, which is every `Thing|MockObject` in a test, pays
+a walk of its operands and not a return read twice.
+
+Joining exposed a rule the first-owner reading had been hiding, which is the shape §8.1 of CLAUDE.md
+names.
+`if ($r->getReturnType() instanceof ReflectionUnionType) { $r->getReturnType()->getTypes(); }` read
+the receiver of `getTypes()` as the declared union -- a guard was asked of the whole path and of a
+_property_ step in the middle, never of a call step, on the comment's claim that a property is the
+only step a guard can name. The first class declaring `getTypes()` happened to be
+`ReflectionUnionType`, so the answer was right by accident; read on every class it took in
+`ReflectionIntersectionType::getTypes()` too, and Laravel's `ReflectsClosures` drew three
+`undefined-method` findings. `narrowed_prefix` is now asked after a call step as well, only where
+the call reached a union -- what a class guard narrows, and a call step is too common to ask
+`slot_value` of every one.
+
+Measured against the build before both: Symfony -1 +1, Laravel -2, BookStack -6 +1, the rest
+unmoved; `check` on Laravel 8.48-8.58 s against 8.50-8.55 s. The Symfony new one is true by the
+stubs -- `Preloader` calls `isBuiltin()` on the elements of a `ReflectionIntersectionType`, declared
+`list<ReflectionType>`, and PHPStan reports the same. Redis code now reads `Redis|RedisCluster`
+where it read `Redis`, which moved six messages and no count. BookStack's -6 include three
+`incompatible-assignment`s that were the first-owner reading being wrong: `Attachment::visible()` is
+read as `Entity|Builder` -- a scope returning a bare `Builder`, a defect of its own and the next
+step -- and the old answer took `Builder<Entity>` from the first operand, so `first()` was an
+`Entity` where the code declares `Attachment`.

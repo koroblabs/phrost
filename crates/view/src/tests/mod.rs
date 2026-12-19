@@ -95,6 +95,7 @@ mod a_method_a_macro_registration_gives;
 mod a_method_a_prefix_spells;
 mod a_method_called_without_its_prefix;
 mod a_method_its_call_reopens;
+mod a_method_on_a_union_of_classes;
 mod a_method_tag_with_a_contract;
 mod a_method_that_hands_the_receiver_back;
 mod a_name_a_magic_accessor_answers;

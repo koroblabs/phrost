@@ -422,7 +422,7 @@ impl IndexView<'_> {
                     name,
                     arguments,
                     call,
-                } => 'method: {
+                } => {
                     // Which class of this value owns this name, through the one place that
                     // answers it. This had two rungs of that ladder -- a single class, and an
                     // intersection's first declaring operand -- and so was blind to a union whose
@@ -436,124 +436,28 @@ impl IndexView<'_> {
                         MemberKind::Method,
                         name.as_str(),
                     )?;
-                    // The same exemption the property arm makes, for the same reason: Laravel's
-                    // `Router::prefix()` is protected and its `__call` forwards to a registrar, so
-                    // reading the declaration answered `string` and reported the next call in the
-                    // chain as one made on it.
-                    if self.reaches_through_magic(
-                        offset,
-                        class.as_str(),
-                        MemberKind::Method,
-                        name.as_str(),
-                    ) {
-                        // Unless a framework says what the magic method makes of a marked one --
-                        // the step's value, so the chain after it goes on.
-                        forwarding = None;
-                        break 'method self.marked_method_held(class.as_str(), name.as_str())?;
-                    }
                     let called_on = forwarding.take();
-                    // What the receiver itself was written with: `Collection<Item>` says what this
-                    // one holds, and its class's `@extends` says only what every one of them does.
-                    // Read once and handed to both readers -- the contract needs it for a `@return`
-                    // operand the class supplies, and the declaration reader for the same reason.
-                    let supplied = self.arguments_of_held(hir, &held);
-                    let facts = crate::symbols::CallFacts {
+                    let at = super::method_return::MethodAt {
                         offset,
                         hir,
-                        literals: arguments,
-                        call: *call,
+                        path,
+                        index,
                         budget,
-                        receiver: &supplied,
-                        // The call is an expression here, so its own arguments are read.
-                        written: None,
                     };
-                    let bound = self
-                        .returned_from_argument(
-                            class.as_str(),
-                            name.as_str(),
-                            // A catalog contract is about the first argument, so a literal
-                            // anywhere else is not the one it means.
-                            arguments
-                                .iter()
-                                .find(|argument| argument.position == 0)
-                                .map(|argument| argument.value.as_str()),
-                        )
-                        .or_else(|| self.returned_by_key(class.as_str(), name.as_str()))
-                        .or_else(|| self.returned_named_after(class.as_str(), name.as_str()))
-                        // A union the call's own shape settles, which is the one contract here that
-                        // needs no argument to have been written -- and cannot race the two that do,
-                        // because it fires only when none was.
-                        .or_else(|| {
-                            self.returned_by_default(class.as_str(), name.as_str(), || {
-                                facts.arity()
-                            })
-                        })
-                        .or_else(|| {
-                            self.returned_class_named_by_argument(
-                                offset,
-                                class.as_str(),
-                                name.as_str(),
-                                arguments,
-                            )
-                        })
-                        // Last of the four, because a branch is allowed to say nothing: Drupal's
-                        // container is declared `@return ($id is class-string<T> ? T : object)`, and
-                        // a service id names no class -- so the honest branch is `object`, which
-                        // must not stand in front of the catalog that knows which class that id is.
-                        .or_else(|| {
-                            self.returned_by_method_contract(
-                                class.as_str(),
-                                name.as_str(),
-                                called_on.clone(),
-                                &facts,
-                            )
-                        });
-                    let reached = match bound {
-                        Some(bound) => bound,
-                        // The declaration is read once and used twice: a forwarded contract replaces
-                        // the class in it and keeps its shape, so both answers come from here.
-                        None => {
-                            let declared = self.member_held_on(
-                                class.as_str(),
-                                MemberKind::Method,
-                                name.as_str(),
-                                called_on,
-                                &supplied,
-                            );
-                            // The lookback is asked for only when some framework contracted this
-                            // method name, which is a scan of a handful of short strings. Every
-                            // other call -- which is nearly all of them -- pays that and nothing.
-                            let produced_by = (!self
-                                .skeleton
-                                .returns()
-                                .forwarded_bindings(name.as_str())
-                                .is_empty()
-                                || self.has_tabled_reads())
-                            .then(|| self.producing_call(offset, hir, path, index))
-                            .flatten();
-                            let by_key = produced_by.as_ref().map(|(m, key)| (m, key));
-                            self.returned_through(
-                                hir,
-                                class.as_str(),
-                                name.as_str(),
-                                by_key,
-                                declared.as_ref(),
-                            )
-                            // The whole table at once: `getValue()` hands back one entry per
-                            // delta, each holding every property, which is a list of the shape
-                            // the properties describe.
-                            .or_else(|| self.tabled_rows(class.as_str(), name.as_str(), by_key))
-                            .or(declared)?
-                        }
-                    };
-                    // And a failure branch a literal the caller wrote out rules out, which no
-                    // declaration of the method can state. See `ruled_out_failures`.
-                    self.without_a_ruled_out_failure(
-                        class.as_str(),
-                        name.as_str(),
+                    // Every class of a union that has the method, joined; otherwise the one owner.
+                    match self.method_of_each_operand(
+                        at,
+                        &held,
+                        name,
                         arguments,
-                        reached,
-                    )
+                        *call,
+                        called_on.as_ref(),
+                    ) {
+                        Some(joined) => joined,
+                        None => self.method_return_on(
+                            at, &class, &held, name, arguments, *call, called_on,
+                        )?,
+                    }
                 }
                 PathStep::ClassConstant(name) => self.member_through(
                     offset,
@@ -686,8 +590,20 @@ impl IndexView<'_> {
             // `$this->subject->info()` a line below it -- so `if (!$this->subject instanceof
             // Special) { return; } $info = $this->subject->info();` resolved the call, because the
             // chain walk asks the same question of the receiver, and left the *local* untyped.
-            // Two readings of one rule, and the property is the only step a guard can name.
-            if matches!(step, PathStep::Property(_))
+            // Two readings of one rule.
+            //
+            // A call's result can be named by a guard too -- `if ($r->getReturnType() instanceof
+            // ReflectionUnionType) { $r->getReturnType()->getTypes(); }` -- and that read as the
+            // declared union, which the first class declaring `getTypes()` happened to hide until a
+            // method on a union came to be read on every class. Only where the call reached a
+            // union: that is what a class guard narrows, and a call step is too common to ask
+            // `slot_value` of every one.
+            let guardable = match step {
+                PathStep::Property(_) => true,
+                PathStep::MethodReturn { .. } => self.union_operands(offset, hir, &held).is_some(),
+                _ => false,
+            };
+            if guardable
                 && let Some(narrowed) = self.narrowed_prefix(offset, hir, path, index, budget)
             {
                 forwarding = None;
