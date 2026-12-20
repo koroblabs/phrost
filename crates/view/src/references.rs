@@ -253,13 +253,32 @@ impl IndexView<'_> {
             return false;
         };
 
+        // The receiver's class, asked once and only if a check names a class by its string.
+        let mut receiver_class: Option<Option<Name>> = None;
         phrost_body::existence_checked(hir, &site)
             .into_iter()
-            .filter_map(|range| {
+            .filter(|check| {
                 open.text()
-                    .get(usize::from(range.start())..usize::from(range.end()))
+                    .get(usize::from(check.name.start())..usize::from(check.name.end()))
+                    .is_some_and(|literal| literal.trim_matches(['\'', '"']) == member)
             })
-            .any(|literal| literal.trim_matches(['\'', '"']) == member)
+            .any(|check| {
+                let Some(class) = &check.of_class else {
+                    return true;
+                };
+                // `method_exists(PersistentToken::class, 'getClass')` vouches for a receiver of
+                // that class, and for nothing else.
+                let receiver = receiver_class
+                    .get_or_insert_with(|| {
+                        let held = self.resolve_path(at, hir, &site.receiver, FOLLOW_LIMIT)?;
+                        self.class_of_held(at, hir, &held)
+                    })
+                    .clone();
+                let named = self
+                    .resolve_path(at, hir, class, FOLLOW_LIMIT)
+                    .and_then(|held| self.class_of_held(at, hir, &held));
+                receiver.is_some() && receiver == named
+            })
     }
 
     /// Whether the file asks anywhere whether this class constant is declared.

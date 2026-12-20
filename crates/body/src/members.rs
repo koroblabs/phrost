@@ -286,6 +286,16 @@ fn class_range(hir: &FileHir, class: ClassTarget) -> phrost_model::TextRange {
     }
 }
 
+/// One runtime check that a member exists, as [`existence_checked`] finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExistenceCheck {
+    /// The member name's literal, quotes included, or the name itself for an `isset`.
+    pub name: phrost_model::TextRange,
+    /// The class the check names by its string, for a check about every value of that class
+    /// rather than about the receiver: `None` when it is the receiver's own.
+    pub of_class: Option<ValuePath>,
+}
+
 /// Where the author has written a runtime check that a member exists, covering `site`.
 ///
 /// `if (method_exists($this, 'getWarranty')) { $this->getWarranty(); }` is how PHP expresses "this
@@ -301,7 +311,7 @@ fn class_range(hir: &FileHir, class: ClassTarget) -> phrost_model::TextRange {
 /// Three guarding shapes, because real code uses all of them: the branch of an `if`, an operand of
 /// the same `&&` -- `method_exists($e, 'getResponse') && $e->getResponse()` -- and an `if` above
 /// that leaves when the check fails.
-pub fn existence_checked(hir: &FileHir, site: &MemberSite) -> Vec<phrost_model::TextRange> {
+pub fn existence_checked(hir: &FileHir, site: &MemberSite) -> Vec<ExistenceCheck> {
     let offset = site.name_range.start();
     let mut ranges = Vec::new();
     // `$this->type::tryFrom()` is a class named by a value, and the check names that value:
@@ -379,7 +389,7 @@ fn checked_names(
     condition: ExprId,
     receiver: &ValuePath,
     holds: bool,
-    into: &mut Vec<phrost_model::TextRange>,
+    into: &mut Vec<ExistenceCheck>,
 ) {
     match hir.expr(condition) {
         // `&&` where the guard held and `||` where it did not: each operand holds on its own.
@@ -436,25 +446,73 @@ fn checked_names(
                         .as_str()
                         .to_ascii_lowercase()
                         .as_str(),
-                    "method_exists" | "property_exists"
+                    "method_exists" | "property_exists" | "is_callable"
                 ) =>
         {
-            let [subject, member] = hir.expr_list(*args) else {
-                return;
+            // `is_callable([$factory, 'reset'])` asks the same question as `method_exists($factory,
+            // 'reset')` -- and answers it for a method the call can reach, which is the stronger
+            // claim -- so its pair is read as the other's two arguments.
+            let (subject, member) = match hir.expr_list(*args) {
+                [callable, ..]
+                    if hir
+                        .name_ref(*name)
+                        .path
+                        .as_str()
+                        .eq_ignore_ascii_case("is_callable") =>
+                {
+                    let ExprData::ArrayLiteral { elements, .. } = hir.expr(*callable) else {
+                        return;
+                    };
+                    let [subject, member] = hir.expr_list(*elements) else {
+                        return;
+                    };
+                    (*subject, *member)
+                }
+                [subject, member] => (*subject, *member),
+                _ => return,
             };
-            // The check has to be about *this* value. `method_exists($other, 'foo')` says nothing
-            // about `$this->foo()`, and treating it as a licence would silence a real finding
-            // wherever the two happen to share a member name.
-            if tested_path(hir, *subject).as_ref() != Some(receiver) {
-                return;
-            }
-            if let ExprData::Literal {
+            let ExprData::Literal {
                 kind: phrost_hir::body::LiteralKind::String,
                 range,
                 ..
-            } = hir.expr(*member)
+            } = hir.expr(member)
+            else {
+                return;
+            };
+            // A class named by its string -- `method_exists(PersistentToken::class, 'getClass')`
+            // -- is about every value of that class, which only a reader of types can match
+            // against the receiver: handed over with the class, for the view to compare.
+            if let ExprData::ClassConstAccess {
+                class,
+                name: Some(constant),
+                ..
+            } = hir.expr(subject)
+                && constant.as_str().eq_ignore_ascii_case("class")
             {
-                into.push(*range);
+                into.push(ExistenceCheck {
+                    name: *range,
+                    of_class: Some(ValuePath::of(crate::path::class_path_root(hir, *class))),
+                });
+                return;
+            }
+            // The check has to be about *this* value. `method_exists($other, 'foo')` says nothing
+            // about `$this->foo()`, and treating it as a licence would silence a real finding
+            // wherever the two happen to share a member name. `$this` vouches for `self::` as well
+            // (`static::` is already read as `$this`): `method_exists($this, 'getStubBuilder') ?
+            // self::getStubBuilder(...)` is how a base test case asks which PHPUnit it runs on.
+            let tested = tested_path(hir, subject);
+            let same = tested.as_ref() == Some(receiver)
+                || tested.as_ref().is_some_and(|tested| {
+                    tested.root == crate::PathRoot::This
+                        && tested.steps.is_empty()
+                        && receiver.steps.is_empty()
+                        && receiver.root == crate::PathRoot::SelfClass
+                });
+            if same {
+                into.push(ExistenceCheck {
+                    name: *range,
+                    of_class: None,
+                });
             }
         }
         // `isset($decoded->rjti) ? (string) $decoded->rjti : NULL`: a property PHP was asked about
@@ -470,7 +528,10 @@ fn checked_names(
             } = hir.expr(*value)
                 && path_of(hir, *subject).as_ref() == Some(receiver)
             {
-                into.push(*name_range);
+                into.push(ExistenceCheck {
+                    name: *name_range,
+                    of_class: None,
+                });
             }
         }
         _ => {}

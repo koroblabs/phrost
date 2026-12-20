@@ -90,7 +90,8 @@ pub use self::{
     },
     matches::{MatchSite, match_sites},
     members::{
-        existence_checked, member_site_at, member_sites, null_suppressed_ranges, string_literal_at,
+        ExistenceCheck, existence_checked, member_site_at, member_sites, null_suppressed_ranges,
+        string_literal_at,
     },
     narrowing::{
         Callee, PassedAs, PassedPaths, PassedTo, narrowed_at, narrowed_this, passed_by_reference,
