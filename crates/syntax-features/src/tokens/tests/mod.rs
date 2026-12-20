@@ -12,6 +12,7 @@ mod named_arguments;
 mod names;
 mod partial_application;
 mod references;
+mod strings_holding_another_language;
 mod trait_adaptations;
 mod variables;
 

@@ -2,6 +2,7 @@
 
 mod a_computed_name_is_not_one;
 mod names_a_template_writes;
+mod paint_names_each_word_by_its_neighbours;
 mod tags_the_lexer_sees;
 mod what_a_template_reads;
 

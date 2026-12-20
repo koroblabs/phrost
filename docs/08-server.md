@@ -1813,3 +1813,26 @@ The form is §8.1's: when the same shape of bug recurs, the fix to reach for is 
 the shape. And the instrument is the one that found the first of these:
 `tools/a-half-typed-name-is-shown-and-accepted.py` reports both rules side by side, and the column
 for the second had been reading as a limitation rather than as a count.
+
+## A string holding a query or a template was one flat run of string colour
+
+A forty-line `SELECT ... UNION ... ORDER BY nid {$direction}` in a double-quoted string, and a
+`<<<TWIG` heredoc's `{{ applicationUrl }}`, both arrived in the editor as string colour or as
+nothing. The heredoc body had been left out on purpose, so that a client's grammar could inject Twig
+by the label -- and Zed injects nothing into a PHP heredoc and nothing into any quoted string, so
+the gap was the whole body. Reported from the editor about both, and about plain HTML in a string.
+
+Two layers, because two different things know the answer. Whether a string holds SQL or markup is
+syntax: the heredoc's label (`SQL`, `HTML`, `TWIG`, ...), else how the text begins -- a statement's
+first keyword written in one case with a clause after it (`SELECT ... FROM`, `UPDATE ... SET`), or a
+tag. `phrost-syntax-features` paints those (`tokens/embedded.rs`): SQL's keywords, quoted values,
+numbers, comments and `:named` placeholders, with the names a query chose left plain; markup's tags,
+attributes and values. Whether a string is a _template_ is the index's -- a `TWIG` heredoc, and the
+string an inline element renders in any quotes -- so the tags are painted by `phrost-twig`
+(`paint.rs`, by each word's neighbours: a tag's name, a filter, an attribute, a method, a mapping's
+key, a word-operator, a variable) and drawn over the markup in `phrost-analysis`, cutting what they
+overlap rather than dropping it, so `href="{{ url }}"` keeps its quotes in the string colour.
+
+Prose that begins like a query is the case to guard against, and the capital is what tells it:
+`'Select a date from the list'` is `Select`, a query is `SELECT` or `select`. Semantic tokens p95
+1.34 -> 1.56 ms on the reference project's twenty largest files, against 12.

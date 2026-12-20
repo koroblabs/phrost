@@ -11,8 +11,9 @@
 //! name that resolves to nothing keeps the colour it had, which is what makes an unindexed project
 //! behave exactly as it did before rather than losing its colours while it waits.
 
-use phrost_syntax_features::tokens::{SemanticToken, TokenKind, tokens};
-use phrost_view::{ClassKind, IndexView};
+use phrost_model::{TextRange, TextSize};
+use phrost_syntax_features::tokens::{SemanticToken, TokenKind, TokenModifiers, tokens};
+use phrost_view::{ClassKind, IndexView, twig::TwigPaint};
 
 /// Every name in `text`, with the kinds the index can settle settled.
 pub fn semantic_tokens(view: &IndexView<'_>, text: &str) -> Vec<SemanticToken> {
@@ -74,7 +75,94 @@ pub fn semantic_tokens(view: &IndexView<'_>, text: &str) -> Vec<SemanticToken> {
     }
 
     settle_cases(&mut painted, &enums);
+    over_templates(&mut painted, view, text);
     painted
+}
+
+/// Draws the tags of every template the file writes over what the syntax painted there.
+///
+/// Only the index knows which strings are templates -- a heredoc labelled `TWIG`, and a string a
+/// framework's inline element renders, in any quotes -- so the tags are added here, and the markup
+/// around them keeps the colours the syntax layer gave it. A token the tags overlap is cut around
+/// them rather than dropped: `href="{{ url }}"` keeps its quotes in the string colour.
+fn over_templates(painted: &mut Vec<SemanticToken>, view: &IndexView<'_>, text: &str) {
+    let tags = view.embedded_twig_paint();
+    if tags.is_empty() {
+        return;
+    }
+    let mut drawn = Vec::with_capacity(tags.len());
+    for (range, kind) in tags {
+        let kind = match kind {
+            TwigPaint::Delimiter | TwigPaint::Keyword => TokenKind::Keyword,
+            TwigPaint::Variable => TokenKind::Variable,
+            TwigPaint::Attribute => TokenKind::Property,
+            TwigPaint::Method => TokenKind::Method,
+            TwigPaint::Function => TokenKind::Function,
+            TwigPaint::String => TokenKind::Str,
+            TwigPaint::Number => TokenKind::Number,
+            TwigPaint::Comment => TokenKind::Comment,
+        };
+        for line in lines_of(text, range) {
+            drawn.push(SemanticToken {
+                range: line,
+                kind,
+                modifiers: TokenModifiers::default(),
+            });
+        }
+    }
+    // Found by position, as `fitted_around` finds its claims: the tags do not overlap one another.
+    drawn.sort_by_key(|token| token.range.start());
+    let mut kept = Vec::with_capacity(painted.len() + drawn.len());
+    // The blank left between two tags inside one quoted value colours nothing.
+    let blank = |range: TextRange| {
+        text.get(usize::from(range.start())..usize::from(range.end()))
+            .is_some_and(|piece| piece.trim().is_empty())
+    };
+    for token in painted.drain(..) {
+        let mut at = token.range.start();
+        let from = drawn.partition_point(|tag| tag.range.end() <= token.range.start());
+        for tag in drawn[from..]
+            .iter()
+            .take_while(|tag| tag.range.start() < token.range.end())
+        {
+            if tag.range.start() > at && !blank(TextRange::new(at, tag.range.start())) {
+                kept.push(SemanticToken {
+                    range: TextRange::new(at, tag.range.start()),
+                    ..token
+                });
+            }
+            at = at.max(tag.range.end());
+        }
+        if at < token.range.end() && !blank(TextRange::new(at, token.range.end())) {
+            kept.push(SemanticToken {
+                range: TextRange::new(at, token.range.end()),
+                ..token
+            });
+        }
+    }
+    kept.extend(drawn);
+    kept.sort_by_key(|token| (token.range.start(), token.range.end()));
+    *painted = kept;
+}
+
+/// One range per line `range` covers, without the line breaks: the protocol cannot encode a token
+/// that crosses one.
+fn lines_of(text: &str, range: TextRange) -> Vec<TextRange> {
+    let Some(slice) = text.get(usize::from(range.start())..usize::from(range.end())) else {
+        return Vec::new();
+    };
+    let mut ranges = Vec::new();
+    let mut at = range.start();
+    for piece in slice.split_inclusive('\n') {
+        let length = TextSize::try_from(piece.len()).unwrap_or_default();
+        let visible =
+            TextSize::try_from(piece.trim_end_matches(['\n', '\r']).len()).unwrap_or_default();
+        if visible > TextSize::from(0) {
+            ranges.push(TextRange::at(at, visible));
+        }
+        at += length;
+    }
+    ranges
 }
 
 /// Turns the constant read off an enum into the case it is.

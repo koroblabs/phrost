@@ -5,15 +5,17 @@
 //! case where being wrong about a range is visible as *the rest of the file* losing its colour.
 //!
 //! And the one string whose contents are routinely another language. `<<<TWIG` is written to get Twig
-//! highlighting, so the body belongs to whatever grammar the client injects for it and the delimiters
-//! belong to us -- a flat string token per line is what takes the tags away.
+//! highlighting, which no client injects reliably into PHP, so the label decides: a markup body is
+//! painted as markup, a query as SQL, and any other body is left to the client's own grammar -- a
+//! flat string token per line is what takes the tags away. The Twig tags themselves are the index
+//! layer's to draw over the markup, since only it knows which strings a project renders.
 
 use expect_test::expect;
 
 use super::check;
 
 #[test]
-fn a_heredocs_body_is_left_to_the_clients_own_grammar() {
+fn a_markup_heredocs_body_is_painted_as_markup() {
     check(
         r#"<?php
 
@@ -43,6 +45,12 @@ class Mail
             7:14     string           type       
             7:21     $template        property   declaration
             7:33     <<<TWIG          string     
+            8:9      div              type       
+            8:13     style            property   
+            8:19     "padding: 0 1rem;" string     
+            9:13     p                type       
+            9:35     p                type       
+            10:10    div              type       
             11:0             TWIG     string     
             13:4     public           keyword    
             13:11    function         keyword    
@@ -56,7 +64,7 @@ class Mail
 }
 
 #[test]
-fn an_interpolated_string_is_still_a_string_and_its_variables_are_variables() {
+fn a_query_heredoc_is_painted_as_sql_and_its_variables_are_variables() {
     // A heredoc's body and a double-quoted string's chunks come back from the lexer as the same kind,
     // so the rule about one must not reach the other. And a `$name` inside a heredoc *is* PHP -- the
     // language interpolates it, so it is coloured wherever it is written.
@@ -78,6 +86,9 @@ $sql = <<<SQL
             3:30     $other           variable   
             5:0      $sql             variable   
             5:7      <<<SQL           string     
+            6:4      SELECT           keyword    
+            6:13     FROM             keyword    
+            6:20     WHERE            keyword    
             6:31     $id              variable   
             7:0          SQL          string     
         "#]],

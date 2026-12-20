@@ -13,7 +13,7 @@ use phrost_view::IndexView;
 use crate::semantic_tokens;
 
 /// Every token of the fixture's last file, as its position, its text and its kind.
-fn check(fixture: &str, expected: Expect) {
+pub(super) fn check(fixture: &str, expected: Expect) {
     let spec = FixtureSpec::parse(fixture);
     let world = World::build(&spec);
     let last = spec.files().last().expect("a fixture has a file");

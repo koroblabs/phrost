@@ -29,6 +29,7 @@ use phrost_model::TextRange;
 use phrost_syntax::ParseSession;
 
 mod docblock;
+mod embedded;
 mod emit;
 mod lexical;
 mod names;

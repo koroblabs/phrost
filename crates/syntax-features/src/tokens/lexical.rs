@@ -14,7 +14,7 @@ use mago_syntax::{lexer::Lexer, token::TokenKind as Lexed};
 use mago_syntax_core::input::Input;
 use phrost_model::{TextRange, TextSize};
 
-use super::{SemanticToken, TokenKind, TokenModifiers};
+use super::{SemanticToken, TokenKind, TokenModifiers, embedded::Language};
 
 /// Every lexically-decided token in `text`, in document order, each within one line.
 pub(super) fn from_tokens(text: &str) -> Vec<SemanticToken> {
@@ -28,10 +28,62 @@ pub(super) fn from_tokens(text: &str) -> Vec<SemanticToken> {
     // is the whole of the state -- and the body's own tokens come back as `StringPart`, the same kind
     // a double-quoted string's literal chunks do, so nothing but position tells them apart.
     let mut inside_a_document = false;
+    // Between an interpolated string's two quotes, which the lexer hands over as two tokens.
+    let mut inside_quotes = false;
+    // The language the string being lexed holds, once known: from a heredoc's label, else from its
+    // first chunk. `None` with `decided` is a string of no other language.
+    let mut language: Option<Language> = None;
+    let mut decided = false;
 
     while let Some(Ok(token)) = lexer.advance() {
-        if matches!(token.kind, Lexed::DocumentEnd) {
-            inside_a_document = false;
+        let start = TextSize::from(token.start.offset);
+        let value = std::str::from_utf8(token.value).unwrap_or_default();
+        match token.kind {
+            Lexed::DocumentEnd => {
+                inside_a_document = false;
+                (language, decided) = (None, false);
+            }
+            Lexed::DocumentStart(_) => {
+                language = Language::of_label(value);
+                decided = language.is_some();
+            }
+            Lexed::DoubleQuote => {
+                inside_quotes = !inside_quotes;
+                (language, decided) = (None, false);
+            }
+            Lexed::StringPart if inside_a_document || inside_quotes => {
+                if !decided {
+                    language = Language::of_text(value);
+                    decided = true;
+                }
+                if let Some(language) = language {
+                    push_painted(text, language.paint(value, start), &mut found);
+                    continue;
+                }
+            }
+            Lexed::LiteralString => {
+                // The quotes are the string's own; what is between them may be a query.
+                let quote = value.find(['\'', '"']).unwrap_or(0);
+                let inner = value
+                    .get(quote + 1..value.len().saturating_sub(1))
+                    .unwrap_or_default();
+                if let Some(language) = Language::of_text(inner) {
+                    let open = start + TextSize::try_from(quote).unwrap_or_default();
+                    let one = TextSize::from(1);
+                    let close = start + TextSize::try_from(value.len()).unwrap_or_default() - one;
+                    push_painted(
+                        text,
+                        [(TextRange::new(start, open + one), TokenKind::Str)]
+                            .into_iter()
+                            .chain(language.paint(inner, open + one))
+                            .chain([(TextRange::new(close, close + one), TokenKind::Str)])
+                            .collect(),
+                        &mut found,
+                    );
+                    continue;
+                }
+            }
+            _ => {}
         }
         // A heredoc's body is the one string whose contents are routinely another language, and the
         // custom label is the author saying which: `<<<TWIG` is written to get Twig highlighting.
@@ -50,7 +102,6 @@ pub(super) fn from_tokens(text: &str) -> Vec<SemanticToken> {
         if matches!(token.kind, Lexed::DocumentStart(_)) {
             inside_a_document = true;
         }
-        let start = TextSize::from(token.start.offset);
         let length = TextSize::try_from(token.value.len()).unwrap_or_default();
         let range = TextRange::at(start, length);
 
@@ -66,6 +117,19 @@ pub(super) fn from_tokens(text: &str) -> Vec<SemanticToken> {
     }
 
     found
+}
+
+/// Painted runs of a string's other language, each cut to the lines it covers.
+fn push_painted(text: &str, painted: Vec<(TextRange, TokenKind)>, found: &mut Vec<SemanticToken>) {
+    for (range, kind) in painted {
+        for line in lines_of(text, range) {
+            found.push(SemanticToken {
+                range: line,
+                kind,
+                modifiers: TokenModifiers::default(),
+            });
+        }
+    }
 }
 
 /// Which of ours a lexed token is, or nothing when it is not one worth colouring.

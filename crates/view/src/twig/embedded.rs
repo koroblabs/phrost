@@ -20,7 +20,7 @@ use phrost_hir::{
     body::{ArrayElementKind, ExprData, LiteralKind},
 };
 use phrost_index::{RenderKind, RenderSite};
-use phrost_model::{FileId, TextSize};
+use phrost_model::{FileId, TextRange, TextSize};
 
 use super::{TwigCandidate, TwigMissingAttribute, TwigSymbol, variables::Typed};
 use crate::{configuration::ConfigProblem, view::IndexView};
@@ -182,6 +182,31 @@ impl<'a> IndexView<'a> {
             }
         }
         sites
+    }
+
+    /// Every token inside the tags of every template written in the current file, painted, in file
+    /// offsets. The markup around the tags is the host's to colour, as a string holding markup is.
+    pub fn embedded_twig_paint(&self) -> Vec<(TextRange, phrost_twig::paint::PaintKind)> {
+        let Some(file) = self.current() else {
+            return Vec::new();
+        };
+        let text = file.text();
+        let mut painted = Vec::new();
+        for found in self.embedded() {
+            let Some(body) = text.get(found.body.clone()) else {
+                continue;
+            };
+            for token in phrost_twig::paint::paint(body) {
+                let (Ok(start), Ok(end)) = (
+                    TextSize::try_from(found.body.start + token.range.start),
+                    TextSize::try_from(found.body.start + token.range.end),
+                ) else {
+                    continue;
+                };
+                painted.push((TextRange::new(start, end), token.kind));
+            }
+        }
+        painted
     }
 
     /// The current file's text once per Twig heredoc in it, each with only that one readable.

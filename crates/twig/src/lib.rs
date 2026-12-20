@@ -23,6 +23,7 @@
 
 pub mod lexer;
 pub mod names;
+pub mod paint;
 pub mod reading;
 
 #[cfg(test)]

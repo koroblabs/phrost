@@ -13,6 +13,9 @@ mod variables;
 
 pub use attributes::TwigMissingAttribute;
 pub use callables::{TwigCallable, TwigCallableKind};
+/// What a token inside a template's tag is, for a colour -- Twig's syntax, named here so a feature
+/// can read it without knowing the language.
+pub use phrost_twig::paint::PaintKind as TwigPaint;
 pub use variables::{TwigCandidate, TwigCandidateKind, TwigOrigin, TwigSymbol, TwigSymbolKind};
 
 use crate::view::IndexView;
