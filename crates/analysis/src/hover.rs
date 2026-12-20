@@ -619,7 +619,15 @@ fn initialised(view: &IndexView<'_>, location: &SymbolLocation) -> String {
 
     match initialiser(view, location) {
         Some(value) => format!("{signature} = {value}"),
-        None => signature.to_owned(),
+        // Too long to show, so what it holds instead, written where a typed constant writes its
+        // type -- the way a variable's card writes `array{...} $rows`, and laid over lines by the
+        // same rule when it is wide. Without it the card for a lookup table was its name alone.
+        None => match (location.kind, location.container.as_ref()) {
+            (phrost_model::SymbolKind::ClassConstant, Some(class)) => view
+                .constant_value_type(class.as_str(), location.fqn.as_str())
+                .map_or_else(|| signature.to_owned(), |ty| format!("{ty} {signature}")),
+            _ => signature.to_owned(),
+        },
     }
 }
 

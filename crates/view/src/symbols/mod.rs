@@ -1060,6 +1060,30 @@ impl<'a> IndexView<'a> {
     /// For hover, which describes one member per request and can afford the climb. The signature a
     /// completion list renders is the declaration's own and stays that way: a hundred climbs per
     /// keystroke is what the flattener's note about carrying contracts was written to avoid.
+    /// The type a class constant holds when nothing but its value says it, rendered.
+    ///
+    /// `None` for a constant that writes a type, which its signature already shows, and for one
+    /// whose value says nothing a type can. A hover card shows the value itself when it is short;
+    /// this is what it shows instead of a forty-entry array, and it is where a reader sees that PHP
+    /// stored `'1' => ...` under the integer key `1`.
+    ///
+    /// Without refinements: every string in a literal is a `non-falsy-string` or close to it, which
+    /// the checks need and a reader of a lookup table does not -- five of them on one card buried
+    /// the `int` keys that were the reason to look.
+    pub fn constant_value_type(&self, class_fqn: &str, name: &str) -> Option<String> {
+        let table = self.members(class_fqn);
+        let member = table.find(MemberKind::ClassConstant, name)?;
+        if !member.row.ty_from_value {
+            return None;
+        }
+        let ty = member.row.effective_ty(self.skeleton.types())?;
+        Some(Self::without_refinements(self.render_stored(
+            ty,
+            None,
+            crate::variables::Naming::Short,
+        )))
+    }
+
     pub fn resolved_signature(
         &self,
         class_fqn: &str,

@@ -170,7 +170,8 @@ fn a_comma_inside_the_value_does_not_end_it() {
 }
 
 /// A value written across lines is left out. Pasting it into a popup buries the declaration it is
-/// supposed to be describing, and the name alone is the better answer.
+/// supposed to be describing -- so what it holds is shown instead, where a typed constant writes its
+/// type. See `a_lookup_table_too_long_to_show`.
 #[test]
 fn a_value_written_across_lines_is_left_out() {
     check(
@@ -185,7 +186,7 @@ fn a_value_written_across_lines_is_left_out() {
 
             class Limits
             {
-                public const WIDE
+                public const array<string, int> WIDE
             }
         "#]],
     );
