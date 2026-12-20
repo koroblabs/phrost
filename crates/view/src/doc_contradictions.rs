@@ -45,6 +45,9 @@ pub enum DocContradictionKind {
     RuledOut,
     /// The hint takes `null` and the parameter's docblock, otherwise within it, leaves it out.
     OmitsNull,
+    /// A class constant's `@var` names no value its declaration could be: `@var positive-int`
+    /// over `= 0`. [`DocContradiction::native`] is the value, and the parameter is `None`.
+    ValueRuledOut,
 }
 
 impl IndexView<'_> {
@@ -72,6 +75,7 @@ impl IndexView<'_> {
                     continue;
                 }
                 self.params_against_hints(hir, hir.param_list(member.params), &mut out);
+                // Only a method has parameters or a return; a constant's `@var` is below.
                 self.return_against_hint(
                     hir,
                     member.name_range,
@@ -81,7 +85,50 @@ impl IndexView<'_> {
                 );
             }
         }
+        self.constants_against_values(hir, &mut out);
         out
+    }
+
+    /// Every class constant whose `@var` names nothing its value could be.
+    ///
+    /// Two ways to be outside it, the one PHPStan reports as "PHPDoc tag @var for constant ... is
+    /// incompatible with value": a value of another kind (`@var string` over `= 5`), judged as a
+    /// docblock against a hint is, and a value the tag's list or range leaves out (`@var 'a'|'b'`
+    /// over `= 'c'`, `@var positive-int` over `= 0`), judged with no conversion because a type is
+    /// not a call.
+    fn constants_against_values(&self, hir: &FileHir, out: &mut Vec<DocContradiction>) {
+        for tag in hir.constant_var_tags() {
+            let member = hir.member(tag.member);
+            let at = member.name_range.start();
+            let by_value = tag.value.as_ref().is_some_and(|value| {
+                let mut listed = Vec::new();
+                Self::written_values(hir, tag.var, &mut listed)
+                    && !listed.is_empty()
+                    && !listed.iter().any(|literal| literal.admits(value))
+            });
+            // The value's own type, where the declaration has no hint -- with one, the hint is
+            // what the tag sits over and `doc-contradicts-hint` is the finding.
+            let by_kind = || {
+                member.ty_from_value
+                    && member
+                        .type_ref
+                        .is_some_and(|value| self.rules_out(at, hir, value, tag.var))
+            };
+            if !by_value && !by_kind() {
+                continue;
+            }
+            out.push(DocContradiction {
+                range: member.name_range,
+                parameter: None,
+                doc: phrost_hir::render::render_type_ref(hir, tag.var),
+                native: match (&tag.value, member.type_ref) {
+                    (Some(value), _) => value.render(),
+                    (None, Some(value)) => phrost_hir::render::render_type_ref(hir, value),
+                    (None, None) => continue,
+                },
+                kind: DocContradictionKind::ValueRuledOut,
+            });
+        }
     }
 
     fn params_against_hints(

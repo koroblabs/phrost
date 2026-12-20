@@ -740,6 +740,13 @@ impl<'p> Lowerer<'_, 'p> {
         ));
         let full_range = self.within_the_text(constant.span());
         let docblock = self.docblock(constant_start);
+        // What a `@var` claims, for the one question it is read for -- whether the value is
+        // among what it names; see [`phrost_hir::ConstantVarTag`]. Only where someone may read
+        // the answer: the check runs on a file with its bodies.
+        let var_tag = match self.lower_bodies && docblock.is_some() {
+            true => self.doc_type_beside(None, constant_start, DocTag::Var),
+            false => None,
+        };
         // Whether `static::X` or `$object::X` can reach a declaration other than this one. An enum
         // cannot be extended, and a private or final constant cannot be redeclared below it.
         let owner = self.builder.class(class);
@@ -801,6 +808,15 @@ impl<'p> Lowerer<'_, 'p> {
                 from_docblock: false,
                 ty_from_value: from_value.is_some(),
             });
+            if let Some(var) = var_tag {
+                let value = self.value_literal(item.value);
+                self.builder
+                    .add_constant_var_tag(phrost_hir::ConstantVarTag {
+                        member: id,
+                        var,
+                        value,
+                    });
+            }
             out.push(id);
         }
     }

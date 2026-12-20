@@ -753,7 +753,14 @@ pub enum ExprData {
     /// does for [`Self::Arithmetic`]: an `int` stays one, a `float` stays one, a numeric string is
     /// either. `-1` is this too -- the lexer has no negative literal -- and left unmodelled it made
     /// `$index = -1;` a local of no type at all.
-    Signed { value: ExprId, range: TextRange },
+    ///
+    /// `negated` tells the two apart, which only a reader of the value needs: `-1` is the value
+    /// `-1`, and a `positive-int` parameter refuses it where it takes `+1`.
+    Signed {
+        value: ExprId,
+        negated: bool,
+        range: TextRange,
+    },
     /// `<`, `<=`, `>`, `>=`, `==`, `===`, `!=`, `!==` -- the operators that answer a bool about two
     /// operands.
     ///

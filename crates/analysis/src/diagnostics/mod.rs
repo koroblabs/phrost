@@ -308,6 +308,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &impossible_instanceof::ImpossibleInstanceof,
     &impossible_type_check::ImpossibleTypeCheck,
     &doc_contradictions::DocContradictsHint,
+    &doc_contradictions::DocContradictsValue,
     &doc_contradictions::DocParamOmitsNull,
     &uninitialized_property::UninitializedProperty,
     &offsets::BadStringOffset,

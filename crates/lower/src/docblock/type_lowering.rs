@@ -23,6 +23,19 @@ impl Lowerer<'_, '_> {
         !self.values_in_shapes && self.shape_depth > 0
     }
 
+    /// One bound of an `int<min, max>`: a number, or `None` for the `min` or `max` keyword -- and
+    /// for a number too large to be an int, which bounds nothing PHP can hold.
+    fn range_bound(bound: &mago_phpdoc_syntax::cst::r#type::IntOrKeyword<'_>) -> Option<i64> {
+        use mago_phpdoc_syntax::cst::r#type::IntOrKeyword;
+        match bound {
+            IntOrKeyword::Int(literal) => i64::try_from(literal.value).ok(),
+            IntOrKeyword::NegativeInt { int, .. } => {
+                i64::try_from(int.value).ok().map(|value| -value)
+            }
+            IntOrKeyword::Keyword(_) => None,
+        }
+    }
+
     /// The fields of a shape -- an array's or an object's -- each lowered to a
     /// [`TypeRefData::ShapeField`]. A field whose key or type does not lower is left out, which the
     /// caller reads as the shape being open.
@@ -312,6 +325,33 @@ impl Lowerer<'_, '_> {
             | Type::NanFloat(_) => TypeRefData::Builtin(BuiltinTy::Float),
             // Every way the docblock language has of narrowing an int. All of them are `int` in
             // written PHP, and the narrowing is a constraint rather than a different type.
+            //
+            // A range is kept as the ints it stands for -- `positive-int`, `int<1, 10>` -- beside the
+            // `int` node every other reader takes, as a value is: see [`LiteralTy::IntRange`].
+            Type::PositiveInt(_)
+            | Type::NegativeInt(_)
+            | Type::NonPositiveInt(_)
+            | Type::NonNegativeInt(_)
+            | Type::IntRange(_)
+                if !self.folds_values() =>
+            {
+                let (min, max) = match doc_type {
+                    Type::PositiveInt(_) => (Some(1), None),
+                    Type::NegativeInt(_) => (None, Some(-1)),
+                    Type::NonPositiveInt(_) => (None, Some(0)),
+                    Type::NonNegativeInt(_) => (Some(0), None),
+                    Type::IntRange(range) => {
+                        (Self::range_bound(&range.min), Self::range_bound(&range.max))
+                    }
+                    _ => (None, None),
+                };
+                return Some(match LiteralTy::range(min, max) {
+                    Some(literal) => self.builder.add_literal_type_ref(literal),
+                    None => self
+                        .builder
+                        .add_type_ref(TypeRefData::Builtin(BuiltinTy::Int)),
+                });
+            }
             Type::Int(_)
             | Type::PositiveInt(_)
             | Type::NegativeInt(_)

@@ -189,6 +189,11 @@ impl IndexView<'_> {
                 int: Some(value),
                 ..
             } => Some(Spelled::Int(i64::from(*value))),
+            // The lexer has no negative literal: `-1` is a sign over a `1`.
+            ExprData::Signed { value, negated, .. } => match self.literal_value(hir, *value)? {
+                Spelled::Int(value) => Some(Spelled::Int(if *negated { -value } else { value })),
+                Spelled::String(_) => None,
+            },
             _ => None,
         }
     }
@@ -210,12 +215,22 @@ impl Spelled<'_> {
         }
     }
 
-    /// Whether a literal type is exactly this value.
+    /// Whether a literal type is exactly this value -- and so nothing else is left of it once the
+    /// value is ruled out. A range is never one value, whatever it holds.
     pub(crate) fn is(self, literal: &LiteralTy) -> bool {
         match (self, literal) {
             (Self::String(text), LiteralTy::String(name)) => name.as_str() == text,
             (Self::Int(value), LiteralTy::Int(other)) => value == *other,
             _ => false,
+        }
+    }
+
+    /// Whether this value is among those a literal type stands for: the value itself, or an int
+    /// inside a range.
+    pub(crate) fn fits(self, literal: &LiteralTy) -> bool {
+        match self {
+            Self::Int(value) => literal.admits_int(value),
+            Self::String(_) => self.is(literal),
         }
     }
 }

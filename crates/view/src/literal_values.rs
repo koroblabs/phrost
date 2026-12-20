@@ -32,13 +32,17 @@ impl IndexView<'_> {
             Expectation::Stored(ty) => self.stored_values(ty, &mut listed),
             Expectation::Written(id) => Self::written_values(hir, id, &mut listed),
         };
-        if !complete || listed.is_empty() || listed.iter().any(|literal| value.is(literal)) {
+        if !complete || listed.is_empty() || listed.iter().any(|literal| value.fits(literal)) {
             return false;
         }
         let of_its_kind = |literal: &LiteralTy| {
             matches!(
                 (value, literal),
-                (Spelled::String(_), LiteralTy::String(_)) | (Spelled::Int(_), LiteralTy::Int(_))
+                (Spelled::String(_), LiteralTy::String(_))
+                    | (
+                        Spelled::Int(_),
+                        LiteralTy::Int(_) | LiteralTy::IntRange { .. }
+                    )
             )
         };
         hir.strict_types() || listed.iter().all(of_its_kind)
@@ -63,7 +67,7 @@ impl IndexView<'_> {
     }
 
     /// The same, for a type written in the file being read.
-    fn written_values(hir: &FileHir, id: TypeRefId, out: &mut Vec<LiteralTy>) -> bool {
+    pub(crate) fn written_values(hir: &FileHir, id: TypeRefId, out: &mut Vec<LiteralTy>) -> bool {
         if let Some(literal) = hir.literal_type(id) {
             out.push(literal.clone());
             return true;

@@ -63,7 +63,7 @@ function g(): float {
 }
 "#,
         expect![[r#"
-            4:12-4:15  declares int, returns string
+            4:12-4:15  declares int, returns 'x'
         "#]],
     );
 }
@@ -84,7 +84,7 @@ function f(): int {
 }
 "#,
         expect![[r#"
-            3:12-3:15  declares int, returns string
+            3:12-3:15  declares int, returns 'x'
         "#]],
     );
 }
@@ -176,9 +176,9 @@ function outer(): string {
 }
 "#,
         expect![[r#"
-            4:16-4:19  declares int, returns string
-            6:28-6:31  declares int, returns string
-            8:16-8:19  declares int, returns string
+            4:16-4:19  declares int, returns 'x'
+            6:28-6:31  declares int, returns 'x'
+            8:16-8:19  declares int, returns 'x'
         "#]],
     );
 }
@@ -200,7 +200,7 @@ function outer(): int {
 }
 "#,
         expect![[r#"
-            7:12-7:15  declares int, returns string
+            7:12-7:15  declares int, returns 'x'
         "#]],
     );
 }
@@ -241,7 +241,7 @@ function outer(): int {
 }
 "#,
         expect![[r#"
-            7:12-7:15  declares int, returns string
+            7:12-7:15  declares int, returns 'x'
         "#]],
     );
 }
@@ -278,12 +278,12 @@ function f(int $n, array $rows): int {
 }
 "#,
         expect![[r#"
-            5:16-5:19  declares int, returns string
-            9:20-9:23  declares int, returns string
-            12:16-12:19  declares int, returns string
-            14:16-14:19  declares int, returns string
-            18:16-18:19  declares int, returns string
-            21:16-21:19  declares int, returns string
+            5:16-5:19  declares int, returns 'a'
+            9:20-9:23  declares int, returns 'b'
+            12:16-12:19  declares int, returns 'c'
+            14:16-14:19  declares int, returns 'd'
+            18:16-18:19  declares int, returns 'e'
+            21:16-21:19  declares int, returns 'f'
         "#]],
     );
 }

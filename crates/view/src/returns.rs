@@ -419,9 +419,14 @@ impl IndexView<'_> {
         Some(IncompatibleReturn {
             range,
             declared: self.render_expectation(hir, declared),
-            returned: self
-                .render_held(at, hir, &held, Naming::Short)
-                .unwrap_or_else(|| "a value of another type".to_owned()),
+            // A literal refused for being none of the values declared is that value, as an
+            // argument's is: `Cannot return 0 where positive-int is declared`.
+            returned: match self.literal_value(hir, value) {
+                Some(literal) => literal.render(),
+                None => self
+                    .render_held(at, hir, &held, Naming::Short)
+                    .unwrap_or_else(|| "a value of another type".to_owned()),
+            },
         })
     }
 

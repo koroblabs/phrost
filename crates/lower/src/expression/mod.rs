@@ -164,6 +164,10 @@ impl<'p> Lowerer<'_, 'p> {
                 ) {
                     ExprData::Signed {
                         value: self.expression(unary.operand),
+                        negated: matches!(
+                            unary.operator,
+                            mago_syntax::cst::UnaryPrefixOperator::Negation(_)
+                        ),
                         range,
                     }
                 } else if matches!(

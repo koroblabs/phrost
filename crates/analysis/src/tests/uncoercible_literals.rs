@@ -52,8 +52,8 @@ class Holder
 }
 "#,
         expect![[r#"
-            13:16-13:22 error [incompatible-return] Cannot return string where int is declared
-            18:24-18:29 error [incompatible-assignment] Holder::$count takes int, and this is string
+            13:16-13:22 error [incompatible-return] Cannot return 'nope' where int is declared
+            18:24-18:29 error [incompatible-assignment] Holder::$count takes int, and this is 'bad'
             19:19-19:24 error [incompatible-argument] $n takes int, and this is 'bad'
             20:21-20:26 error [incompatible-argument] $f takes float, and this is 'bad'
             21:19-21:29 error [incompatible-argument] $n takes int, and this is '5 apples'

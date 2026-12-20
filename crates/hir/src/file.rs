@@ -43,6 +43,9 @@ pub struct FileHir {
     /// a comparison, a renderer -- looks here. A new node kind would have reached the hundred-odd
     /// readers matching `Builtin` as "something else", each a silent change.
     literal_types: Vec<(TypeRefId, phrost_model::LiteralTy)>,
+    /// Every class constant whose docblock writes a `@var`, with what it writes and the value the
+    /// declaration gives it -- see [`ConstantVarTag`]. Only for a file lowered with its bodies.
+    constant_var_tags: Vec<ConstantVarTag>,
     name_refs: Arena<NameRefId, NameRefData>,
     docblocks: Arena<DocblockId, DocblockData>,
     trait_adaptations: Arena<TraitAdaptationId, TraitAdaptationData>,
@@ -102,6 +105,22 @@ pub struct FileHir {
     /// Where the comments are, the same way and for open buffers only: what a reader of characters
     /// has to step over.
     comment_ranges: Vec<phrost_model::TextRange>,
+}
+
+/// A class constant's `@var`, and the value its declaration writes.
+///
+/// Kept apart from the member's types on purpose: the value is what the constant *is*, and nothing
+/// a docblock says beside a value can make it more precise -- `const PAGE = 5` is an int whatever
+/// its `@var` claims. What the tag is for is a contract (a subclass redeclaring the constant), and
+/// what it can be is wrong: `@var positive-int` over `= 0`. So it is read for that one question
+/// and no type reader sees it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ConstantVarTag {
+    pub member: crate::MemberId,
+    /// The type the tag writes.
+    pub var: TypeRefId,
+    /// The value, where it is one a docblock can name: a string or an int, signed or not.
+    pub value: Option<phrost_model::LiteralTy>,
 }
 
 impl FileHir {
@@ -395,6 +414,11 @@ impl FileHir {
         &self.type_refs[id]
     }
 
+    /// Every class constant with a `@var`, in declaration order. See [`ConstantVarTag`].
+    pub fn constant_var_tags(&self) -> &[ConstantVarTag] {
+        &self.constant_var_tags
+    }
+
     /// The value a written type is, when it is one -- see [`Self::literal_types`].
     pub fn literal_type(&self, id: TypeRefId) -> Option<&phrost_model::LiteralTy> {
         let at = self
@@ -585,6 +609,7 @@ impl FileHirBuilder {
                 hooks: Arena::new(),
                 type_refs: Arena::new(),
                 literal_types: Vec::new(),
+                constant_var_tags: Vec::new(),
                 name_refs: Arena::new(),
                 docblocks: Arena::new(),
                 trait_adaptations: Arena::new(),
@@ -695,6 +720,11 @@ impl FileHirBuilder {
         // Ids are handed out in order, so pushing keeps the list sorted for the lookup.
         self.hir.literal_types.push((id, literal));
         id
+    }
+
+    /// Records a class constant's `@var`. See [`ConstantVarTag`].
+    pub fn add_constant_var_tag(&mut self, tag: ConstantVarTag) {
+        self.hir.constant_var_tags.push(tag);
     }
 
     /// Reads back a type reference already added, for a decision that depends on its shape.

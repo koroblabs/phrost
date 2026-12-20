@@ -208,9 +208,14 @@ impl IndexView<'_> {
                 range: site.value_range,
                 target,
                 declared,
-                given: self
-                    .render_held(site.value_range.start(), hir, &held, Naming::Short)
-                    .unwrap_or_else(|| "a value of another type".to_owned()),
+                // A literal is that value, as an argument's and a return's are: `= 0` into a
+                // `?int<1, 100>` is refused for being 0, and `int` would not say why.
+                given: match self.literal_value(hir, site.value_expr) {
+                    Some(literal) => literal.render(),
+                    None => self
+                        .render_held(site.value_range.start(), hir, &held, Naming::Short)
+                        .unwrap_or_else(|| "a value of another type".to_owned()),
+                },
             });
         }
         for found in &mut out {

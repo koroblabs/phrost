@@ -220,7 +220,8 @@ impl BuiltinTy {
 }
 
 /// One value standing as a type: `'asc'`, `0`, `-1` -- what a docblock writes when only a few values
-/// of a kind are allowed, as in `'asc'|'desc'`.
+/// of a kind are allowed, as in `'asc'|'desc'` -- or the run of ints between two bounds, which is
+/// the same claim about many values: `positive-int`, `int<1, 10>`.
 ///
 /// A value of its kind to every question but the one about which value it is, which is the one
 /// question a comparison against it answers: after `$dir === 'asc'` has been refused, `'asc'|'desc'`
@@ -231,6 +232,12 @@ pub enum LiteralTy {
     /// The text, exactly, quotes taken off and escapes resolved.
     String(phrost_intern::Name),
     Int(i64),
+    /// Every int from `min` to `max`, both included; `None` is unbounded on that side. Never both
+    /// `None` -- that is `int` -- and never one value, which is [`Self::Int`]: see [`Self::range`].
+    IntRange {
+        min: Option<i64>,
+        max: Option<i64>,
+    },
 }
 
 impl LiteralTy {
@@ -239,7 +246,41 @@ impl LiteralTy {
     pub fn kind(&self) -> BuiltinTy {
         match self {
             Self::String(text) => BuiltinTy::string_holding(text.as_str().as_bytes()),
-            Self::Int(_) => BuiltinTy::Int,
+            Self::Int(_) | Self::IntRange { .. } => BuiltinTy::Int,
+        }
+    }
+
+    /// The ints from `min` to `max`, in the one spelling each has: a range of one value is that
+    /// value, and a range bounded on neither side says nothing, so it is no literal at all and the
+    /// caller writes `int`. A range with no int in it is refused the same way: nothing a docblock
+    /// means by it is worth keeping.
+    pub fn range(min: Option<i64>, max: Option<i64>) -> Option<Self> {
+        match (min, max) {
+            (None, None) => None,
+            (Some(min), Some(max)) if min > max => None,
+            (Some(min), Some(max)) if min == max => Some(Self::Int(min)),
+            (min, max) => Some(Self::IntRange { min, max }),
+        }
+    }
+
+    /// Whether the one value `value` is among those this stands for, with no conversion: a type is
+    /// not a call, and `'5'` is not among `positive-int`.
+    pub fn admits(&self, value: &Self) -> bool {
+        match value {
+            Self::Int(value) => self.admits_int(*value),
+            Self::String(_) => self == value,
+            Self::IntRange { .. } => false,
+        }
+    }
+
+    /// Whether `value` is among the ints this stands for.
+    pub fn admits_int(&self, value: i64) -> bool {
+        match self {
+            Self::Int(one) => *one == value,
+            Self::IntRange { min, max } => {
+                min.is_none_or(|min| min <= value) && max.is_none_or(|max| value <= max)
+            }
+            Self::String(_) => false,
         }
     }
 
@@ -252,7 +293,7 @@ impl LiteralTy {
             Self::String(_) => native
                 .string_rank()
                 .is_some_and(|rank| rank <= self.kind().string_rank().unwrap_or(0)),
-            Self::Int(_) => native == BuiltinTy::Int,
+            Self::Int(_) | Self::IntRange { .. } => native == BuiltinTy::Int,
         }
     }
 
@@ -266,6 +307,18 @@ impl LiteralTy {
                 )
             }
             Self::Int(value) => value.to_string(),
+            // The four a docblock has words for, in those words; any other as PHPStan writes it.
+            Self::IntRange { min, max } => match (min, max) {
+                (Some(1), None) => "positive-int".to_string(),
+                (Some(0), None) => "non-negative-int".to_string(),
+                (None, Some(-1)) => "negative-int".to_string(),
+                (None, Some(0)) => "non-positive-int".to_string(),
+                (min, max) => format!(
+                    "int<{}, {}>",
+                    min.map_or("min".to_string(), |min| min.to_string()),
+                    max.map_or("max".to_string(), |max| max.to_string()),
+                ),
+            },
         }
     }
 }

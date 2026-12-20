@@ -37,4 +37,37 @@ impl Lowerer<'_, '_> {
             _ => return None,
         })
     }
+
+    /// The value `value` is, where it is one a docblock type can name: a string, or an int with
+    /// its sign. `None` for anything else, a float included -- no docblock lists one.
+    pub(crate) fn value_literal(
+        &mut self,
+        value: &mago_syntax::cst::Expression<'_>,
+    ) -> Option<phrost_model::LiteralTy> {
+        use mago_syntax::cst::{Expression, Literal, UnaryPrefixOperator};
+        use phrost_model::LiteralTy;
+
+        match value {
+            Expression::Literal(Literal::String(string)) => Some(LiteralTy::String(
+                self.interner.name(std::str::from_utf8(string.value?).ok()?),
+            )),
+            Expression::Literal(Literal::Integer(int)) => {
+                Some(LiteralTy::Int(i64::try_from(int.value?).ok()?))
+            }
+            Expression::Parenthesized(inner) => self.value_literal(inner.expression),
+            Expression::UnaryPrefix(unary) => {
+                let negated = match unary.operator {
+                    UnaryPrefixOperator::Negation(_) => true,
+                    UnaryPrefixOperator::Plus(_) => false,
+                    _ => return None,
+                };
+                match self.value_literal(unary.operand)? {
+                    LiteralTy::Int(value) if negated => Some(LiteralTy::Int(-value)),
+                    int @ LiteralTy::Int(_) => Some(int),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
 }

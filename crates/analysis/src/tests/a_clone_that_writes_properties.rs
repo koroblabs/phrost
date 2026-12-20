@@ -48,7 +48,7 @@ function move(Point $point): array
 "#,
         expect![[r#"
             18:25-18:29 error [undefined-property] Undefined property App\Point::$nope
-            19:31-19:36 error [incompatible-assignment] App\Point::$x takes int, and this is string
+            19:31-19:36 error [incompatible-assignment] App\Point::$x takes int, and this is 'two'
             20:25-20:31 error [inaccessible-member] Cannot access private property App\Point::$secret
         "#]],
     );

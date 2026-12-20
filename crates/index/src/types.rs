@@ -28,7 +28,7 @@ impl TypeLowerer<'_> {
                 phrost_model::LiteralTy::String(text) => {
                     phrost_model::LiteralTy::String(self.interner.name(text.as_str()))
                 }
-                phrost_model::LiteralTy::Int(value) => phrost_model::LiteralTy::Int(*value),
+                other => other.clone(),
             });
         }
         match hir.type_ref(id) {

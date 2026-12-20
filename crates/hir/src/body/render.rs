@@ -555,7 +555,7 @@ impl Renderer<'_> {
                 let _ = writeln!(out, "{indent}! @ {}", self.range(*range));
                 self.expression(out, *value, &deeper);
             }
-            ExprData::Signed { value, range } => {
+            ExprData::Signed { value, range, .. } => {
                 let _ = writeln!(out, "{indent}signed @ {}", self.range(*range));
                 self.expression(out, *value, &deeper);
             }

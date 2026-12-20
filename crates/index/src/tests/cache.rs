@@ -1406,3 +1406,29 @@ class LooseFactory extends \Db\Factory
     expect![[r#"  Database\Factories\ShelfFactory::$model defaults to App\Shelf::class"#]]
         .assert_eq(&kept);
 }
+
+/// Every kind of value a type can stand for -- a string, an int, a range bounded on either side or
+/// both -- since each is written under a tag of its own and a range only writes the bounds it has.
+#[test]
+fn values_and_ranges_survive_the_cache() {
+    check_round_trip(
+        r#"
+//- /src/Shipping.php
+<?php
+namespace App;
+
+final class Shipping
+{
+    /**
+     * @param 'air'|'sea' $mode
+     * @param -3|7 $offset
+     * @param positive-int $parcels
+     * @param non-positive-int $credit
+     * @param int<-5, 5> $tilt
+     * @param int<min, 40> $weight
+     */
+    public function quote(string $mode, int $offset, int $parcels, int $credit, int $tilt, int $weight): void {}
+}
+"#,
+    );
+}

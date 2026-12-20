@@ -89,6 +89,13 @@ pub(super) fn write(out: &mut Writer<'_>, types: &TypeTable) {
                 // Two's complement through the unsigned writer, and back the same way.
                 out.u64(u64::from_le_bytes(value.to_le_bytes()));
             }
+            // A bound is written only where there is one: the tag says which.
+            LiteralTy::IntRange { min, max } => {
+                out.u8(2 | u8::from(min.is_some()) << 2 | u8::from(max.is_some()) << 3);
+                for bound in [min, max].into_iter().flatten() {
+                    out.u64(u64::from_le_bytes(bound.to_le_bytes()));
+                }
+            }
         }
     });
 }
@@ -132,9 +139,25 @@ pub(super) fn read(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Ty
     let list_items = input.list(|input| Some(TypeId::from_raw(input.u32()?)))?;
     let literals = input.list(|input| {
         let id = TypeId::from_raw(input.u32()?);
+        let int = |input: &mut Reader<'_>| -> Option<i64> {
+            Some(i64::from_le_bytes(input.u64()?.to_le_bytes()))
+        };
         let literal = match input.u8()? {
             0 => LiteralTy::String(interner.name(input.str()?)),
-            1 => LiteralTy::Int(i64::from_le_bytes(input.u64()?.to_le_bytes())),
+            1 => LiteralTy::Int(int(input)?),
+            tag if tag & 3 == 2 => {
+                let min = if tag & 4 != 0 {
+                    Some(int(input)?)
+                } else {
+                    None
+                };
+                let max = if tag & 8 != 0 {
+                    Some(int(input)?)
+                } else {
+                    None
+                };
+                LiteralTy::IntRange { min, max }
+            }
             _ => return None,
         };
         Some((id, literal))

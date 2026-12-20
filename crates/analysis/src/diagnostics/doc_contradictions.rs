@@ -12,8 +12,34 @@ use super::{Check, Diagnostic, Severity};
 
 pub(crate) const DOC_CONTRADICTS_HINT: &str = "doc-contradicts-hint";
 pub(crate) const DOC_PARAM_OMITS_NULL: &str = "doc-param-omits-null";
+pub(crate) const DOC_CONTRADICTS_VALUE: &str = "doc-contradicts-value";
 
 pub(super) struct DocContradictsHint;
+
+/// A class constant's `@var` its own value is outside, reported by default for the first check's
+/// reason: the documentation describes a constant that does not exist.
+pub(super) struct DocContradictsValue;
+
+impl Check for DocContradictsValue {
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.doc_contradictions() {
+            if found.kind != DocContradictionKind::ValueRuledOut {
+                continue;
+            }
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: DOC_CONTRADICTS_VALUE,
+                message: format!(
+                    "@var {} does not admit the constant's value {}",
+                    found.doc, found.native
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
 
 pub(super) struct DocParamOmitsNull;
 

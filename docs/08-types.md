@@ -6080,3 +6080,30 @@ stopped being shared. A dependency is lowered declarations-only, and on that pat
 _inside a shape_ folds back into its kind (`Lowerer::values_in_shapes`); one written at the top of a
 parameter or return is kept, being the one a literal argument meets. Back to 72.5 thousand and 8.7
 MB, with no finding moved on six projects.
+
+## An int range is a value type too, and a constant's `@var` is read for one question only
+
+`positive-int`, `non-negative-int` and `int<a, b>` folded into `int`, so a parameter documented
+`positive-int` took `0` and `-1` without a word. They are `LiteralTy::IntRange` now, in the same
+side table as a listed value and for the same reason: the node stays `Builtin(Int)` and only a
+reader asking which ints looks further. `LiteralTy::range` keeps one spelling for each range --
+`int<5, 5>` is the value `5` and `int<min, max>` is plain `int` -- and the four named ranges render
+by their names. A literal argument, return or property write outside the range is refused, and a
+value nothing is known about is not: an `int` may well be positive, and PHPStan is silent there too.
+
+Two smaller gaps the range made visible. **`-1` was not a value**: the lexer has no negative literal
+and `ExprData::Signed` did not say which sign, so `split(-2)` against `positive-int` passed while
+`split(0)` was refused; the node carries `negated` now. And the refused value was rendered by its
+kind in two of the three messages -- `Cannot return int where positive-int is declared` says nothing
+about why -- so the return and the assignment write the value, as the argument already did.
+
+Lowering had decided that `@var` on a class constant "is not a thing PHPDoc defines", which is true
+of the specification and false of the code: 136 on WordPress, 43 on the reference project, and
+PHPStan reads every one. It is still **not** read as the constant's type -- the value is what the
+constant is, and `const PAGE = 5` is more precise than any tag beside it -- but it is kept
+(`FileHir::constant_var_tags`, only for a file lowered with bodies) for the one question it can
+answer wrongly: `doc-contradicts-value`, a value of another kind or a value the tag's list or range
+leaves out, judged with no conversion because a type is not a call. `@var float` over `= 2` is
+silent, as PHP's own int-to-float rule says. Zero findings on six projects, which is the expected
+answer for a check about documentation that is mostly right; corpora otherwise +38, every one in a
+test passing an out-of-range value on purpose but the Laravel `'warning'` the previous note found.

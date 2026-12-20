@@ -32,7 +32,7 @@ DEFAULTS->timeout = 'bad';
 DEFAULTS->id = 2;
 "#,
         expect![[r#"
-            18:21-18:26 error [incompatible-assignment] App\Settings::$timeout takes int, and this is string
+            18:21-18:26 error [incompatible-assignment] App\Settings::$timeout takes int, and this is 'bad'
             19:1-19:13 error [readonly-write] Cannot write readonly App\Settings::$id from outside the class that declares it
         "#]],
     );

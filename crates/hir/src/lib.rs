@@ -32,7 +32,7 @@ mod type_ref;
 
 pub use self::{
     docblock::DocblockData,
-    file::{Derived, FileHir, FileHirBuilder},
+    file::{ConstantVarTag, Derived, FileHir, FileHirBuilder},
     ids::{
         AttributeLiteralId, BodyId, CatchId, ClassId, ConstantId, DocblockId, ExprId, FunctionId,
         HookId, ImportId, MatchArmId, MemberId, NameRefId, NamespaceId, ParamId, StmtId,
