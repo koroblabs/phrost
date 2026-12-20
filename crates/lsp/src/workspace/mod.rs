@@ -1120,17 +1120,10 @@ impl Workspace {
         // `source_origin` reads the `vendor/` prefix and nothing else -- deliberately, because
         // anything cleverer guesses at a layout composer lets a project choose -- so recomputing it
         // here **demoted** every file whose origin came from somewhere richer. A stub lives in a
-        // cache directory outside the project entirely and came back `User`: body-lowered against
-        // the memory rule and fully checked, so cmd-clicking into `date.php` published 222
-        // `doc-missing-tags` about a file nobody can edit. Drupal's core, outside `vendor/` and
-        // marked by the dependency walk, came back `User` the same way.
-        // Whatever discovery decided, and a fresh guess only for a file discovery never saw.
-        // `source_origin` reads the `vendor/` prefix and nothing else -- deliberately, because
-        // anything cleverer guesses at a layout composer lets a project choose -- so recomputing it
-        // here **demoted** every file whose origin came from somewhere richer. A stub lives in a
         // cache directory outside the project entirely and so came back `User`: body-lowered
         // against the memory rule and fully checked, which is why cmd-clicking into `date.php`
-        // published 222 `doc-missing-tags` about a file nobody can edit.
+        // published 222 `doc-missing-tags` about a file nobody can edit. Drupal's core, outside
+        // `vendor/` and marked by the dependency walk, came back `User` the same way.
         let origin = match self.vfs.file_id(path) {
             Some(known) => self.vfs.origin(known),
             None => self
