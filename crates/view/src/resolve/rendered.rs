@@ -96,9 +96,14 @@ impl IndexView<'_> {
             } else {
                 return false;
             };
-            if let Some(held) = held
-                && !found.contains(&held)
-            {
+            // A call that hands the variable over with a value nothing describes still hands it
+            // *something*, so it joins as `mixed` -- the rule a local's join keeps for the same
+            // reason. Left out, the calls that could be read made the answer look like the whole of
+            // it: four of BookStack's five pages hand `meta.blade.php` an `$entity` from a view
+            // block no convention describes, and the fifth's `PageRevision` read as the only thing
+            // it could be, so a partial behind it was told a page is never a page.
+            let held = held.unwrap_or(Held::Builtin(BuiltinTy::Mixed));
+            if !found.contains(&held) {
                 found.push(held);
             }
             false

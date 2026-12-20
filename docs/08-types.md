@@ -5998,3 +5998,15 @@ The corpora gave two findings, and **both were phrost's types**, not the code's:
 
 After both fixes, zero findings on all six projects -- as for the arithmetic rule, the expected
 answer for lines that stop on their first run.
+
+**The same rule had a second constructor, in the template-variable join.** `rendered_to` unions what
+every call rendering a template hands a variable, and a call whose value read as nothing was left
+out exactly as the local's join used to leave it. BookStack's `entities/meta.blade.php` is handed
+`$entity` by five templates; four of them are rendered by the project's own view-block classes,
+which no convention describes, so the fifth's `PageRevision` read as the only thing `$entity` could
+be -- a card saying `PageRevision $entity`, three `deprecated-use` on a method only that class
+deprecates, and an `incompatible-argument` in a partial that a revision never reaches. A call that
+names the variable now joins as `mixed` when its value cannot be read. BookStack -17, nothing else
+moved. Twig's two joins (`included`, `rendered` in `twig/variables.rs`) still drop such a value;
+they are where Drupal's templates get their types, so they wait for a measurement of what turning
+them would cost there.

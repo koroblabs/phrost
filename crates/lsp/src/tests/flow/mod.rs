@@ -13,6 +13,7 @@ mod a_handler_named_after_prose;
 mod a_highlight_reaches_the_parameter_tag;
 mod a_livewire_template;
 mod a_stored_index_follows_the_framework;
+mod a_template_handed_a_value_nothing_describes;
 mod a_test_the_runner_catches;
 mod a_twig_template;
 mod a_twig_variable;
