@@ -49,7 +49,7 @@ impl IndexView<'_> {
     }
 
     /// The values an interned type lists, into `out`; `false` where an operand is not a value.
-    fn stored_values(&self, ty: TypeId, out: &mut Vec<LiteralTy>) -> bool {
+    pub(crate) fn stored_values(&self, ty: TypeId, out: &mut Vec<LiteralTy>) -> bool {
         let types = self.skeleton.types();
         if let Some(literal) = types.literal_of(ty) {
             out.push(literal.clone());
@@ -91,6 +91,7 @@ impl IndexView<'_> {
     /// alone is kept (`'sea'|'road'` says which two), and so is anything that says more than the
     /// kind it is of: a `class-string<T>` beside a `''` still names its class.
     pub(crate) fn values_beside_their_kind(&self, hir: &FileHir, operands: Vec<Held>) -> Vec<Held> {
+        let operands = self.without_covered_ints(hir, operands);
         let read: Vec<(bool, Option<BuiltinTy>)> = operands
             .iter()
             .map(|held| {
@@ -145,5 +146,40 @@ impl IndexView<'_> {
             _ => return None,
         };
         (kind.is_string() || kind == BuiltinTy::Int).then_some(kind)
+    }
+
+    /// Operands with every int value or range another operand's range already holds taken out:
+    /// `positive-int|non-negative-int` is `non-negative-int`, which is what `count()`'s two
+    /// branches join to. The interned constructor joins ranges that only overlap as well, which
+    /// takes a new type; this layer cannot intern one, so it keeps the half that needs none.
+    fn without_covered_ints(&self, hir: &FileHir, operands: Vec<Held>) -> Vec<Held> {
+        let ints: Vec<Option<LiteralTy>> = operands
+            .iter()
+            .map(|held| {
+                self.literal_of_held(hir, held)
+                    .filter(|literal| literal.kind() == BuiltinTy::Int)
+            })
+            .collect();
+        if ints.iter().flatten().count() < 2 {
+            return operands;
+        }
+        operands
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| {
+                let Some(mine) = &ints[*index] else {
+                    return true;
+                };
+                // Covered by another -- and of two equal ones, the first is kept.
+                !ints.iter().enumerate().any(|(other, theirs)| {
+                    other != *index
+                        && theirs.as_ref().is_some_and(|theirs| {
+                            theirs.covers_ints(mine)
+                                && (!mine.covers_ints(theirs) || other < *index)
+                        })
+                })
+            })
+            .map(|(_, held)| held)
+            .collect()
     }
 }

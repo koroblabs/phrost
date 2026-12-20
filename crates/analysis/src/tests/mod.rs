@@ -169,6 +169,7 @@ mod a_type_the_cursor_jumps_to;
 mod a_type_the_language_writes_relatively;
 mod a_typed_property_nothing_initialises;
 mod a_union_of_shapes;
+mod a_union_of_shapes_told_apart_by_a_key;
 mod a_union_that_holds_mixed;
 mod a_union_that_swallows_its_own_precision;
 mod a_use_of_what_is_going_away;

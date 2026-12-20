@@ -727,6 +727,18 @@ impl IndexView<'_> {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
                 self.not_identical_to(offset, hir, held, *literal)
             }
+            // A tagged union narrowed by what one key was compared with -- see `slot_is`.
+            PathRoot::SlotIs {
+                of,
+                at,
+                key,
+                literal,
+                holds,
+                strict,
+            } => {
+                let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
+                self.slot_is(offset, hir, held, key.as_str(), *literal, *holds, *strict)
+            }
             // A loose equality with a string that held -- see `loosely_equal_to`.
             PathRoot::LooselyEqualTo { of, at, literal } => {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;

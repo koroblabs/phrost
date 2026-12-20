@@ -57,7 +57,7 @@ impl IndexView<'_> {
 
     /// Whether PHP reads a string as a number: optional surrounding whitespace, a sign, digits with
     /// an optional fraction, and an optional exponent. Not `inf` or `nan`, which `f64` would take.
-    fn spells_a_number(text: &str) -> bool {
+    pub(crate) fn spells_a_number(text: &str) -> bool {
         let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
         let text = text.strip_prefix(['+', '-']).unwrap_or(text);
         let (mantissa, exponent) = match text.find(['e', 'E']) {

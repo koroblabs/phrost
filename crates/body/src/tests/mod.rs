@@ -8,6 +8,7 @@
 mod a_break_that_leaves_the_loop;
 mod a_capture_by_reference;
 mod a_class_guard_read_backwards;
+mod a_compared_slot;
 mod a_container_filled_elsewhere;
 mod a_flag_whose_subject_was_replaced;
 mod a_guard_in_the_branch_not_taken;
@@ -438,30 +439,53 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
             )
         }
         PathRoot::LooselyEqualTo { of, .. } => format!("{} == (string)", render(hir, of)),
-        // The literal's entries by kind, which is all the rule reads of them.
-        PathRoot::NotIdenticalTo { of, literal, .. } => {
-            let phrost_hir::body::ExprData::ArrayLiteral { elements, .. } = hir.expr(*literal)
-            else {
-                unreachable!("an identity is only read against an array literal")
-            };
-            let entries = hir
-                .expr_list(*elements)
-                .iter()
-                .map(|&element| match hir.expr(element) {
-                    phrost_hir::body::ExprData::ArrayElement {
-                        kind: phrost_hir::body::ArrayElementKind::LiteralKey { name, .. },
-                        value,
-                        ..
-                    } => format!("{name} => {}", literal_kind(hir, *value)),
-                    _ => literal_kind(hir, element).to_owned(),
-                })
-                .collect::<Vec<_>>();
-            format!(
-                "{} not identical to [{}]",
+        // A slot compared with a literal, by the literal's kind.
+        PathRoot::SlotIs {
+            of,
+            key,
+            literal,
+            holds,
+            strict,
+            ..
+        } => format!(
+            "{} whose ['{key}'] {} {}",
+            render(hir, of),
+            match (holds, strict) {
+                (true, true) => "===",
+                (false, true) => "!==",
+                (true, false) => "==",
+                (false, false) => "!=",
+            },
+            literal_kind(hir, *literal)
+        ),
+        // The literal's entries by kind, which is all the rule reads of them -- or, against a
+        // string or an int, the literal's own kind.
+        PathRoot::NotIdenticalTo { of, literal, .. } => match hir.expr(*literal) {
+            phrost_hir::body::ExprData::ArrayLiteral { elements, .. } => {
+                let entries = hir
+                    .expr_list(*elements)
+                    .iter()
+                    .map(|&element| match hir.expr(element) {
+                        phrost_hir::body::ExprData::ArrayElement {
+                            kind: phrost_hir::body::ArrayElementKind::LiteralKey { name, .. },
+                            value,
+                            ..
+                        } => format!("{name} => {}", literal_kind(hir, *value)),
+                        _ => literal_kind(hir, element).to_owned(),
+                    })
+                    .collect::<Vec<_>>();
+                format!(
+                    "{} not identical to [{}]",
+                    render(hir, of),
+                    entries.join(", ")
+                )
+            }
+            _ => format!(
+                "{} not identical to {}",
                 render(hir, of),
-                entries.join(", ")
-            )
-        }
+                literal_kind(hir, *literal)
+            ),
+        },
         PathRoot::NotNull {
             of,
             refused: crate::path::Refused::TheEmptyString,

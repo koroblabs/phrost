@@ -6107,3 +6107,29 @@ leaves out, judged with no conversion because a type is not a call. `@var float`
 silent, as PHP's own int-to-float rule says. Zero findings on six projects, which is the expected
 answer for a check about documentation that is mostly right; corpora otherwise +38, every one in a
 test passing an out-of-range value on purpose but the Laravel `'warning'` the previous note found.
+
+## A tagged union of shapes is narrowed by its key, and ranges join the way PHPStan joins them
+
+`@param array{type: 'click', value: int}|array{type: 'key', value: string}` is how a PHPDoc writes a
+sum type, and `if ($event['type'] === 'click')` -- or a `match`, or a `switch` -- is how code takes
+it apart. The comparison was a claim about the _slot_, and a subject `$event` asked about it got
+nothing: `wrote` matches the subject's own path and `$event['type']` is one step below. So every
+branch read both arms and `$event['value']` was `int|string` in each. `Proved::SlotIs` is the claim
+about the container, the array counterpart of `MemberKind`: where the comparison held, an arm whose
+slot lists values and none of them is the literal goes; where it failed, an arm whose slot is
+_required_ and can be nothing else goes -- an optional key may be absent, and `!==` holds then. An
+arm that names no such key stays, which is the settled PHPStan-open reading of a shape. A `switch`
+compares loosely, so the claim says whether it was strict, and the loose one is read only where it
+cannot convert: never against a string that spells a number, never across kinds.
+
+The conformance test for this (`arrays_shape_discriminant_match`) still fails, and on purpose: what
+it asks for beyond the narrowing is reporting the read of a key the narrowed arm does not list,
+which is the position already taken against reporting such reads.
+
+Keeping ranges made `count()`'s conditional read `positive-int|non-negative-int` -- both branches,
+joined by a union constructor that knew nothing of ranges. `LiteralTy::joined_ints` is the rule:
+ranges that overlap or touch are one, and a value inside or beside a range is part of it, but values
+beside values stay the list they were written as -- `1|2|3`, not `int<1, 3>`. That is PHPStan's
+line, and the first version of the rule did not draw it: it read a user's `1|2|3` back as
+`int<1, 3>`, true and not what was written. The interned constructor joins; the built one (the view
+cannot intern) drops an operand another one covers, which is the half `count()` needs.

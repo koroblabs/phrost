@@ -55,6 +55,9 @@ pub(crate) fn proved_by_comparison(
     if let Some(proved) = a_compared_count(hir, operator, left, right, subject, positive) {
         return proved;
     }
+    if let Some(proved) = a_compared_slot(hir, operator, left, right, subject, positive) {
+        return Some(proved);
+    }
     // Which side the subject is on decides the operator: `0 < $count` is `$count > 0`.
     let (operator, value, value_side, other_side) = match subject.wrote(hir, left) {
         true => (operator, left, left, right),
@@ -605,4 +608,52 @@ fn rules_out_null(proved: &Proved) -> bool {
         Proved::EitherOf(parts) => !parts.is_empty() && parts.iter().all(rules_out_null),
         _ => false,
     }
+}
+
+/// `$work['type'] === 'Illust'` read about `$work` itself: the tagged-union reading, a claim about
+/// which arms of a union of shapes the value can be. See [`PathRoot::SlotIs`](crate::PathRoot::SlotIs).
+///
+/// Only one step below the subject, under a key the literal settles, against a string or int
+/// literal. A `switch` compares loosely, so the loose operators are read too, marked so: `'1' ==
+/// '01'` holds where `===` does not, and whether a literal spells a number is in its text, which
+/// the reader has and this layer does not.
+fn a_compared_slot(
+    hir: &FileHir,
+    operator: phrost_hir::body::CompareOp,
+    left: ExprId,
+    right: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+) -> Option<Proved> {
+    use phrost_hir::body::CompareOp;
+    let (slot, literal) = match (hir.expr(left), hir.expr(right)) {
+        (ExprData::Index { .. }, _) if scalar_literal(hir, right) => (left, right),
+        (_, ExprData::Index { .. }) if scalar_literal(hir, left) => (right, left),
+        _ => return None,
+    };
+    let ExprData::Index {
+        base,
+        key: Some(key),
+        ..
+    } = hir.expr(slot)
+    else {
+        return None;
+    };
+    if !subject.wrote(hir, *base) {
+        return None;
+    }
+    let (holds, strict) = match operator {
+        CompareOp::Identical => (positive, true),
+        CompareOp::NotIdentical => (!positive, true),
+        CompareOp::Equal => (positive, false),
+        CompareOp::NotEqual => (!positive, false),
+        _ => return None,
+    };
+    Some(Proved::SlotIs {
+        of: path_of(hir, *base)?,
+        key: key.clone(),
+        literal,
+        holds,
+        strict,
+    })
 }

@@ -321,6 +321,14 @@ pub(crate) enum Proved {
     /// out of each slot depends on what the value's other slots hold, which is the type layer's to
     /// say -- see [`PathRoot::NotIdenticalTo`](crate::PathRoot::NotIdenticalTo).
     NotIdenticalTo { of: ValuePath, literal: ExprId },
+    /// `$work['type'] === 'Illust'` about `$work`: see [`PathRoot::SlotIs`](crate::PathRoot::SlotIs).
+    SlotIs {
+        of: ValuePath,
+        key: phrost_model::Name,
+        literal: ExprId,
+        holds: bool,
+        strict: bool,
+    },
     /// `$x == 'foo'` that held: see [`PathRoot::LooselyEqualTo`](crate::PathRoot::LooselyEqualTo).
     LooselyEqualTo { of: ValuePath, literal: ExprId },
     /// `$x === Status::Draft` that held, and `$order?->status === Status::Draft` about `$order`:
@@ -424,6 +432,7 @@ impl Proved {
             | Self::HoldsKey { of, .. }
             | Self::MemberKind { of, .. }
             | Self::NotIdenticalTo { of, .. }
+            | Self::SlotIs { of, .. }
             | Self::LooselyEqualTo { of, .. }
             | Self::AssertedArgument { of, .. } => swap(of),
         }
@@ -606,6 +615,7 @@ impl Proved {
             | Self::KeyOf { of, .. }
             | Self::ElementOf { of, .. }
             | Self::NotIdenticalTo { of, .. }
+            | Self::SlotIs { of, .. }
             | Self::LooselyEqualTo { of, .. }
             | Self::SentinelsRefusedBy { of, .. }
             | Self::AssertedArgument { of, .. }
@@ -656,6 +666,19 @@ impl Proved {
             Self::HoldsKey { key, .. } => Self::HoldsKey { of, key },
             Self::ElementOf { container, .. } => Self::ElementOf { of, container },
             Self::NotIdenticalTo { literal, .. } => Self::NotIdenticalTo { of, literal },
+            Self::SlotIs {
+                key,
+                literal,
+                holds,
+                strict,
+                ..
+            } => Self::SlotIs {
+                of,
+                key,
+                literal,
+                holds,
+                strict,
+            },
             Self::LooselyEqualTo { literal, .. } => Self::LooselyEqualTo { of, literal },
             Self::SentinelsRefusedBy {
                 other, compared_at, ..
@@ -808,6 +831,20 @@ impl Proved {
                 of: Box::new(of),
                 at,
                 literal,
+            },
+            Self::SlotIs {
+                of,
+                key,
+                literal,
+                holds,
+                strict,
+            } => PathRoot::SlotIs {
+                of: Box::new(of),
+                at,
+                key,
+                literal,
+                holds,
+                strict,
             },
             Self::LooselyEqualTo { of, literal } => PathRoot::LooselyEqualTo {
                 of: Box::new(of),

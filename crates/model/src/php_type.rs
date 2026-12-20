@@ -273,6 +273,81 @@ impl LiteralTy {
         }
     }
 
+    /// Ints and int ranges as the fewest that stand for the same ints: ranges that overlap or touch
+    /// are one, and a value inside or beside a range is part of it, so `positive-int|non-negative-int`
+    /// is `non-negative-int` and `0|positive-int` is too. Values beside values stay values -- `1|2|3`
+    /// is the list it was written as, not `int<1, 3>` -- which is where PHPStan draws the line too.
+    /// Anything not an int is left out of the answer.
+    pub fn joined_ints(literals: &[Self]) -> Vec<Self> {
+        // Bounds widened past `i64`, so an unbounded side and "one past the end" both fit.
+        let mut ranges: Vec<(i128, i128)> = Vec::new();
+        let mut values: Vec<i128> = Vec::new();
+        for literal in literals {
+            match literal {
+                Self::Int(value) => values.push(i128::from(*value)),
+                Self::IntRange { min, max } => ranges.push((
+                    min.map_or(i128::MIN, i128::from),
+                    max.map_or(i128::MAX, i128::from),
+                )),
+                Self::String(_) => {}
+            }
+        }
+        // A value joins a range it is inside or beside, which may make the range touch the next
+        // value along -- so until nothing more joins.
+        loop {
+            ranges.sort_unstable();
+            let mut joined: Vec<(i128, i128)> = Vec::with_capacity(ranges.len());
+            for (min, max) in ranges.drain(..) {
+                match joined.last_mut() {
+                    Some(last) if min <= last.1.saturating_add(1) => last.1 = last.1.max(max),
+                    _ => joined.push((min, max)),
+                }
+            }
+            ranges = joined;
+            let before = values.len();
+            values.retain(|&value| {
+                let Some(range) = ranges.iter_mut().find(|(min, max)| {
+                    min.saturating_sub(1) <= value && value <= max.saturating_add(1)
+                }) else {
+                    return true;
+                };
+                range.0 = range.0.min(value);
+                range.1 = range.1.max(value);
+                false
+            });
+            if values.len() == before {
+                break;
+            }
+        }
+        values.sort_unstable();
+        values.dedup();
+        let bound = |value: i128| i64::try_from(value).ok();
+        ranges
+            .into_iter()
+            .filter_map(|(min, max)| Self::range(bound(min), bound(max)))
+            .chain(values.into_iter().filter_map(bound).map(Self::Int))
+            .collect()
+    }
+
+    /// Whether every int `other` stands for is one this stands for too. `false` for strings, which
+    /// are only ever themselves -- equal is the caller's question there.
+    pub fn covers_ints(&self, other: &Self) -> bool {
+        let span = |literal: &Self| match literal {
+            Self::Int(value) => Some((i128::from(*value), i128::from(*value))),
+            Self::IntRange { min, max } => Some((
+                min.map_or(i128::MIN, i128::from),
+                max.map_or(i128::MAX, i128::from),
+            )),
+            Self::String(_) => None,
+        };
+        match (span(self), span(other)) {
+            (Some((min, max)), Some((other_min, other_max))) => {
+                min <= other_min && other_max <= max
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `value` is among the ints this stands for.
     pub fn admits_int(&self, value: i64) -> bool {
         match self {

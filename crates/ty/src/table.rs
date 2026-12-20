@@ -315,6 +315,7 @@ impl TypeTable {
         self.fold_bool(&mut flat);
         self.fold_strings(&mut flat);
         self.fold_int_literals(&mut flat);
+        self.join_int_literals(&mut flat);
         self.fold_refined_arguments(&mut flat);
         self.fold_non_empty(&mut flat);
         let inner = self.composite(&flat, TypeRef::Union);
@@ -336,6 +337,52 @@ impl TypeTable {
             return;
         }
         flat.retain(|&id| !(int(self, id) && self.literal_of(id).is_some()));
+    }
+
+    /// `positive-int|non-negative-int` is `non-negative-int`: ints and ranges that overlap or touch
+    /// are one, by [`LiteralTy::joined_ints`]. Only where two at least are there to join; a union
+    /// of them covering every int would be `int`, which `LiteralTy::range` already refuses to
+    /// spell, so it is written as the plain kind.
+    fn join_int_literals(&mut self, flat: &mut Vec<TypeId>) {
+        let ints: Vec<LiteralTy> = flat
+            .iter()
+            .filter_map(|&id| match self.literal_of(id) {
+                Some(literal @ (LiteralTy::Int(_) | LiteralTy::IntRange { .. })) => {
+                    Some(literal.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        if ints.len() < 2 {
+            return;
+        }
+        let joined = LiteralTy::joined_ints(&ints);
+        if joined.len() == ints.len() {
+            return;
+        }
+        let at = flat
+            .iter()
+            .position(|&id| {
+                matches!(
+                    self.literal_of(id),
+                    Some(LiteralTy::Int(_) | LiteralTy::IntRange { .. })
+                )
+            })
+            .unwrap_or(flat.len());
+        flat.retain(|&id| {
+            !matches!(
+                self.literal_of(id),
+                Some(LiteralTy::Int(_) | LiteralTy::IntRange { .. })
+            )
+        });
+        let replaced: Vec<TypeId> = match joined.is_empty() {
+            true => vec![self.builtin(BuiltinTy::Int)],
+            false => joined
+                .into_iter()
+                .map(|literal| self.literal(literal))
+                .collect(),
+        };
+        flat.splice(at.min(flat.len())..at.min(flat.len()), replaced);
     }
 
     /// `non-empty-list<K>|list<K>` is `list<K>`: the non-empty array is one of the arrays the other
@@ -777,6 +824,38 @@ mod tests {
         // A value is its own id, so the plain kind is never answered with one.
         assert_ne!(types.builtin(BuiltinTy::Int), three);
         assert_eq!(types.get(three), &TypeRef::Builtin(BuiltinTy::Int));
+    }
+
+    #[test]
+    fn ints_and_ranges_that_overlap_or_touch_are_one() {
+        // What `count()`'s two branches join to, and what PHPStan writes for each.
+        let mut types = TypeTable::new();
+        let range = |types: &mut TypeTable, min, max| {
+            types.literal(LiteralTy::range(min, max).expect("a range"))
+        };
+        let positive = range(&mut types, Some(1), None);
+        let non_negative = range(&mut types, Some(0), None);
+        let zero = types.literal(LiteralTy::Int(0));
+        let one = types.literal(LiteralTy::Int(1));
+        let three = types.literal(LiteralTy::Int(3));
+        let low = range(&mut types, Some(0), Some(4));
+        let high = range(&mut types, Some(5), Some(9));
+        let negative = range(&mut types, None, Some(-1));
+
+        let joined = types.union(&[positive, non_negative]);
+        assert_eq!(types.render(joined), "non-negative-int");
+        let joined = types.union(&[zero, positive]);
+        assert_eq!(types.render(joined), "non-negative-int");
+        let apart = types.union(&[one, three]);
+        assert_eq!(types.render(apart), "1|3");
+        // Values beside values are the list they were written as.
+        let two = types.literal(LiteralTy::Int(2));
+        let listed = types.union(&[one, two, three]);
+        assert_eq!(types.render(listed), "1|2|3");
+        let touching = types.union(&[low, high]);
+        assert_eq!(types.render(touching), "int<0, 9>");
+        let every = types.union(&[negative, non_negative]);
+        assert_eq!(types.render(every), "int");
     }
 
     #[test]

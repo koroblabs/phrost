@@ -637,6 +637,21 @@ pub enum PathRoot {
         /// literal settles.
         literal: phrost_hir::ExprId,
     },
+    /// `$work['type'] === 'Illust'` read about `$work`: of a union of shapes told apart by what one
+    /// key holds -- a tagged union -- only the arms whose slot may be that value are left, and on
+    /// the branch it failed, an arm whose slot can be nothing else is gone. The array counterpart of
+    /// [`Self::MemberKind`]. Read where the types are, because which arms list which values is the
+    /// declaration's to say.
+    SlotIs {
+        of: Box<ValuePath>,
+        at: phrost_model::TextSize,
+        key: Name,
+        /// The string or int literal the slot was compared with.
+        literal: phrost_hir::ExprId,
+        holds: bool,
+        /// `===` or `!==`, rather than the loose pair a `switch` compares with.
+        strict: bool,
+    },
     /// A loose equality that held against a string literal: `if ($key == 'foo')`.
     ///
     /// On PHP 8 a number meets a string that spells none as a string, so no `int` or `float` is
@@ -827,6 +842,7 @@ impl PathRoot {
             | Self::HoldsKey { of, at, .. }
             | Self::ElementOf { of, at, .. }
             | Self::NotIdenticalTo { of, at, .. }
+            | Self::SlotIs { of, at, .. }
             | Self::LooselyEqualTo { of, at, .. }
             | Self::SentinelsRefusedBy { of, at, .. }
             | Self::MemberKind { of, at, .. }
