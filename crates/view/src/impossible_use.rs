@@ -29,6 +29,15 @@
 //! a class, and PHP takes either an object *or the class's name as a string* -- `Class name must be
 //! a valid object or a string` is the error, and it names the two that work.
 //!
+//! # Arithmetic
+//!
+//! `Unsupported operand types`, run against 8.6.1 for `+`, `-`, `*`, `/`, `**`, their compound
+//! assignments, a sign (`-$x` is `$x * -1`) and `++`/`--`: an array is refused everywhere but beside
+//! another array under `+`, and an object always, unless its class is one of the three internal ones
+//! that overload the operators. Not `%`, the bitwise operators or the shifts, which refuse an array
+//! just the same: lowering folds them into one int-producing node with `<=>`, which takes two arrays
+//! happily, and a rule that cannot tell them apart would be guessing.
+//!
 //! And a computed member name, which is two rules and not one. A property's name is *converted*, so
 //! `$x->{$name}` fails only where `$name` is an object with no string form -- the `__toString` rule
 //! again. A method's name must *be* a string: `$x->{$name}()` raises `Method name must be a string`
@@ -71,7 +80,17 @@ pub enum UsedAs {
     /// A computed method name, `$x->{$name}()`, which has to be a string and is converted from
     /// nothing -- not even from an object that declares `__toString`.
     AsAMethodName,
+    /// An operand of `+`, `-`, `*`, `/`, `**`, of their compound assignments, of a sign, or of
+    /// `++`/`--` -- where an array is refused beside anything but another array under `+`, and
+    /// everywhere else, and an object is refused unless its class overloads the operators.
+    InArithmetic,
 }
+
+/// The classes whose objects PHP lets into arithmetic: the three that overload the operators, and
+/// the one interface among them that something else could be declared as. Every other object is
+/// `Unsupported operand types` -- a class written in PHP cannot overload an operator, and the three
+/// are final, so nothing below them can either.
+const OVERLOADS_OPERATORS: &[&str] = &["GMP", "BcMath\\Number", "FFI\\CData", "Stringable"];
 
 impl IndexView<'_> {
     /// Every invocation and `clone` in the current file whose value cannot take it.
@@ -110,6 +129,38 @@ impl IndexView<'_> {
                     phrost_hir::body::ClassTarget::Expr(id) => (*id, UsedAs::AsAClassName),
                     _ => return,
                 },
+                ExprData::Arithmetic {
+                    operator,
+                    left,
+                    right,
+                    ..
+                } => {
+                    self.refused_in_arithmetic(hir, *operator, *left, *right, &mut out);
+                    self.refused_in_arithmetic(hir, *operator, *right, *left, &mut out);
+                    return;
+                }
+                ExprData::Signed { value, .. } => {
+                    self.refused_operand(hir, *value, None, &mut out);
+                    return;
+                }
+                // `$x += 1`, read before it is written, and `$x++`, which is the one compound
+                // assignment with nothing on the right.
+                ExprData::CompoundAssign {
+                    target,
+                    value,
+                    arithmetic,
+                    ..
+                } => {
+                    match (value, arithmetic) {
+                        (Some(value), Some(operator)) => {
+                            self.refused_in_arithmetic(hir, *operator, *target, *value, &mut out);
+                            self.refused_in_arithmetic(hir, *operator, *value, *target, &mut out);
+                        }
+                        (None, _) => self.refused_operand(hir, *target, None, &mut out),
+                        _ => {}
+                    }
+                    return;
+                }
                 ExprData::Index { base, .. } => {
                     self.refused_object(hir, *base, UsedAs::Subscripted, &mut out);
                     return;
@@ -193,7 +244,7 @@ impl IndexView<'_> {
             UsedAs::Subscripted => self.class_takes_a_subscript(class.as_str()),
             // No object names a method, whatever it declares.
             UsedAs::AsAMethodName => crate::resolve::Answers::No,
-            UsedAs::Cloned | UsedAs::AsAClassName => return,
+            UsedAs::Cloned | UsedAs::AsAClassName | UsedAs::InArithmetic => return,
         };
         if answers == crate::resolve::Answers::No {
             out.push(ImpossibleUse {
@@ -203,6 +254,106 @@ impl IndexView<'_> {
                 class: Some(class),
             });
         }
+    }
+
+    /// One operand of a binary arithmetic operator, beside the other.
+    fn refused_in_arithmetic(
+        &self,
+        hir: &FileHir,
+        operator: phrost_hir::body::ArithmeticOp,
+        operand: phrost_hir::ExprId,
+        other: phrost_hir::ExprId,
+        out: &mut Vec<ImpossibleUse>,
+    ) {
+        let beside = (operator == phrost_hir::body::ArithmeticOp::Add).then_some(other);
+        self.refused_operand(hir, operand, beside, out);
+    }
+
+    /// An array or an object where PHP throws `Unsupported operand types` -- run against 8.6.1 for
+    /// every operator here, `++`/`--` (`Cannot increment array`) and a sign included.
+    ///
+    /// `beside` is the other operand of a `+`, which joins two arrays: there an array is refused
+    /// only beside a value that is certainly no array, and no object either -- that one is refused
+    /// on its own, and one mistake is one finding. A plain local only, for the reason
+    /// [`Self::kind_of`] gives, and one that cannot be null: `null + 1` is `1`, and a value that may
+    /// be either is not certain.
+    fn refused_operand(
+        &self,
+        hir: &FileHir,
+        operand: phrost_hir::ExprId,
+        beside: Option<phrost_hir::ExprId>,
+        out: &mut Vec<ImpossibleUse>,
+    ) {
+        if !matches!(hir.expr(operand), ExprData::Variable { .. }) {
+            return;
+        }
+        let at = hir.expr(operand).range().start();
+        let Some(path) = phrost_body::value_path_of(hir, operand) else {
+            return;
+        };
+        let Some(held) = self.resolve_path(at, hir, &path, FOLLOW_LIMIT) else {
+            return;
+        };
+        if self.null_reach_of(hir, &held) != crate::references::SentinelReach::Impossible {
+            return;
+        }
+        let class = match self.kind_of_held(hir, &held) {
+            Some(BuiltinTy::Array) => {
+                if let Some(other) = beside
+                    && !self.certainly_a_scalar(hir, other)
+                {
+                    return;
+                }
+                None
+            }
+            Some(BuiltinTy::Object) => {
+                let Some(class) = self.class_of_held(at, hir, &held) else {
+                    return;
+                };
+                let name = class.as_str().trim_start_matches('\\');
+                if OVERLOADS_OPERATORS
+                    .iter()
+                    .any(|overloads| overloads.eq_ignore_ascii_case(name))
+                {
+                    return;
+                }
+                Some(class)
+            }
+            _ => return,
+        };
+        out.push(ImpossibleUse {
+            range: hir.expr(operand).range(),
+            kind: match class {
+                Some(_) => BuiltinTy::Object,
+                None => BuiltinTy::Array,
+            },
+            used: UsedAs::InArithmetic,
+            class,
+        });
+    }
+
+    /// Whether a value is certainly a scalar or a null -- what an array beside it under `+` cannot
+    /// join. Any expression, since a literal is the commonest thing written there.
+    fn certainly_a_scalar(&self, hir: &FileHir, expr: phrost_hir::ExprId) -> bool {
+        let Some(path) = phrost_body::value_path_of(hir, expr) else {
+            return false;
+        };
+        let at = hir.expr(expr).range().start();
+        let Some(held) = self.resolve_path(at, hir, &path, FOLLOW_LIMIT) else {
+            return false;
+        };
+        matches!(
+            self.kind_of_held(hir, &held),
+            Some(
+                BuiltinTy::Int
+                    | BuiltinTy::Float
+                    | BuiltinTy::String
+                    | BuiltinTy::Bool
+                    | BuiltinTy::True
+                    | BuiltinTy::False
+            )
+        ) && self.null_reach_of(hir, &held) == crate::references::SentinelReach::Impossible
+            || matches!(self.kind_of_held(hir, &held), Some(BuiltinTy::Null))
     }
 
     /// The builtin kind an expression certainly holds, if it certainly holds one.
@@ -239,8 +390,9 @@ impl IndexView<'_> {
 ///   second report would be about the first one's cause.
 fn refuses(used: UsedAs, kind: BuiltinTy) -> bool {
     match used {
-        // Objects only, asked of the class in `refused_object`.
-        UsedAs::Subscripted | UsedAs::AsAString => false,
+        // Objects only, asked of the class in `refused_object`; and arithmetic, which is
+        // `refused_operand`'s, since under `+` it depends on the other operand too.
+        UsedAs::Subscripted | UsedAs::AsAString | UsedAs::InArithmetic => false,
         // A string is callable -- `$f = 'strlen'; $f('ab')` -- and so is an array, because
         // `[$object, 'method']` is the other spelling PHP has always taken.
         UsedAs::Invoked => matches!(

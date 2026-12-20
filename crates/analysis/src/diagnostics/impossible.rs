@@ -30,6 +30,16 @@ impl Check for ImpossibleUse {
                     (UsedAs::AsAString, Some(class)) => format!(
                         "an object of {class} cannot be converted to a string: it declares no __toString"
                     ),
+                    (UsedAs::InArithmetic, Some(class)) => format!(
+                        "an object of {class} cannot be an operand of arithmetic: PHP throws `Unsupported operand types`"
+                    ),
+                    (UsedAs::InArithmetic, None) => format!(
+                        "{} cannot be an operand of arithmetic here: PHP throws `Unsupported operand types`",
+                        match found.kind {
+                            phrost_model::BuiltinTy::Array => "an array",
+                            _ => "this value",
+                        }
+                    ),
                     (UsedAs::Subscripted | UsedAs::AsAString, None) => continue,
                     (UsedAs::Invoked, None) => {
                         format!("a value of type {} is not callable", found.kind.as_str())

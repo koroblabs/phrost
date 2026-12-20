@@ -5939,3 +5939,25 @@ WordPress -81, Laravel -14, BookStack -4 `incompatible-argument`, every one samp
 -13 `possibly-null-argument` for the same reason. Left: one certain `array-to-string` on all six
 projects -- a Symfony test dummy whose property is `@var array` and is concatenated, true by its
 declaration. `check --jobs 1` on Symfony 17.1-17.6 s against 17.4-17.8 s before.
+
+## Arithmetic on an array or an object is `impossible-use`, from PHP's own table
+
+Asked of PHP 8.6.1 rather than of PHPStan's `binaryOp.invalid`: every operator, every kind of
+operand, and the result. An array is a `TypeError` under `-`, `*`, `/`, `**`, a sign and `++`/`--`
+(`Cannot increment array`), and under `+` beside anything but another array -- `null` included,
+`[1] + null` throws. An object is a `TypeError` everywhere, enums and `Closure` alike, because a
+class written in PHP cannot overload an operator; `GMP` can and does (`gmp_init(1) + 1` runs), and
+so do `BcMath\Number` and `FFI\CData`, which is why `mixed + int` was left unknown and why
+`Stringable`, the one interface among the three, is let through too. Two answers were not what a
+reader would guess: `'abc' + 1` is a `TypeError` too in 8.6 (it is not reported: a `string` is not
+known to be non-numeric), and `-$x` reports itself as `$x * int`.
+
+Certain only, the way every `impossible-use` is: a value that may be null (`null + 1` is `1`), a
+union, `mixed` and `iterable` are quiet, and a plain local only, for `kind_of`'s reason. `%`, the
+bitwise operators and the shifts refuse an array as well and are left out on purpose -- lowering
+folds them into one `int`-producing node beside `<=>`, which compares two arrays fine.
+
+Zero findings on all six projects and both applications, which is the expected answer for a line
+that throws on its first run -- nothing that has ever executed keeps one. What it is for is the
+buffer being typed, where `$total = $rows + 1` is the slip and the editor is the only place that can
+say so before the test does.
