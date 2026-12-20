@@ -163,6 +163,10 @@ impl TypeTable {
     }
 
     fn write(&self, out: &mut String, id: TypeId, how: &Spelling<'_>) {
+        if let Some(literal) = self.literal_of(id) {
+            out.push_str(&literal.render());
+            return;
+        }
         match self.get(id) {
             TypeRef::Builtin(builtin) => out.push_str(builtin.as_str()),
             TypeRef::Relative(relative) => match how.resolve(*relative) {

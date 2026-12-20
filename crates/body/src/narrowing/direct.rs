@@ -736,6 +736,24 @@ pub(crate) fn literal_array(hir: &FileHir, expr: ExprId) -> bool {
         })
 }
 
+/// Whether an expression is a string or int literal a reader may compare a literal type against:
+/// `'foo'`, `0`. The empty string is not among them -- `NotEmptyString` says that one -- and nor is an
+/// int written past what lowering keeps.
+pub(crate) fn scalar_literal(hir: &FileHir, expr: ExprId) -> bool {
+    match hir.expr(expr) {
+        ExprData::Literal {
+            kind: phrost_hir::body::LiteralKind::String,
+            ..
+        } => !is_empty_string(hir, expr),
+        ExprData::Literal {
+            kind: phrost_hir::body::LiteralKind::Int,
+            int,
+            ..
+        } => int.is_some(),
+        _ => false,
+    }
+}
+
 /// Whether an expression is the literal `''`, in either quoting.
 ///
 /// Read off the literal's length, since a body holds no text: two characters are the two quotes

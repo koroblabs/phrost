@@ -84,7 +84,7 @@ class Caller
 }
 "#,
         expect![[r#"
-            40:28-40:29 error [incompatible-argument] $item takes \App\Row, and this is int
+            40:28-40:29 error [incompatible-argument] $item takes \App\Row, and this is 1
             41:28-41:34 error [incompatible-argument] $item takes \App\Row, and this is Other
             44:31-44:37 error [incompatible-argument] $item takes \App\Row, and this is Other
         "#]],

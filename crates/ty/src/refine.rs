@@ -54,6 +54,11 @@ impl TypeTable {
         if self.narrows_the_builtin(native, doc) {
             return doc;
         }
+        // The same of every operand of a union: `@return 'auto'|'low'|'high'` beside `: string` is
+        // three values of the hint's kind, and the hint is every other value too.
+        if self.narrows_the_builtin_by_each(native, doc) {
+            return doc;
+        }
         if self.adds_to_the_class(native, doc) {
             return doc;
         }
@@ -113,6 +118,22 @@ impl TypeTable {
             })
     }
 
+    /// Whether a docblock union narrows a lone builtin hint operand by operand -- see
+    /// [`Self::narrows_the_builtin`]. A null the hint does not admit is a competing claim.
+    fn narrows_the_builtin_by_each(&self, native: TypeId, doc: TypeId) -> bool {
+        if !matches!(self.get(native), TypeRef::Builtin(_))
+            || !matches!(self.get(doc), TypeRef::Union(_))
+        {
+            return false;
+        }
+        let mut docs = Vec::new();
+        self.operands_of(doc, &mut docs);
+        docs.iter().all(|operand| match operand {
+            Operand::Type(id) => self.narrows_the_builtin(native, *id),
+            Operand::Null => false,
+        })
+    }
+
     /// A type's operands, flattened through unions and the `?` of a nullable.
     fn operands_of(&self, id: TypeId, out: &mut Vec<Operand>) {
         match self.get(id) {
@@ -136,12 +157,18 @@ impl TypeTable {
     /// value the hint admits but one, and a reader keeping the hint threw the claim away. That is
     /// also what makes the docblock the *contract*: a caller passing a plain `string` is reported,
     /// the way PHPStan reads the same pair.
+    ///
+    /// A literal is the narrowest of these, one value of the kind: `@return 0` beside `: int`, and
+    /// `''` or `'auto'` beside `: string`. See [`phrost_model::LiteralTy::narrows`].
     fn narrows_the_builtin(&self, native: TypeId, doc: TypeId) -> bool {
-        match (self.get(native), self.get(doc)) {
-            (TypeRef::Builtin(native), TypeRef::Builtin(doc)) => native
-                .string_rank()
-                .zip(doc.string_rank())
-                .is_some_and(|(native, doc)| doc > native),
+        let TypeRef::Builtin(native) = self.get(native) else {
+            return false;
+        };
+        if let Some(literal) = self.literal_of(doc) {
+            return literal.narrows(*native);
+        }
+        match self.get(doc) {
+            TypeRef::Builtin(doc) => native.narrowed_by(*doc),
             _ => false,
         }
     }

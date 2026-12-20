@@ -38,9 +38,9 @@ class Names {}
               property $lowered: non-empty-string  public @ 6:41-6:49
               property $numeric: string  public @ 7:29-7:37
               property $lowercase: string  public @ 8:31-8:41
-              property $status: non-falsy-string|non-falsy-string  public @ 9:29-9:36
-              property $empty: string  public @ 10:17-10:23
-              property $zero: non-empty-string  public @ 11:18-11:23
+              property $status: 'draft'|'sent'  public @ 9:29-9:36
+              property $empty: ''  public @ 10:17-10:23
+              property $zero: '0'  public @ 11:18-11:23
               property $class: class-string  public @ 12:27-12:33
         "#]],
     );
@@ -150,4 +150,40 @@ function build(string $s, int $i): void
                     string @ 12:11-12:13
         "#]],
     );
+}
+
+/// A dependency is lowered declarations-only, and there a value written inside a shape's field is
+/// folded into the refinement its text holds, while one written at the top of a parameter is kept.
+/// The project's own code keeps both. An SDK that lists an enumeration in every field of ten
+/// thousand request shapes otherwise makes each shape a type of its own.
+#[test]
+fn a_dependency_folds_the_values_inside_a_shape_and_keeps_the_rest() {
+    let text = r#"<?php
+/**
+ * @property array{mode?: 'fast'|'slow', size: 1|2} $options
+ * @property 'up'|'down' $direction
+ */
+class Request {}
+"#;
+    let mut interner = phrost_model::Interner::new();
+    let render = |interner: &mut phrost_model::Interner, bodies: bool| {
+        let file = phrost_model::FileId::from_raw(0);
+        let attributes = crate::KeyedAttributes::default();
+        let lowered = match bodies {
+            true => crate::lower_text_with_bodies(interner, file, text, &attributes),
+            false => crate::lower_text(interner, file, text, &attributes),
+        };
+        phrost_hir::render::render_file_hir(&lowered.hir, &phrost_model::LineIndex::new(text))
+    };
+    let dependency = render(&mut interner, false);
+    let project = render(&mut interner, true);
+    expect![[r#"
+        class Request @ 6:7-6:14  [doc]
+          property $options: array{mode?: non-falsy-string|non-falsy-string, size: int|int}  public @ 3:53-3:61
+          property $direction: 'up'|'down'  public @ 4:26-4:36
+        --
+        class Request @ 6:7-6:14  [doc]
+          property $options: array{mode?: 'fast'|'slow', size: 1|2}  public @ 3:53-3:61
+          property $direction: 'up'|'down'  public @ 4:26-4:36
+    "#]].assert_eq(&format!("{dependency}--\n{project}"));
 }

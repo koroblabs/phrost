@@ -30,6 +30,19 @@ pub(crate) struct Lowerer<'a, 'p> {
     /// Off for indexing: the skeleton covers every file in the project, and a body is both much
     /// larger than its declaration and never read to answer a cross-file question.
     pub(crate) lower_bodies: bool,
+    /// Whether a value written in a shape's field -- `array{type: 'sea'|'road'}` -- is kept as that
+    /// value, or folded into the refinement its text holds as every value was before values were
+    /// kept.
+    ///
+    /// Off for the declarations-only path, which is what a dependency is lowered through. AWS's SDK
+    /// writes a `@phpstan-method` shape for each of some ten thousand operations, their fields
+    /// listing enumerations: kept, every list is a type of its own and the shapes stop being shared
+    /// -- 72 thousand distinct types became 106 thousand on the reference project, 6.3 MB of index
+    /// for a vendor directory nobody calls with a literal array. A value written at the top of a
+    /// parameter or a return is kept everywhere, since that is the one a literal argument meets.
+    pub(crate) values_in_shapes: bool,
+    /// How many shape fields deep the docblock type being lowered is.
+    pub(crate) shape_depth: u32,
     /// The name reference each attribute's name was recorded as, by the start of that name.
     ///
     /// An attribute is written in a declaration and read as a call, and the two passes see it from
@@ -111,6 +124,8 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             current_namespace: None,
             name_ref_paths: Vec::new(),
             lower_bodies: false,
+            values_in_shapes: true,
+            shape_depth: 0,
             attribute_refs: Vec::new(),
             saw_yield: false,
             keyed_attributes,
@@ -162,6 +177,12 @@ impl<'a, 'p> Lowerer<'a, 'p> {
     /// Also lower statement bodies. For open buffers.
     pub(crate) fn with_bodies(mut self) -> Self {
         self.lower_bodies = true;
+        self
+    }
+
+    /// Fold a value written in a shape's field into its kind -- see [`Self::values_in_shapes`].
+    pub(crate) fn without_values_in_shapes(mut self) -> Self {
+        self.values_in_shapes = false;
         self
     }
 

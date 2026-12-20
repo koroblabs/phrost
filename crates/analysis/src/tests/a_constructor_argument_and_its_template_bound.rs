@@ -39,7 +39,7 @@ function go(): void
 }
 "#,
         expect![[r#"
-            21:20-21:21 error [incompatible-argument] $items takes array, and this is int
+            21:20-21:21 error [incompatible-argument] $items takes array, and this is 1
         "#]],
     );
 }

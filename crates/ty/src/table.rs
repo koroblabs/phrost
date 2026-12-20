@@ -1,4 +1,4 @@
-use phrost_model::{BuiltinTy, Name, RelativeTy};
+use phrost_model::{BuiltinTy, LiteralTy, Name, RelativeTy};
 use rustc_hash::FxHashMap;
 
 use crate::type_ref::TypeRef;
@@ -95,6 +95,14 @@ pub struct TypeTable {
     /// Backing storage for every union and intersection operand list.
     list_items: Vec<TypeId>,
     by_list: FxHashMap<Box<[TypeId]>, TypeList>,
+    /// The types that are one value -- `'asc'`, `0` -- each its own id, whose node in
+    /// [`Self::nodes`] is the builtin of the value's kind.
+    ///
+    /// The same bargain the file's own tree makes (`FileHir::literal_type`): every reader that does
+    /// not ask which value reads the kind it always read, and only a comparison looks here. They
+    /// are kept out of `by_node`, so asking for the plain builtin never answers with a literal.
+    literals: FxHashMap<TypeId, LiteralTy>,
+    by_literal: FxHashMap<LiteralTy, TypeId>,
 }
 
 impl lspkit_memsize::MemSize for TypeTable {
@@ -108,6 +116,8 @@ impl lspkit_memsize::MemSize for TypeTable {
             + lspkit_memsize::vec_flat(&self.list_items)
             + lspkit_memsize::table::<TypeRef, TypeId>(self.by_node.len())
             + lspkit_memsize::table::<Box<[TypeId]>, TypeList>(self.by_list.len())
+            + lspkit_memsize::table::<TypeId, LiteralTy>(self.literals.len())
+            + lspkit_memsize::table::<LiteralTy, TypeId>(self.by_literal.len())
             + self
                 .by_list
                 .keys()
@@ -135,15 +145,34 @@ impl TypeTable {
         &self.list_items
     }
 
+    /// The values standing as types, by id -- for writing the table to a cache beside
+    /// [`Self::nodes`].
+    pub fn literals(&self) -> impl Iterator<Item = (TypeId, &LiteralTy)> {
+        self.literals.iter().map(|(id, literal)| (*id, literal))
+    }
+
     /// Rebuilds a table from what [`Self::nodes`] and [`Self::list_items`] gave.
     ///
     /// The lookup maps are derived rather than stored: they are the same information a second time,
     /// and one copy of a fact cannot disagree with itself. Ids survive because the nodes go back in
     /// the order they came out.
-    pub fn from_parts(nodes: Vec<TypeRef>, list_items: Vec<TypeId>) -> Self {
+    pub fn from_parts(
+        nodes: Vec<TypeRef>,
+        list_items: Vec<TypeId>,
+        literals: Vec<(TypeId, LiteralTy)>,
+    ) -> Self {
+        let literals: FxHashMap<TypeId, LiteralTy> = literals.into_iter().collect();
+        let by_literal = literals
+            .iter()
+            .map(|(id, literal)| (literal.clone(), *id))
+            .collect();
         let mut by_node = FxHashMap::default();
         for (index, node) in nodes.iter().enumerate() {
-            by_node.insert(node.clone(), TypeId::at(index));
+            let id = TypeId::at(index);
+            // A literal's node is its kind's builtin, and the plain builtin is its own id.
+            if !literals.contains_key(&id) {
+                by_node.insert(node.clone(), id);
+            }
         }
 
         let mut by_list = FxHashMap::default();
@@ -168,11 +197,34 @@ impl TypeTable {
             by_node,
             list_items,
             by_list,
+            literals,
+            by_literal,
         }
     }
 
     pub fn builtin(&mut self, builtin: BuiltinTy) -> TypeId {
         self.intern(TypeRef::Builtin(builtin))
+    }
+
+    /// Interns one value standing as a type. A string's text is expected interned by the caller,
+    /// as a class name is.
+    pub fn literal(&mut self, literal: LiteralTy) -> TypeId {
+        if let Some(&id) = self.by_literal.get(&literal) {
+            return id;
+        }
+        let id = TypeId::at(self.nodes.len());
+        self.nodes.push(TypeRef::Builtin(literal.kind()));
+        self.literals.insert(id, literal.clone());
+        self.by_literal.insert(literal, id);
+        id
+    }
+
+    /// The value a type is, when it is one -- see [`Self::literals`].
+    pub fn literal_of(&self, id: TypeId) -> Option<&LiteralTy> {
+        match self.literals.is_empty() {
+            true => None,
+            false => self.literals.get(&id),
+        }
     }
 
     pub fn relative(&mut self, relative: RelativeTy) -> TypeId {
@@ -262,6 +314,7 @@ impl TypeTable {
 
         self.fold_bool(&mut flat);
         self.fold_strings(&mut flat);
+        self.fold_int_literals(&mut flat);
         self.fold_refined_arguments(&mut flat);
         self.fold_non_empty(&mut flat);
         let inner = self.composite(&flat, TypeRef::Union);
@@ -269,6 +322,20 @@ impl TypeTable {
             true => self.nullable(inner),
             false => inner,
         }
+    }
+
+    /// `int|0` is `int`: beside the kind it is one value of, a literal says nothing more. A union of
+    /// int literals alone -- `0|1|2` -- is kept, which is the one thing it says.
+    fn fold_int_literals(&self, flat: &mut Vec<TypeId>) {
+        let int =
+            |table: &Self, id: TypeId| matches!(table.get(id), TypeRef::Builtin(BuiltinTy::Int));
+        if !flat
+            .iter()
+            .any(|&id| int(self, id) && self.literal_of(id).is_none())
+        {
+            return;
+        }
+        flat.retain(|&id| !(int(self, id) && self.literal_of(id).is_some()));
     }
 
     /// `non-empty-list<K>|list<K>` is `list<K>`: the non-empty array is one of the arrays the other
@@ -352,6 +419,10 @@ impl TypeTable {
     /// whose two branches are `non-empty-string` and `string` renders as both, and a reader taking
     /// the union apart judges the refined half on its own. In place of the first, as the boolean
     /// fold does.
+    ///
+    /// A union of literals alone is kept: `'asc'|'desc'` says which two values, and folded it would
+    /// say only that neither is empty. Beside a string that is not a literal, a literal is one more
+    /// value of that string's kind -- `non-empty-string|''` is `string` -- and folds with it.
     fn fold_strings(&mut self, flat: &mut Vec<TypeId>) {
         let string = |table: &Self, id: TypeId| match table.get(id) {
             TypeRef::Builtin(kind) if kind.is_string() => Some(*kind),
@@ -359,13 +430,15 @@ impl TypeTable {
         };
         let mut joined: Option<BuiltinTy> = None;
         let mut strings = 0;
+        let mut unstated = false;
         for &id in flat.iter() {
             if let Some(kind) = string(self, id) {
                 strings += 1;
+                unstated |= self.literal_of(id).is_none();
                 joined = Some(joined.map_or(kind, |seen| seen.string_join(kind).unwrap_or(seen)));
             }
         }
-        let Some(joined) = joined.filter(|_| strings > 1) else {
+        let Some(joined) = joined.filter(|_| strings > 1 && unstated) else {
             return;
         };
         let joined = self.builtin(joined);
@@ -679,6 +752,31 @@ mod tests {
 
         assert_eq!(first, second);
         assert_eq!(types.len(), 1);
+    }
+
+    #[test]
+    fn a_union_of_values_keeps_them_and_a_value_beside_its_kind_folds_into_it() {
+        // `'sea'|'road'` says which two strings; folded it would say only that neither is empty.
+        // Beside a plain kind a value adds nothing: `non-empty-string|''` is every string, and
+        // `int|3` every int.
+        let mut interner = phrost_model::Interner::default();
+        let mut types = TypeTable::new();
+        let sea = types.literal(LiteralTy::String(interner.name("sea")));
+        let road = types.literal(LiteralTy::String(interner.name("road")));
+        let empty = types.literal(LiteralTy::String(interner.name("")));
+        let three = types.literal(LiteralTy::Int(3));
+        let non_empty = types.builtin(BuiltinTy::NonEmptyString);
+        let int = types.builtin(BuiltinTy::Int);
+
+        let both = types.union(&[sea, road]);
+        assert_eq!(types.render(both), "'sea'|'road'");
+        let every = types.union(&[non_empty, empty]);
+        assert_eq!(types.render(every), "string");
+        let any = types.union(&[int, three]);
+        assert_eq!(types.render(any), "int");
+        // A value is its own id, so the plain kind is never answered with one.
+        assert_ne!(types.builtin(BuiltinTy::Int), three);
+        assert_eq!(types.get(three), &TypeRef::Builtin(BuiltinTy::Int));
     }
 
     #[test]

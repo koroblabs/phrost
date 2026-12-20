@@ -9,7 +9,7 @@
 use mago_phpdoc_syntax::cst::r#type::{ReferenceKind, Type};
 use mago_span::HasSpan as _;
 use phrost_hir::{NameAnchor, NameRefData, TypeRefData, TypeRefId};
-use phrost_model::{BuiltinTy, RelativeTy, TextRange};
+use phrost_model::{BuiltinTy, LiteralTy, RelativeTy, TextRange};
 
 use crate::lowerer::Lowerer;
 
@@ -17,6 +17,12 @@ use super::type_alias::TypeAliasTable;
 use super::{shift, slice};
 
 impl Lowerer<'_, '_> {
+    /// Whether a value written here is folded into its kind rather than kept -- see
+    /// `Lowerer::values_in_shapes`.
+    fn folds_values(&self) -> bool {
+        !self.values_in_shapes && self.shape_depth > 0
+    }
+
     /// The fields of a shape -- an array's or an object's -- each lowered to a
     /// [`TypeRefData::ShapeField`]. A field whose key or type does not lower is left out, which the
     /// caller reads as the shape being open.
@@ -67,7 +73,10 @@ impl Lowerer<'_, '_> {
                     (key, false)
                 }
             };
-            let Some(ty) = self.lower_doc_type(field.value, base, text, aliases) else {
+            self.shape_depth += 1;
+            let ty = self.lower_doc_type(field.value, base, text, aliases);
+            self.shape_depth -= 1;
+            let Some(ty) = ty else {
                 continue;
             };
             fields.push(self.builder.add_type_ref(TypeRefData::ShapeField {
@@ -309,7 +318,6 @@ impl Lowerer<'_, '_> {
             | Type::NonPositiveInt(_)
             | Type::NonNegativeInt(_)
             | Type::NonZeroInt(_)
-            | Type::LiteralInt(_)
             | Type::UnspecifiedLiteralInt(_)
             | Type::IntRange(_)
             | Type::IntMask(_)
@@ -339,10 +347,39 @@ impl Lowerer<'_, '_> {
             Type::TruthyString(_) | Type::NonFalsyString(_) => {
                 TypeRefData::Builtin(BuiltinTy::NonFalsyString)
             }
-            // A literal names its own text, and the text says which of the three it is.
-            Type::LiteralString(literal) => {
+            // A literal is one value, kept as that value: the node is the refinement its text holds,
+            // and which text is beside it for the comparisons that ask -- see
+            // `FileHirBuilder::add_literal_type_ref`. Text that is not UTF-8 cannot be compared
+            // against what a body writes, and keeps the refinement alone.
+            Type::LiteralString(literal) if self.folds_values() => {
                 TypeRefData::Builtin(BuiltinTy::string_holding(literal.value))
             }
+            Type::LiteralInt(_) if self.folds_values() => TypeRefData::Builtin(BuiltinTy::Int),
+            Type::LiteralString(literal) => match std::str::from_utf8(literal.value) {
+                Ok(value) => {
+                    let value = self.interner.name(value);
+                    return Some(self.builder.add_literal_type_ref(LiteralTy::String(value)));
+                }
+                Err(_) => TypeRefData::Builtin(BuiltinTy::string_holding(literal.value)),
+            },
+            Type::LiteralInt(literal) => match i64::try_from(literal.value) {
+                Ok(value) => return Some(self.builder.add_literal_type_ref(LiteralTy::Int(value))),
+                Err(_) => TypeRefData::Builtin(BuiltinTy::Int),
+            },
+            // `-1`, which a docblock writes as a minus in front of a number. Anything else negated
+            // is not a type PHP has.
+            Type::Negated(negated) => match negated.operand {
+                Type::LiteralInt(_) if self.folds_values() => TypeRefData::Builtin(BuiltinTy::Int),
+                Type::LiteralInt(literal) => {
+                    match i64::try_from(literal.value).ok().and_then(i64::checked_neg) {
+                        Some(value) => {
+                            return Some(self.builder.add_literal_type_ref(LiteralTy::Int(value)));
+                        }
+                        None => TypeRefData::Builtin(BuiltinTy::Int),
+                    }
+                }
+                _ => return None,
+            },
             Type::String(_)
             | Type::NumericString(_)
             | Type::LowercaseString(_)

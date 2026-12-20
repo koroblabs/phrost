@@ -208,11 +208,31 @@ fn says_which_object(hir: &crate::FileHir, id: TypeRefId) -> bool {
 /// Whether a written docblock type is the hint's builtin with what it holds narrowed -- a
 /// `non-empty-string` beside a `string`.
 fn narrows_the_builtin(hir: &crate::FileHir, native: TypeRefId, doc: TypeRefId) -> bool {
-    match (hir.type_ref(native), hir.type_ref(doc)) {
-        (TypeRefData::Builtin(native), TypeRefData::Builtin(doc)) => native
-            .string_rank()
-            .zip(doc.string_rank())
-            .is_some_and(|(native, doc)| doc > native),
+    let TypeRefData::Builtin(native) = hir.type_ref(native) else {
+        return false;
+    };
+    if let Some(literal) = hir.literal_type(doc) {
+        return literal.narrows(*native);
+    }
+    match hir.type_ref(doc) {
+        TypeRefData::Builtin(doc) => native.narrowed_by(*doc),
+        // Operand by operand: `@param 'asc'|'desc' $dir` beside `string $dir`. A null the hint does
+        // not admit is a competing claim.
+        TypeRefData::Union(parts) => hir
+            .type_ref_list(*parts)
+            .iter()
+            .all(|&part| narrows_the_builtin_operand(hir, *native, part)),
+        _ => false,
+    }
+}
+
+/// One operand of a docblock union against a lone builtin hint -- see [`narrows_the_builtin`].
+fn narrows_the_builtin_operand(hir: &crate::FileHir, native: BuiltinTy, doc: TypeRefId) -> bool {
+    if let Some(literal) = hir.literal_type(doc) {
+        return literal.narrows(native);
+    }
+    match hir.type_ref(doc) {
+        TypeRefData::Builtin(doc) => native.narrowed_by(*doc),
         _ => false,
     }
 }

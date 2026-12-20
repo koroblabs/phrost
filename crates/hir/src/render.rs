@@ -516,6 +516,9 @@ impl Renderer<'_> {
     }
 
     fn type_ref(&self, id: TypeRefId) -> String {
+        if let Some(literal) = self.hir.literal_type(id) {
+            return literal.render();
+        }
         match self.hir.type_ref(id) {
             TypeRefData::Builtin(builtin) => builtin.as_str().to_owned(),
             TypeRefData::Relative(relative) => self

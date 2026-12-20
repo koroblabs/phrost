@@ -22,6 +22,7 @@ mod comparison;
 mod direct;
 mod flags;
 mod passed;
+mod past_a_switch;
 mod predicates;
 mod proved;
 mod when;
@@ -236,6 +237,11 @@ impl Scope {
 
         // A guard in the same expression as the use. Checked before the leaving-guard case below so
         // that the position comparison there ranks the two, rather than order of arrival.
+        //
+        // Several over one span about one subject all hold at once -- the `default` of a `match`
+        // is past every value above it -- so each is read about what the one before it left, as a
+        // chain of leaving `elseif`s is, rather than the last replacing the rest.
+        let mut composing: Option<(phrost_model::TextRange, ExprId)> = None;
         for guard in facts.operand_guards_at(self.body(), offset) {
             let range = hir.expr(guard.condition).range();
             let at = range.start();
@@ -250,7 +256,14 @@ impl Scope {
                     .as_ref()
                     .is_none_or(|(previous, _)| *previous <= range.end())
             {
+                let proved = match (&found, composing) {
+                    (Some((_, before)), Some(span)) if span == (guard.over, guard.condition) => {
+                        proved.about(before.clone())
+                    }
+                    _ => proved,
+                };
                 found = Some((range.end(), ValuePath::of(proved.root(at))));
+                composing = Some((guard.over, guard.condition));
             }
         }
 
@@ -514,6 +527,10 @@ impl Scope {
 
         if let Some((at, proved)) = self.proved_by_a_loop_exit(hir, statement, subject, asserts) {
             return Some((at, range.end(), proved));
+        }
+
+        if let Some(proved) = self.proved_past_a_switch(hir, statement, subject, never) {
+            return Some((range.start(), range.end(), proved));
         }
 
         let StmtData::If {

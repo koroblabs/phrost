@@ -35,6 +35,14 @@ pub struct FileHir {
     params: Arena<ParamId, ParamData>,
     hooks: Arena<HookId, HookData>,
     type_refs: Arena<TypeRefId, TypeRefData>,
+    /// Which written types are one value -- `'asc'`, `0` -- and which value, by id, in id order.
+    ///
+    /// Beside the arena rather than a node kind of its own, and that is the design: the node itself
+    /// is the [`TypeRefData::Builtin`] of the value's kind, so every reader that does not ask which
+    /// value reads exactly what it read before literals were kept, and only a reader that asks --
+    /// a comparison, a renderer -- looks here. A new node kind would have reached the hundred-odd
+    /// readers matching `Builtin` as "something else", each a silent change.
+    literal_types: Vec<(TypeRefId, phrost_model::LiteralTy)>,
     name_refs: Arena<NameRefId, NameRefData>,
     docblocks: Arena<DocblockId, DocblockData>,
     trait_adaptations: Arena<TraitAdaptationId, TraitAdaptationData>,
@@ -387,6 +395,15 @@ impl FileHir {
         &self.type_refs[id]
     }
 
+    /// The value a written type is, when it is one -- see [`Self::literal_types`].
+    pub fn literal_type(&self, id: TypeRefId) -> Option<&phrost_model::LiteralTy> {
+        let at = self
+            .literal_types
+            .binary_search_by_key(&id, |(written, _)| *written)
+            .ok()?;
+        Some(&self.literal_types[at].1)
+    }
+
     pub fn name_ref(&self, id: NameRefId) -> &NameRefData {
         &self.name_refs[id]
     }
@@ -567,6 +584,7 @@ impl FileHirBuilder {
                 params: Arena::new(),
                 hooks: Arena::new(),
                 type_refs: Arena::new(),
+                literal_types: Vec::new(),
                 name_refs: Arena::new(),
                 docblocks: Arena::new(),
                 trait_adaptations: Arena::new(),
@@ -665,6 +683,18 @@ impl FileHirBuilder {
 
     pub fn add_type_ref(&mut self, data: TypeRefData) -> TypeRefId {
         self.hir.type_refs.alloc(data)
+    }
+
+    /// Adds one value as a type: the node is the builtin of its kind, and the value is kept beside
+    /// it -- see [`FileHir::literal_type`].
+    pub fn add_literal_type_ref(&mut self, literal: phrost_model::LiteralTy) -> TypeRefId {
+        let id = self
+            .hir
+            .type_refs
+            .alloc(TypeRefData::Builtin(literal.kind()));
+        // Ids are handed out in order, so pushing keeps the list sorted for the lookup.
+        self.hir.literal_types.push((id, literal));
+        id
     }
 
     /// Reads back a type reference already added, for a decision that depends on its shape.

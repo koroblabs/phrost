@@ -621,6 +621,7 @@ pub(crate) fn visit_guarding_operands(
             // the literal, since any other subject compares values rather than testing conditions.
             ExprData::Match { subject, arms, .. } => {
                 let Some(matched) = literal_bool(hir, *subject) else {
+                    match_value_guards(hir, *subject, *arms, offset, visit);
                     return;
                 };
                 let list = hir.match_arm_list(*arms);
@@ -645,6 +646,52 @@ pub(crate) fn visit_guarding_operands(
             _ => {}
         }
     });
+}
+
+/// Any other `match` compares the subject with each value: an arm is reached with every value
+/// above it failed -- every other arm's, for `default` -- from its first value on, and its body
+/// with its one value matched. The walk `BodyFacts::match_value_guards` is checked against.
+#[cfg(test)]
+fn match_value_guards(
+    hir: &FileHir,
+    subject: ExprId,
+    arms: IdSlice<phrost_hir::MatchArmId>,
+    offset: TextSize,
+    visit: &mut impl FnMut(&FileHir, ExprId, bool),
+) {
+    let list = hir.match_arm_list(arms);
+    let values: usize = list
+        .iter()
+        .map(|&arm| hir.expr_list(hir.match_arm(arm).conditions).len())
+        .sum();
+    for (index, &arm) in list.iter().enumerate() {
+        let data = hir.match_arm(arm);
+        let body = hir.expr(data.body).range();
+        let reached = hir
+            .expr_list(data.conditions)
+            .first()
+            .map_or(body, |&first| {
+                phrost_model::TextRange::new(hir.expr(first).range().start(), body.end())
+            });
+        if values <= 16 && reached.contains_inclusive(offset) {
+            let failed: Vec<_> = match data.conditions.is_empty() {
+                true => list
+                    .iter()
+                    .filter(|&&other| other != arm)
+                    .copied()
+                    .collect(),
+                false => list[..index].to_vec(),
+            };
+            for other in failed {
+                for _ in hir.expr_list(hir.match_arm(other).conditions) {
+                    visit(hir, subject, false);
+                }
+            }
+        }
+        if body.contains_inclusive(offset) && hir.expr_list(data.conditions).len() == 1 {
+            visit(hir, subject, true);
+        }
+    }
 }
 
 /// The `true` or `false` a `match` subject was written as, and nothing else.

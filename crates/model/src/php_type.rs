@@ -156,6 +156,14 @@ impl BuiltinTy {
         }
     }
 
+    /// Whether a docblock writing `doc` beside a hint of `self` narrows it: `non-empty-string`
+    /// beside `string`. Asked by both spellings of a declaration -- see [`LiteralTy::narrows`].
+    pub fn narrowed_by(self, doc: Self) -> bool {
+        self.string_rank()
+            .zip(doc.string_rank())
+            .is_some_and(|(native, doc)| doc > native)
+    }
+
     /// What two pieces joined by `.` hold: the more of the two, since the result holds both and
     /// joining never empties a string nor shortens one to `'0'`. The dual of
     /// [`Self::string_join`], which is what *one of* two strings holds. Anything that is not a
@@ -208,6 +216,57 @@ impl BuiltinTy {
     /// and `?void` / `?never` / `?mixed` are types nothing constructs a nullable of.
     pub fn takes_a_question_mark(self) -> bool {
         !matches!(self, Self::True | Self::False)
+    }
+}
+
+/// One value standing as a type: `'asc'`, `0`, `-1` -- what a docblock writes when only a few values
+/// of a kind are allowed, as in `'asc'|'desc'`.
+///
+/// A value of its kind to every question but the one about which value it is, which is the one
+/// question a comparison against it answers: after `$dir === 'asc'` has been refused, `'asc'|'desc'`
+/// is `'desc'`, as it is when PHP runs the code. Every reader that does not ask which value reads it
+/// as [`Self::kind`], the refinement of its kind it is.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum LiteralTy {
+    /// The text, exactly, quotes taken off and escapes resolved.
+    String(phrost_intern::Name),
+    Int(i64),
+}
+
+impl LiteralTy {
+    /// The type every reader that does not ask *which* value takes it as: the string refinement its
+    /// text holds, or `int`.
+    pub fn kind(&self) -> BuiltinTy {
+        match self {
+            Self::String(text) => BuiltinTy::string_holding(text.as_str().as_bytes()),
+            Self::Int(_) => BuiltinTy::Int,
+        }
+    }
+
+    /// Whether a docblock writing this value beside a hint of `native` narrows it rather than
+    /// competing with it: `'auto'` beside `string`, `0` beside `int`. The rule both spellings of a
+    /// declaration ask -- `refined_type_ref` over a written type and `TypeTable::refined` over an
+    /// interned one -- so that it lives here once.
+    pub fn narrows(&self, native: BuiltinTy) -> bool {
+        match self {
+            Self::String(_) => native
+                .string_rank()
+                .is_some_and(|rank| rank <= self.kind().string_rank().unwrap_or(0)),
+            Self::Int(_) => native == BuiltinTy::Int,
+        }
+    }
+
+    /// As a docblock writes it: `'asc'`, with a quote or a backslash inside escaped, or `-1`.
+    pub fn render(&self) -> String {
+        match self {
+            Self::String(text) => {
+                format!(
+                    "'{}'",
+                    text.as_str().replace('\\', "\\\\").replace('\'', "\\'")
+                )
+            }
+            Self::Int(value) => value.to_string(),
+        }
     }
 }
 

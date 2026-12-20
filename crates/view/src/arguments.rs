@@ -771,18 +771,22 @@ impl IndexView<'_> {
                         None => continue,
                     },
                     // What was passed, null included: the judgement set the null aside, the message
-                    // describes the value.
-                    given: self
-                        .render_held(
-                            argument.range.start(),
-                            hir,
-                            match argument.spread {
-                                true => &judged,
-                                false => &given,
-                            },
-                            Naming::Short,
-                        )
-                        .unwrap_or_else(|| "a value of another type".to_owned()),
+                    // describes the value. A literal refused for being none of the values the
+                    // parameter lists is that value, and its kind is not the difference.
+                    given: match self.literal_value(hir, argument.value) {
+                        Some(value) if !argument.spread => value.render(),
+                        _ => self
+                            .render_held(
+                                argument.range.start(),
+                                hir,
+                                match argument.spread {
+                                    true => &judged,
+                                    false => &given,
+                                },
+                                Naming::Short,
+                            )
+                            .unwrap_or_else(|| "a value of another type".to_owned()),
+                    },
                     spread: argument.spread,
                     widen_with: widen_with.filter(|_| widen_tag_of.is_some()),
                     widen_tag_of,

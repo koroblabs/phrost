@@ -81,6 +81,7 @@ mod iteration;
 mod key_kinds;
 mod keys;
 mod literal_returns;
+mod literal_values;
 mod locals;
 mod location;
 mod merged_records;

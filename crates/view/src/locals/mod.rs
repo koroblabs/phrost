@@ -22,7 +22,7 @@ mod catalog_keys;
 mod constants;
 mod engine;
 mod filled;
-mod identity;
+pub(crate) mod identity;
 mod loose_equality;
 mod membership;
 mod method_return;

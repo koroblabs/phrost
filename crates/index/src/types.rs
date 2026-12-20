@@ -21,6 +21,16 @@ impl TypeLowerer<'_> {
     pub(crate) fn lower(&mut self, id: TypeRefId) -> TypeId {
         // Copied out so the borrow of the tree is independent of the mutable borrow of `self`.
         let hir = self.hir;
+        // A value standing as a type keeps its value: the text into the project's interner, so one
+        // literal written in a thousand files is one allocation, as a class name is.
+        if let Some(literal) = hir.literal_type(id) {
+            return self.types.literal(match literal {
+                phrost_model::LiteralTy::String(text) => {
+                    phrost_model::LiteralTy::String(self.interner.name(text.as_str()))
+                }
+                phrost_model::LiteralTy::Int(value) => phrost_model::LiteralTy::Int(*value),
+            });
+        }
         match hir.type_ref(id) {
             TypeRefData::Builtin(builtin) => self.types.builtin(*builtin),
             TypeRefData::Relative(relative) => self.types.relative(*relative),

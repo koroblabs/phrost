@@ -96,7 +96,11 @@ pub fn lower_text(
     let session = ParseSession::new();
     let parsed = session.parse(text);
     LoweredFile {
-        hir: lowerer::Lowerer::new(interner, file, &parsed, attributes).run(),
+        // A value written inside a shape is folded into its kind here, since this is what a
+        // dependency is lowered through -- see `Lowerer::values_in_shapes`.
+        hir: lowerer::Lowerer::new(interner, file, &parsed, attributes)
+            .without_values_in_shapes()
+            .run(),
         // What the parser could not read and nothing more: this is the indexing path, which shows
         // nobody a file's errors, and what PHP refuses of a tree is the expensive half to work out.
         // A buffer somebody reads is lowered with its bodies, and that path asks for all of it.

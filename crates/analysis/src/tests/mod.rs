@@ -352,6 +352,7 @@ mod unimplemented;
 mod unreachable_code;
 mod untyped_class_constants;
 mod unused;
+mod values_a_declaration_lists;
 mod variable_hover;
 mod variables;
 mod visibility;

@@ -62,7 +62,7 @@ class Caller
 "#,
         expect![[r#"
             14:12-14:28 warning [doc-undefined-type] Undefined type App\NoSuchThing in a docblock
-            31:14-31:15 error [incompatible-argument] $row takes \App\Row, and this is int
+            31:14-31:15 error [incompatible-argument] $row takes \App\Row, and this is 1
         "#]],
     );
 }

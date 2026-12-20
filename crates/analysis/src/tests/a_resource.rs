@@ -71,7 +71,7 @@ function run(Streams $streams): void
 "#
         ),
         expect![[r#"
-            5:21-5:35 error [incompatible-argument] $stream takes resource, and this is string
+            5:21-5:35 error [incompatible-argument] $stream takes resource, and this is 'not a stream'
         "#]],
     );
 }

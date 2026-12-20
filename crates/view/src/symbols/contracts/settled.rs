@@ -72,7 +72,7 @@ impl IndexView<'_> {
                 if rest.is_empty() {
                     return Some(Held::Builtin(BuiltinTy::Null));
                 }
-                let joined = Self::one_of(rest);
+                let joined = Self::one_of(self.values_beside_their_kind(at.hir, rest));
                 Some(match nullable {
                     true => Self::nullable(joined),
                     false => joined,

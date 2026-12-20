@@ -10,7 +10,7 @@ use phrost_hir::{
     ExprId, FileHir,
     body::{ArrayElementKind, ExprData, LiteralKind},
 };
-use phrost_model::{BuiltinTy, Name, TextSize};
+use phrost_model::{BuiltinTy, LiteralTy, Name, TextSize};
 
 use crate::{SentinelReach, resolve::Held, view::IndexView};
 
@@ -35,6 +35,10 @@ impl IndexView<'_> {
         held: Held,
         literal: ExprId,
     ) -> Held {
+        // A string or a number compared on its own: the one alternative that *is* that value goes.
+        if let Some(value) = self.literal_value(hir, literal) {
+            return self.without_value(offset, hir, held, value);
+        }
         let Held::Record(fields) = &held else {
             return held;
         };
@@ -132,5 +136,86 @@ impl IndexView<'_> {
             entries.push((key, *kind));
         }
         Some(entries)
+    }
+
+    /// `held` with every alternative that is exactly `value` taken off: `'foo'|'bar'|int` past
+    /// `$key !== 'foo'` is `'bar'|int`, as it is when PHP runs the code.
+    ///
+    /// Only an alternative that is *that* value goes. One that may be it among others -- a plain
+    /// `string` -- stays whole, because ruling one value out of a kind with many leaves the kind.
+    /// Sound under `!=` as well as `!==`: a value is loosely equal to itself, so whatever survives a
+    /// loose inequality survives this, and possibly more -- `1` against `'1'` is not taken off.
+    pub(crate) fn without_value(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        held: Held,
+        value: Spelled<'_>,
+    ) -> Held {
+        // Through `narrowed_union`, which takes a nested operand apart in turn: a docblock's
+        // `'sea'|'road'|int` is written `'sea'|('road'|int)`, and the value may be a level down.
+        self.narrowed_union(offset, hir, held, &|operand| {
+            (!self
+                .literal_of_held(hir, &operand.held)
+                .is_some_and(|it| value.is(&it)))
+            .then_some(operand.held)
+        })
+    }
+
+    /// The value a held type is, when it is one value: a literal type written in this file or
+    /// interned from another. See `FileHir::literal_type`.
+    pub(crate) fn literal_of_held(&self, hir: &FileHir, held: &Held) -> Option<LiteralTy> {
+        match held {
+            Held::Written(id) => hir.literal_type(*id).cloned(),
+            Held::Stored { ty, .. } => self.skeleton.types().literal_of(*ty).cloned(),
+            _ => None,
+        }
+    }
+
+    /// The value a string or int literal in the body spells, where it is written plainly enough to
+    /// read exactly -- see `literal_text` -- or as an int small enough for lowering to have kept.
+    pub(crate) fn literal_value<'t>(
+        &'t self,
+        hir: &FileHir,
+        literal: ExprId,
+    ) -> Option<Spelled<'t>> {
+        match hir.expr(literal) {
+            ExprData::Literal {
+                kind: LiteralKind::String,
+                ..
+            } => Some(Spelled::String(self.literal_text(hir, literal)?)),
+            ExprData::Literal {
+                kind: LiteralKind::Int,
+                int: Some(value),
+                ..
+            } => Some(Spelled::Int(i64::from(*value))),
+            _ => None,
+        }
+    }
+}
+
+/// A value a body literal spells, borrowed from the text it was read off.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Spelled<'t> {
+    String(&'t str),
+    Int(i64),
+}
+
+impl Spelled<'_> {
+    /// As a docblock writes the value: `'up'`, `3`.
+    pub(crate) fn render(self) -> String {
+        match self {
+            Self::String(text) => format!("'{}'", text.replace('\'', "\\'")),
+            Self::Int(value) => value.to_string(),
+        }
+    }
+
+    /// Whether a literal type is exactly this value.
+    pub(crate) fn is(self, literal: &LiteralTy) -> bool {
+        match (self, literal) {
+            (Self::String(text), LiteralTy::String(name)) => name.as_str() == text,
+            (Self::Int(value), LiteralTy::Int(other)) => value == *other,
+            _ => false,
+        }
     }
 }

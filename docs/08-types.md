@@ -6037,3 +6037,46 @@ rendered by a mix of read and unread calls.
   rules, then -5/+2 from these, the two added being calls with different arguments
   (`normalize(new Email())`, `first(fn ...)`) that the old identity had merged with a sibling
   already reported.
+
+## A value type is a side table beside its kind's node, and the fold it replaced hid four rules
+
+`'asc'|'desc'` and `0|1|2` used to lower to `non-falsy-string` and `int`, so a parameter listing two
+values took any string, a `match` over them narrowed nothing, and `'up'` passed where PHP's own
+docblock contract says it may not. A literal is now kept -- but **not as a new `TypeRef` variant**.
+That was tried first and reverted: some 250 readers match `Builtin`, and a variant they do not name
+falls through every one of them silently -- the `BuiltinTy` vocabulary note in CLAUDE.md §8.1, one
+layer up. So a literal's node _is_ the builtin of its kind (`LiteralTy::kind()`: the string
+refinement its text holds, or `int`), and the value sits beside it: `FileHir::literal_type(id)` in
+the HIR, `TypeTable::literal_of(id)` in the interned table, which gives a literal its own id and
+keeps it out of `by_node`. Every reader that knows nothing of values keeps working, and reads the
+kind -- the weaker claim, which stays true.
+
+Removing the fold was a reduction hiding rules, and four turned up at once. `TypeTable::refined` let
+a lone `string` hint win over `@return 'auto'|'low'|'high'`, because the doc had read as a
+`non-falsy-string` that narrows nothing; the HIR's `refined_type_ref` was a **second constructor**
+of the same rule and missed it separately (both now go through `BuiltinTy::narrowed_by` and
+`LiteralTy::narrows`). `asserted_kind` read `@phpstan-assert-if-true 'prefetch'|'prerender'` as a
+union and gave up, where the fold had made it one kind. And a docblock `'a'|'b'|int` is written
+`'a'|('b'|int)` in the HIR -- the nested binary union, whose operands `without_value` must reach
+rather than test at the top.
+
+What PHP's rules decide, each run against `php` before writing the check:
+
+- **A literal argument outside the listed values is refused** (`literal_value_refused`), but in weak
+  mode only when every listed value is of the argument's kind: `'2'` into `1|2|3` converts and
+  passes at runtime, so it is not reported without `strict_types`.
+- **A value beside its own kind folds into the kind**, in both union constructors: `int|3` is `int`,
+  `non-empty-string|''` is `string` -- which is what `strtolower()`'s conditional return is for a
+  plain `string`, and what every type dump read until the joined branch union learned the rule
+  (`values_beside_their_kind`, for the built spelling the table's fold cannot see).
+- **`!==`, `!=`, a `match` arm and a `switch` case that leaves narrow by value**, and operand guards
+  over one span now _compose_ rather than the last replacing the rest -- `$a !== 'x' && $a !== 'y'`
+  rules out both.
+
+**The memory price was in `vendor/`.** Keeping every value made the reference project's distinct
+types 72 thousand to 106 thousand and the type table 8.7 MB to 15.0: AWS's SDK writes a
+`@phpstan-method` request shape for every operation, and its fields list enumerations, so each shape
+stopped being shared. A dependency is lowered declarations-only, and on that path a value written
+_inside a shape_ folds back into its kind (`Lowerer::values_in_shapes`); one written at the top of a
+parameter or return is kept, being the one a literal argument meets. Back to 72.5 thousand and 8.7
+MB, with no finding moved on six projects.

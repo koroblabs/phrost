@@ -240,10 +240,8 @@ impl BodyFacts {
                 });
             }
             // `match (true) { $x !== null => ..., default => ... }` is an `if`/`elseif` chain
-            // written as an expression, and it is how a modern codebase writes one. Only where the
-            // subject is the literal itself: anywhere else the arms compare *values*, and reading
-            // `match ($kind) { 'a' => ... }` as a guard would prove `'a'` about `$kind`, which is
-            // a claim about a scalar nothing here narrows.
+            // written as an expression, and it is how a modern codebase writes one. Anywhere else
+            // the arms compare *values* -- see `match_value_guards`.
             //
             // An arm holds when its own condition matched the subject and every earlier one did
             // not, which is exactly the `elseif` rule -- so both halves are emitted, and the
@@ -252,6 +250,7 @@ impl BodyFacts {
             // failed for the arms below it.
             ExprData::Match { subject, arms, .. } => {
                 let Some(matched) = literal_bool(hir, *subject) else {
+                    Self::match_value_guards(hir, one, *subject, *arms);
                     return;
                 };
                 let list = hir.match_arm_list(*arms);
@@ -296,4 +295,67 @@ impl BodyFacts {
             _ => {}
         });
     }
+
+    /// What reaching an arm of `match ($route) { 'sea', 'road' => ..., default => ... }` proves:
+    /// the subject is identical to the arm's one value, and to none of the values tested before it
+    /// -- every other arm's, for `default`, which PHP takes only once all of them failed. Carried as
+    /// a comparison against each value, as a `switch` arm is: `==` is what the guard reads, and an
+    /// identity that held or failed proves at least what the loose comparison would.
+    ///
+    /// Bounded, since every arm repeats every value above it: a match over more values than
+    /// [`MATCH_VALUES`] proves only what each arm's own value says.
+    fn match_value_guards(
+        hir: &FileHir,
+        one: &mut OneBody,
+        subject: ExprId,
+        arms: IdSlice<phrost_hir::MatchArmId>,
+    ) {
+        let list = hir.match_arm_list(arms);
+        let values: usize = list
+            .iter()
+            .map(|&arm| hir.expr_list(hir.match_arm(arm).conditions).len())
+            .sum();
+        for (index, &arm) in list.iter().enumerate() {
+            let data = hir.match_arm(arm);
+            let over = hir.expr(data.body).range();
+            // From the arm's first value, where the earlier ones are already known to have failed --
+            // see the `match (true)` reading above for why the body alone is too late.
+            let reached = hir
+                .expr_list(data.conditions)
+                .first()
+                .map_or(over, |&first| {
+                    TextRange::new(hir.expr(first).range().start(), over.end())
+                });
+            let guard = |against: ExprId, positive: bool, over: TextRange| Guard {
+                holds_from: None,
+                voided_by_writes_in: None,
+                condition: subject,
+                against: Some(against),
+                over,
+                positive,
+            };
+            if values <= MATCH_VALUES {
+                let failed = match data.conditions.is_empty() {
+                    true => list
+                        .iter()
+                        .filter(|&&other| other != arm)
+                        .copied()
+                        .collect(),
+                    false => list[..index].to_vec(),
+                };
+                for other in failed {
+                    for &value in hir.expr_list(hir.match_arm(other).conditions) {
+                        one.operand_guards.push(guard(value, false, reached));
+                    }
+                }
+            }
+            if let [only] = hir.expr_list(data.conditions) {
+                one.operand_guards.push(guard(*only, true, over));
+            }
+        }
+    }
 }
+
+/// How many values a `match` may test before its arms stop proving the earlier ones failed: each
+/// arm repeats every value above it, so the guards grow with the square of the count.
+const MATCH_VALUES: usize = 16;

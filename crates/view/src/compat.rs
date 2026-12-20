@@ -113,6 +113,7 @@ impl IndexView<'_> {
             // judgement gave, and one that is `Unknown` stays silent whatever was written.
             Fit::Accepted
                 if self.literal_cannot_convert(offset, hir, value, expected)
+                    || self.literal_value_refused(hir, value, expected)
                     || self.cast_states_another_type(offset, hir, value, expected)
                     || self.type_arguments_refused(offset, hir, held, expected)
                     || self.callable_return_refused(offset, hir, held, expected) =>

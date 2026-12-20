@@ -1030,6 +1030,16 @@ impl IndexView<'_> {
             phrost_ty::TypeRef::Named(_) => self
                 .stored_kind(ty)
                 .filter(|kind| *kind == BuiltinTy::Array),
+            // A union of one kind -- `'prefetch'|'prerender'` -- is tested for as that kind, and
+            // the union itself is what the value then is. Kinds that differ name no one test.
+            phrost_ty::TypeRef::Union(parts) => {
+                let mut kinds = types
+                    .operands(*parts)
+                    .iter()
+                    .map(|&part| self.asserted_kind(part));
+                let first = kinds.next()??;
+                kinds.all(|kind| kind == Some(first)).then_some(first)
+            }
             _ => None,
         }
     }

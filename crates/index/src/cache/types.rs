@@ -4,7 +4,7 @@
 //! in id order and come back the same way. Nothing else about the table is stored: its lookup maps
 //! are the same information a second time, and they are rebuilt on load.
 
-use phrost_model::{BuiltinTy, Interner, RelativeTy};
+use phrost_model::{BuiltinTy, Interner, LiteralTy, RelativeTy};
 use phrost_ty::{TypeId, TypeList, TypeRef, TypeTable};
 
 use super::bytes::{Reader, Writer};
@@ -74,6 +74,23 @@ pub(super) fn write(out: &mut Writer<'_>, types: &TypeTable) {
         }
     });
     out.list(types.list_items(), |out, id| out.u32(id.as_raw()));
+    // The values standing as types, by id, in id order so two writes of one table are one file.
+    let mut literals: Vec<_> = types.literals().collect();
+    literals.sort_by_key(|(id, _)| *id);
+    out.list(&literals, |out, (id, literal)| {
+        out.u32(id.as_raw());
+        match literal {
+            LiteralTy::String(text) => {
+                out.u8(0);
+                out.str(text.as_str());
+            }
+            LiteralTy::Int(value) => {
+                out.u8(1);
+                // Two's complement through the unsigned writer, and back the same way.
+                out.u64(u64::from_le_bytes(value.to_le_bytes()));
+            }
+        }
+    });
 }
 
 pub(super) fn read(input: &mut Reader<'_>, interner: &mut Interner) -> Option<TypeTable> {
@@ -113,8 +130,17 @@ pub(super) fn read(input: &mut Reader<'_>, interner: &mut Interner) -> Option<Ty
         })
     })?;
     let list_items = input.list(|input| Some(TypeId::from_raw(input.u32()?)))?;
+    let literals = input.list(|input| {
+        let id = TypeId::from_raw(input.u32()?);
+        let literal = match input.u8()? {
+            0 => LiteralTy::String(interner.name(input.str()?)),
+            1 => LiteralTy::Int(i64::from_le_bytes(input.u64()?.to_le_bytes())),
+            _ => return None,
+        };
+        Some((id, literal))
+    })?;
 
-    Some(TypeTable::from_parts(nodes, list_items))
+    Some(TypeTable::from_parts(nodes, list_items, literals))
 }
 
 fn write_list(out: &mut Writer<'_>, list: TypeList) {

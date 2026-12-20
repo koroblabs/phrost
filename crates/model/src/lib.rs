@@ -54,7 +54,9 @@ pub use self::{
     fqn::{namespace_of, short_name},
     line_index::{LineCol, LineIndex},
     matching::{letters_of, match_score, matches_loosely, starts_with_ignoring_case},
-    php_type::{Absence, BuiltinTy, DeclaredInput, RelativeTy, SUPERGLOBALS, ValueShape},
+    php_type::{
+        Absence, BuiltinTy, DeclaredInput, LiteralTy, RelativeTy, SUPERGLOBALS, ValueShape,
+    },
     php_version::PhpVersion,
     symbol::SymbolKind,
     visibility::Visibility,

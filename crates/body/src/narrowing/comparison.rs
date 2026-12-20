@@ -130,6 +130,22 @@ pub(crate) fn proved_by_comparison(
         });
     }
 
+    // `$key != 'foo'`, and the else of `$key == 'foo'`: whatever else the value is, it is not
+    // `'foo'` itself, which is loosely equal to `'foo'` as every value is to itself. Read as the
+    // identity's else, which takes off only an alternative that *is* the value -- sound under the
+    // loose operator, and silent about the `1 == '1'` it could also have ruled out.
+    if scalar_literal(hir, other_side)
+        && matches!(
+            (operator, positive),
+            (CompareOp::NotEqual, true) | (CompareOp::Equal, false)
+        )
+    {
+        return Some(Proved::NotIdenticalTo {
+            of: path_of(hir, value)?,
+            literal: other_side,
+        });
+    }
+
     // `$x === 'draft'`, `$x === 0`, `$x !== self::EMPTY`. The other half of what
     // [`CompareOp::null_holds_whatever_it_faces`] answers for the relational operators,
     // and the half nothing had written: an identity that holds against something which
@@ -169,10 +185,15 @@ pub(crate) fn proved_by_comparison(
         // is not *that* array -- which, for a value whose every other slot is already the
         // literal's, rules one value out of the slot that is not. See
         // [`PathRoot::NotIdenticalTo`](crate::PathRoot::NotIdenticalTo).
-        return literal_array(hir, other_side).then_some(Proved::NotIdenticalTo {
-            of,
-            literal: other_side,
-        });
+        //
+        // The same of a string or an int: `$key !== 'foo'` takes `'foo'` out of a
+        // `'foo'|'bar'|int`, which is the reader's to see.
+        return (literal_array(hir, other_side) || scalar_literal(hir, other_side)).then_some(
+            Proved::NotIdenticalTo {
+                of,
+                literal: other_side,
+            },
+        );
     }
 
     // `$status === Status::Draft`, `$parent === $node->parentNode`. The same claim as the arm
