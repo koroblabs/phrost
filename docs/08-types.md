@@ -5819,3 +5819,33 @@ Measured: BookStack +33 (31 tags over nullable columns, 17 of them `created_at`/
 too; and PHPStan's two `json_encode`/`filesize` writes in `ImportRepo`, word for word), Monica +2,
 everything else unchanged; `phrost check` on Symfony with one job 17.0-17.3 s before, 16.7-16.9 s
 after.
+
+## A literal handed to a container function is what it says about every slot
+
+A literal resolves as a record, and two readers asked a record for something it does not have. The
+callback-parameter fallback asked for an _element_, so
+`array_map(fn ($s) => $s->weight(), [$a, $b])` typed nothing for `$s`; and a function handing back
+its `array<K, V>` argument -- `array_filter`, a project's own `kept()` -- weakened the record to a
+bare `array`, because a shape is too precise a claim to carry across a call that may add keys
+(`array_merge(['modern' => ''], $colors)` read as the skeleton was four WordPress false positives).
+Weakened instead to what the record says about every slot at once -- its keys and the union of its
+values -- both read `Slot[]`, as PHPStan does.
+
+Two places where that is still wrong, and `array` stays: a call that hands this parameter's type
+more than one argument combines them (`array_merge`, and `array_replace_recursive`, whose first
+parameter is not even variadic and whose second carries the same type), and the table said every
+string key held what the defaults put under one; and a parameter declared as a template outright may
+be bound by something else too -- `array_reduce($rows, $fn, [])` started from `array{}` and read the
+accumulator as empty. `array_filter` without a callback now drops the falsy values of a string-keyed
+table as well, keeping its key.
+
+Found while measuring it, and the larger fix: **a literal's entries were read at the position the
+literal was asked about from**, usually the start of the assignment holding it. So an entry did not
+see what an earlier entry assigned -- Symfony's
+`[$name = str_replace(...), $prefix . $name, str_replace('\\', '_', $name)]` read the later entries
+with `$name` unbound and `str_replace`'s `$subject is string` unsettled, as `string|string[]`. Now
+at the literal's closing bracket, where PHP has evaluated every entry; not one past it, because that
+is where `$this->x = [$this->x]` _ends_, and a write ending at a position counts as done there --
+the `is_string($this->x)` guard around it read as stale inside the very write. WordPress -1 (a real
+false positive gone), everything else unchanged; 30 answers on Symfony, WordPress and Laravel moved,
+all from `array` to something typed or from a wrong union to the right type.

@@ -136,13 +136,16 @@ class Caller
 "#,
         &[
             Query::variable_type("what a call made of it is not what went in", "merged"),
-            Query::variable_type("and one argument says no more than several", "alone"),
+            Query::variable_type(
+                "one argument alone is what its slots say, without their names",
+                "alone",
+            ),
         ],
         expect![[r#"
             what a call made of it is not what went in
             - array
-            and one argument says no more than several
-            - array
+            one argument alone is what its slots say, without their names
+            - array<non-falsy-string, string>
         "#]],
     );
 }

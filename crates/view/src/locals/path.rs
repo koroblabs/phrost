@@ -304,12 +304,12 @@ impl IndexView<'_> {
                     phrost_hir::body::ExprData::ArrayLiteral { elements, .. }
                         if hir.expr_list(*elements).is_empty()
                 );
-                match self.record_literal_fields(offset, hir, *expr, budget) {
+                match self.record_literal_fields(hir, *expr, budget) {
                     Some(fields) => Held::Record(fields),
                     // `[]` is the record of no keys -- `array{}` -- which is what lets the writes
                     // that follow fill it the way they fill any other literal.
                     None if empty => Held::Record(Box::default()),
-                    None => match self.list_literal_element(offset, hir, *expr, budget) {
+                    None => match self.list_literal_element(hir, *expr, budget) {
                         Some(element) => Held::ListOf(Box::new(element)),
                         None => Held::Builtin(BuiltinTy::Array),
                     },
@@ -890,7 +890,10 @@ impl IndexView<'_> {
                                 _ if *parameter == 0 => containers.first()?,
                                 _ => return None,
                             };
-                            self.element_of_held(*at, hir, container)
+                            // A literal resolves as a shape, which has values rather than an
+                            // element: `array_map(fn ($s) => ..., [$one, $two])` hands the callback
+                            // each of them.
+                            self.value_contained(*at, hir, container)
                         };
                         from_a_container().or(written)?
                     }
@@ -1245,16 +1248,39 @@ impl IndexView<'_> {
     /// One element that is not a literal key ends it: a bare entry means the array is a list, a
     /// computed key names a slot this layer cannot identify, and a spread brings keys from somewhere
     /// else. Each is a reason the literal says less than a record would claim.
+    /// Where the entries of a literal are read: at its closing bracket, which is where PHP has
+    /// evaluated every one of them and not yet done anything with the array.
+    ///
+    /// Not at the position the literal was asked about from. That is usually the start of the
+    /// assignment holding it, where an assignment written *inside* the literal has not happened:
+    /// Symfony builds a list of candidate class names as `[$name = str_replace(...), $prefix .
+    /// $name, str_replace('\\', '_', $name)]`, and read from before the literal the later entries
+    /// saw `$name` unbound, the `$subject is string` test on `str_replace` unsettled, and the entry
+    /// as `string|string[]`. Only a bare entry has no range of its own, so the literal's end
+    /// stands in for each -- which misreads `[$x, $x = 5]`, a spelling nobody writes.
+    ///
+    /// Never later than that, either: a literal read from a use further down would see writes made
+    /// after it was built. And at its closing bracket rather than past it, because past it is
+    /// where `$this->settings = [$this->settings]` *ends*, and a write ending at a position has
+    /// happened there -- so the guard `is_string($this->settings)` around it read as stale and the
+    /// entry as the declared `string[]`, inside the very write that was replacing it.
+    fn where_a_literal_is_evaluated(literal: phrost_model::TextRange) -> TextSize {
+        literal.end() - TextSize::from(1)
+    }
+
     fn record_literal_fields(
         &self,
-        offset: TextSize,
         hir: &FileHir,
         expr: phrost_hir::ExprId,
         budget: u8,
     ) -> Option<Box<[(phrost_model::Name, Held)]>> {
-        let phrost_hir::body::ExprData::ArrayLiteral { elements, .. } = hir.expr(expr) else {
+        let phrost_hir::body::ExprData::ArrayLiteral {
+            elements, range, ..
+        } = hir.expr(expr)
+        else {
             return None;
         };
+        let offset = Self::where_a_literal_is_evaluated(*range);
         let items = hir.expr_list(*elements);
         if items.is_empty() || items.len() > LITERAL_ENTRIES {
             return None;
@@ -1372,14 +1398,17 @@ impl IndexView<'_> {
     /// correct code.
     fn list_literal_element(
         &self,
-        offset: TextSize,
         hir: &FileHir,
         expr: phrost_hir::ExprId,
         budget: u8,
     ) -> Option<Held> {
-        let phrost_hir::body::ExprData::ArrayLiteral { elements, .. } = hir.expr(expr) else {
+        let phrost_hir::body::ExprData::ArrayLiteral {
+            elements, range, ..
+        } = hir.expr(expr)
+        else {
             return None;
         };
+        let offset = Self::where_a_literal_is_evaluated(*range);
         let items = hir.expr_list(*elements);
         if items.is_empty() || items.len() > LITERAL_ENTRIES {
             return None;

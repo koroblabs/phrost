@@ -60,13 +60,22 @@ impl IndexView<'_> {
         if arguments_written(hir, call) != Some(1) {
             return held;
         }
-        // See the module note: `ListOf` is the only container this can build and it says `int`.
+        // See the module note: a key the container states is kept as it was. A table this layer
+        // built itself carries its key with it -- `array_filter(['controller' => $a, 'name' =>
+        // $b ?: null])` is an `array<non-falsy-string, ?string>` -- and is rebuilt around it;
+        // anything else is rebuilt as a `ListOf`, which says `int`, only where the key was one.
         // Through `kind_of_held`, which is the reader that knows a builtin's three spellings: a
         // `list<?Row>` written in this file answers its key as a `Held::Written` pointing at the
         // docblock's own `int`, and comparing against `Held::Builtin` matched none of them.
-        let key = self.iteration_key_of_held(offset, hir, &held);
-        if key.and_then(|key| self.kind_of_held(hir, &key)) != Some(BuiltinTy::Int) {
-            return held;
+        let keyed = match &held {
+            Held::MapOf { key, .. } => Some((**key).clone()),
+            _ => None,
+        };
+        if keyed.is_none() {
+            let key = self.iteration_key_of_held(offset, hir, &held);
+            if key.and_then(|key| self.kind_of_held(hir, &key)) != Some(BuiltinTy::Int) {
+                return held;
+            }
         }
         let Some(element) = self.element_of_held(offset, hir, &held) else {
             return held;
@@ -77,7 +86,13 @@ impl IndexView<'_> {
             element.clone(),
             phrost_body::Refused::EveryFalsy,
         ) {
-            Some(kept) if kept != element => Held::ListOf(Box::new(kept)),
+            Some(kept) if kept != element => match keyed {
+                Some(key) => Held::MapOf {
+                    key: Box::new(key),
+                    value: Box::new(kept),
+                },
+                None => Held::ListOf(Box::new(kept)),
+            },
             // Nothing falsy to take off, so the declaration stands as it was written.
             Some(_) => held,
             // Every element was null, so the filter leaves nothing -- which is a claim about the

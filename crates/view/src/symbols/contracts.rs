@@ -1772,6 +1772,7 @@ impl IndexView<'_> {
             phrost_body::PathRoot::ArrayLiteral(_) => {
                 written_at.is_some_and(|at| written_non_empty(&narrowed, at) || filled_since(at))
             }
+
             phrost_body::PathRoot::MaybeWritten {
                 writes,
                 read,
@@ -2415,6 +2416,68 @@ impl IndexView<'_> {
         ])
     }
 
+    /// Whether another parameter of the same type as `parameter` was handed an argument -- `array_replace_recursive(array<K, V> $array, array<K, V> ...$replacements)` --
+    /// so that what comes back is made of both.
+    fn combined_with_another(
+        &self,
+        at: &CallFacts<'_>,
+        params: &[phrost_sema::ParamRow],
+        parameter: u16,
+    ) -> bool {
+        let types = self.skeleton.types();
+        let Some(mine) = params
+            .get(usize::from(parameter))
+            .and_then(|param| param.effective_ty(types))
+        else {
+            return false;
+        };
+        params.iter().enumerate().any(|(other, param)| {
+            u16::try_from(other).is_ok_and(|other| {
+                other != parameter
+                    && param.effective_ty(types) == Some(mine)
+                    && !at.written_arguments_from(params, other).is_empty()
+            })
+        })
+    }
+
+    /// Whether the parameter at `parameter` is an array or an iterable, in its docblock or its
+    /// hint -- what a function may reshape rather than hand back.
+    fn is_a_container(
+        &self,
+        at: &CallFacts<'_>,
+        params: &[phrost_sema::ParamRow],
+        parameter: u16,
+    ) -> bool {
+        let Some(param) = params.get(usize::from(parameter)) else {
+            return false;
+        };
+        [param.doc_ty, param.ty].into_iter().flatten().any(|ty| {
+            matches!(
+                self.kind_of_held(at.hir, &Held::Stored { ty, scope: None }),
+                Some(BuiltinTy::Array | BuiltinTy::Iterable)
+            )
+        })
+    }
+
+    /// A record as the container it is when nothing is read by key: keyed by what its keys are and
+    /// holding every value it holds. A bare `array` where it holds nothing a reader can name.
+    fn uniform_container_of(&self, at: &CallFacts<'_>, record: &Held) -> Held {
+        let array = Held::Builtin(phrost_model::BuiltinTy::Array);
+        let Some(value) = self.value_contained(at.offset, at.hir, record) else {
+            return array;
+        };
+        match self.iteration_key_of_held(at.offset, at.hir, record) {
+            Some(key) if self.kind_of_held(at.hir, &key) == Some(phrost_model::BuiltinTy::Int) => {
+                Held::ListOf(Box::new(value))
+            }
+            Some(key) => Held::MapOf {
+                key: Box::new(key),
+                value: Box::new(value),
+            },
+            None => array,
+        }
+    }
+
     pub(super) fn held_of_branch(
         &self,
         at: &CallFacts<'_>,
@@ -2472,8 +2535,16 @@ impl IndexView<'_> {
                 // name: `value($view)` on a `\Closure|string $view`. The branch then answers
                 // nothing rather than the closure itself.
                 let mut unknowable = false;
-                let passed = at
-                    .written_arguments_from(params, parameter)
+                let written = at.written_arguments_from(params, parameter);
+                // Several arguments from this one on, which the branch reads as either of them
+                // and the callee combines: `array_merge(['required' => $flag], $options)`, and
+                // `array_replace_recursive($defaults, $options, $query)` whose first parameter is
+                // not even variadic. A record weakened to a table there said every string key held
+                // what the defaults put under one of them, and `$options['exchange']` read as a
+                // `string|int` no array parameter takes. A bare `array` says nothing wrong.
+                let combined =
+                    written.len() > 1 || self.combined_with_another(at, params, parameter);
+                let passed = written
                     .into_iter()
                     .filter_map(|(written, spread)| {
                         if producer
@@ -2508,9 +2579,24 @@ impl IndexView<'_> {
                         // the skeleton reported every property taken off the loop below as a
                         // property of a string. Four findings on WordPress, all wrong.
                         //
-                        // Weakened rather than refused, because `array` is what this answered
-                        // before records existed and it is still true of the result.
+                        // Weakened rather than refused, to what the shape says about every slot
+                        // at once: the keys it is written with and the values it holds. That is
+                        // still true of the result and is not the skeleton -- `array_merge`'s
+                        // first argument above is an `array<string, string>` beside the second's
+                        // objects, so the loop's element is either. Weakened all the way to
+                        // `array`, `keep([$a, $b])` on a `@param array<K, V>` handing back
+                        // `array<K, V>` lost both templates, where PHPStan reads `array<0|1, A>`.
+                        //
+                        // Only for one argument into a parameter that is a container. One
+                        // declared as a template outright may be bound by something else as well:
+                        // `array_reduce($rows, $fn, [])` hands back its `TReturn`, which the
+                        // callback grows, and the `[]` it starts from is no claim about the end.
                         let held = match held {
+                            Held::Record(_)
+                                if !combined && self.is_a_container(at, params, parameter) =>
+                            {
+                                self.uniform_container_of(at, &held)
+                            }
                             Held::Record(_) => Held::Builtin(phrost_model::BuiltinTy::Array),
                             held => held,
                         };

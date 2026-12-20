@@ -96,6 +96,8 @@ mod a_kind_that_is_not_a_family;
 mod a_list_a_call_built_then_written;
 mod a_list_of_a_stored_union_keeps_its_brackets_apart;
 mod a_list_of_what_an_argument_holds;
+mod a_literal_handed_to_a_container_function;
+mod a_literal_reads_what_it_assigns;
 mod a_literal_written_on_one_path_of_several;
 mod a_lone_argument_is_the_value;
 mod a_loop_condition_reads_what_the_body_wrote;
