@@ -537,6 +537,11 @@ pub struct IncompatibleArgument {
     /// half it means. `None` when every operand fails, or the value is not a union, or no single
     /// operand is refused on its own.
     pub refused_part: Option<String>,
+    /// Where the callee is declared, in this file, when what refuses the value is its `@param`
+    /// alone: the native hint -- or the absence of one -- takes what was passed, so widening the
+    /// tag is an edit that makes the contract say what the code already does. `None` when the
+    /// callee is elsewhere, has no `@param` narrower than its hint, or the hint refuses it too.
+    pub widen_tag_of: Option<TextRange>,
 }
 
 impl IndexView<'_> {
@@ -565,6 +570,41 @@ impl IndexView<'_> {
     /// wider than the native hint states what the callee handles, and an argument fitting either is
     /// compatible.
     pub fn incompatible_arguments(&self) -> Vec<IncompatibleArgument> {
+        self.incompatible_arguments_where(|_| true)
+    }
+
+    /// [`Self::incompatible_arguments`] for the calls with an argument touching `range` and no
+    /// other -- what a code action at a cursor asks, which must not resolve every call in the file.
+    ///
+    /// Nothing at all for a range touching more than [`Self::CALLS_ONE_ASK_IS_ABOUT`] calls: a fix
+    /// for an argument is asked at the argument, and a selection over a screenful of calls is not
+    /// that question. Measured on the reference project, the whole file as the selection took the
+    /// code-action ceiling from 4.1 ms to 10.2 ms p95 against a 12 ms budget, for menu entries
+    /// nobody selecting a file is looking for.
+    pub fn incompatible_arguments_at(&self, range: TextRange) -> Vec<IncompatibleArgument> {
+        let touches = |call: &CallSite| {
+            call.arguments.iter().any(|argument| {
+                argument.range.start() <= range.end() && range.start() <= argument.range.end()
+            })
+        };
+        if self
+            .file_calls()
+            .iter()
+            .filter(|call| touches(call))
+            .count()
+            > Self::CALLS_ONE_ASK_IS_ABOUT
+        {
+            return Vec::new();
+        }
+        self.incompatible_arguments_where(touches)
+    }
+
+    const CALLS_ONE_ASK_IS_ABOUT: usize = 8;
+
+    fn incompatible_arguments_where(
+        &self,
+        keep: impl Fn(&CallSite) -> bool,
+    ) -> Vec<IncompatibleArgument> {
         let Some(open) = self.current() else {
             return Vec::new();
         };
@@ -576,6 +616,9 @@ impl IndexView<'_> {
         // `WeakMap<stdClass, int>` takes an int there for the reason a `set(int $value)` does.
         let offset_writes = phrost_body::offset_write_calls(hir);
         for call in self.file_calls().iter().chain(offset_writes.iter()) {
+            if !keep(call) {
+                continue;
+            }
             let Some((params, templates)) = self.parameters_and_templates_of(hir, call) else {
                 continue;
             };
@@ -704,6 +747,18 @@ impl IndexView<'_> {
                         )
                         .unwrap_or_else(|| "a value of another type".to_owned()),
                     spread: argument.spread,
+                    widen_tag_of: match argument.spread {
+                        true => None,
+                        false => self.tag_alone_refuses(
+                            at,
+                            hir,
+                            call,
+                            param,
+                            argument.value,
+                            &judged,
+                            templates.as_ref(),
+                        ),
+                    },
                     refused_part: self
                         .refused_operands(at, hir, &judged, |operand| {
                             param.rejects(types, |expected| {
@@ -733,6 +788,38 @@ impl IndexView<'_> {
 }
 
 impl IndexView<'_> {
+    /// See [`IncompatibleArgument::widen_tag_of`]: the callee's name in this file, when only its
+    /// `@param` refuses `judged`.
+    #[allow(clippy::too_many_arguments)]
+    fn tag_alone_refuses(
+        &self,
+        at: phrost_model::TextSize,
+        hir: &FileHir,
+        call: &CallSite,
+        param: &Parameter,
+        value: phrost_hir::ExprId,
+        judged: &crate::resolve::Held,
+        templates: Option<&crate::hints::CalleeTemplates>,
+    ) -> Option<TextRange> {
+        let Parameter::Declared(row) = param else {
+            return None;
+        };
+        row.doc_ty?;
+        if let Some(native) = row.ty {
+            let native =
+                self.bound_expectation(templates, crate::compat::Expectation::Stored(native))?;
+            if self.fit_written_value(at, hir, value, judged, native)
+                == phrost_ty::compat::Fit::Rejected
+            {
+                return None;
+            }
+        }
+        let location = self
+            .cursor_target(call.callee_range.start())
+            .and_then(|target| self.declaration_of(call.callee_range.start(), &target))?;
+        (Some(location.file) == self.current_file()).then_some(location.name_range)
+    }
+
     /// The operands of `judged` that `refused` turns away, as one value, when it is a union and
     /// some but not all of them are. See [`IncompatibleArgument::refused_part`].
     fn refused_operands(

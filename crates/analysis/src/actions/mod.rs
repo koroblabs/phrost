@@ -40,6 +40,7 @@ mod organize_imports;
 mod promote;
 mod refine_return;
 mod unused_import;
+mod widen_param_tag;
 
 pub use self::document::DocStyle;
 
@@ -199,6 +200,7 @@ const OFFERS: &[&dyn Offer] = &[
     &defaulted::DefaultTheRead,
     &nullsafe::NullsafeCall,
     &unused_import::RemoveUnusedImport,
+    &widen_param_tag::WidenParamTag,
     // Last, so the menu reads specific fixes first and the whole file after them.
     &fix_all::FixAll,
 ];

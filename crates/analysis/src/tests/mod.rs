@@ -356,6 +356,7 @@ mod visibility_errors;
 mod what_php_8_6_allows;
 mod what_unset_removes_is_not_read;
 mod widened_param_docs;
+mod widening_a_param_tag;
 mod written_casts;
 
 use std::fmt::Write as _;
