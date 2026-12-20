@@ -593,6 +593,18 @@ like a stub that does not work, and only a sentence can say which.
   Copied by name, which is right for these methods: each one does the same thing to a tar or zip
   archive as it does to a phar.
 
+- **`str_replace`, `str_ireplace`, `preg_replace`, `preg_replace_callback`,
+  `preg_replace_callback_array` and `preg_filter` test whether the subject is an array, not whether
+  it is a string** (`standard.php`, `pcre.php`). Upstream asks `$subject is string` first, so any
+  subject that is neither -- `string|false` from a lookup, a `Stringable`, an `int` -- fell to the
+  arm written for a subject it knows nothing about, and the call returned `string|array`. PHP
+  converts every one of them (run on 8.6.1: `str_replace('a', 'x', false)` is `""`,
+  `preg_replace('/a/', 'x', new S)` with a `__toString` is the replaced string), so the only subject
+  that gives back an array is an array. Asked the other way round, a subject that may or may not be
+  one still answers both arms. What leaving it cost: every concatenation of such a result was an
+  array converted to a string, and `preg_replace(..., $this->file)` on an `SplFileInfo` was
+  `?array`. **Worth reporting upstream.**
+
 ## Known defects, left as vendored
 
 `phrost check third_party/php-prelude` reports 42 beside the two lint categories, and every one of them is a defect in the vendored

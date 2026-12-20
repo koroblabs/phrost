@@ -364,6 +364,44 @@ impl Scope {
         before: TextSize,
         never: NeverReturns<'_>,
     ) -> bool {
+        self.written_between(hir, subject, after, before, never, true)
+    }
+
+    /// Whether anything may have written `subject` between the two positions, on some path or on
+    /// every one.
+    ///
+    /// What makes a call's claim about a value stale, where [`Self::assigned_between`] is what makes
+    /// a guard's: a guard is ranked against the writes by position, so a write in a branch is joined
+    /// with what the guard left and the guard still describes the path that skipped it. A call's
+    /// claim is applied on top of the binding instead, and once a branch after the call writes the
+    /// name the binding *is* that join -- whose path through no write already reads the name past
+    /// the call. Applied again, `sort($c); if ($x) { $c = 'a'; } else { $c = 'b'; }` read `$c` as the
+    /// array `sort` leaves over both strings written after it.
+    pub(crate) fn may_be_assigned_between(
+        &self,
+        hir: &FileHir,
+        subject: Subject<'_>,
+        after: TextSize,
+        before: TextSize,
+        never: NeverReturns<'_>,
+    ) -> bool {
+        self.written_between(hir, subject, after, before, never, false)
+    }
+
+    fn written_between(
+        &self,
+        hir: &FileHir,
+        subject: Subject<'_>,
+        after: TextSize,
+        before: TextSize,
+        never: NeverReturns<'_>,
+        certain_only: bool,
+    ) -> bool {
+        let reaches = |reach: Option<crate::reach::Reach>| match reach {
+            Some(crate::reach::Reach::Certain) => true,
+            Some(crate::reach::Reach::Possible(_)) => !certain_only,
+            None => false,
+        };
         let mut written = false;
 
         let facts = crate::facts::BodyFacts::of(hir);
@@ -375,7 +413,7 @@ impl Scope {
             if !(range.start() > after && range.end() <= before) {
                 continue;
             }
-            if facts.reach_of(hir, site, before, never) != Some(crate::reach::Reach::Certain) {
+            if !reaches(facts.reach_of(hir, site, before, never)) {
                 continue;
             }
             let ExprData::Assign { target, .. } = hir.expr(site.expr) else {
@@ -399,7 +437,7 @@ impl Scope {
             if site.range.start() > after
                 && site.range.start() <= before
                 && subject.replaced_by(hir, site.expr)
-                && facts.reach_of(hir, site, before, never) == Some(crate::reach::Reach::Certain)
+                && reaches(facts.reach_of(hir, site, before, never))
             {
                 written = true;
             }
@@ -465,8 +503,26 @@ impl Scope {
         // only known to end things by its declaration -- while reading the condition is local. Most
         // guards in a function say nothing about the value being resolved, and this way those cost
         // what they always did.
+        // Unless the arm control comes out of writes the value again: `if (!$id) { continue; } else
+        // { $id = $id['term_id']; }` proves the array the condition tested, and the code below the
+        // `if` holds the key the arm took out of it. A leaving guard is ranked where its statement
+        // ends, past that arm, so the write inside it is *earlier* than the guard and the guard
+        // would replace it -- `echo $id` read as the array and was reported as printing `Array`.
+        // The write is then the binding, and the join it makes already knows the other arm left.
+        let rewritten = || {
+            self.may_be_assigned_between(
+                hir,
+                subject,
+                hir.expr(*condition).range().end(),
+                // One past: the end itself is still inside the statement and in neither arm, so
+                // nothing written in an arm reaches it.
+                range.end() + TextSize::from(1),
+                never,
+            )
+        };
         if let Some(proved) = proved_about(hir, *condition, subject, false, flags)
             && always_leaves(hir, *then_branch, never)
+            && !rewritten()
         {
             // An `elseif` whose branch also leaves proves its own negation too, and the code after
             // the whole chain is past both of them: `if (A) return; elseif (B) die();` leaves
@@ -480,6 +536,7 @@ impl Scope {
         }
         if let Some(proved) = proved_about(hir, *condition, subject, true, flags)
             && always_leaves(hir, *else_branch, never)
+            && !rewritten()
         {
             return Some((range.start(), range.end(), proved));
         }
@@ -1383,7 +1440,7 @@ pub fn passed_to_calls(
                 // From the call rather than the statement: an `if` whose condition was the call
                 // ends past its branches, and a write in one of them is after the call too.
                 let ends = hir.expr(call).range().end();
-                if scope.assigned_between(
+                if scope.may_be_assigned_between(
                     hir,
                     Subject::Expression(subject),
                     ends,

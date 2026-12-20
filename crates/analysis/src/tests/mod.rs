@@ -203,6 +203,7 @@ mod an_argument_against_a_name_that_names_nothing;
 mod an_argument_against_a_template;
 mod an_argument_the_method_completes;
 mod an_argument_written_back;
+mod an_array_converted_to_a_string;
 mod an_array_literal_handed_to_a_template;
 mod an_assertion_written_as_a_statement;
 mod an_element_written_into_a_typed_parameter;

@@ -1375,6 +1375,58 @@ impl IndexView<'_> {
         }))
     }
 
+    /// `Some(false)` when a value of several kinds can be none of them `kind`: `string|false` is no
+    /// array, whichever it is.
+    ///
+    /// Several kinds answer no single kind, and so settled no kind test at all -- which is right
+    /// for asking whether the value *is* one, and wrong for asking whether it *can* be. Every
+    /// replace function tests its subject this way, and `str_replace('%feed%', $feed, $permalink)`
+    /// over a `string|false` read as `string|array`, which is not something PHP can return for it.
+    ///
+    /// Only kinds that are never the one tested: a `callable` may be a string or an array, an
+    /// `iterable` an array, a `scalar`-ish operand that names nothing a string, and any of those
+    /// leaves the test unsettled.
+    fn no_operand_is(
+        &self,
+        at: &CallFacts<'_>,
+        held: &Held,
+        kind: phrost_model::BuiltinTy,
+    ) -> Option<bool> {
+        use phrost_model::BuiltinTy as B;
+        let never_it = |found: B| match kind {
+            B::Array => matches!(
+                found,
+                B::Int
+                    | B::Float
+                    | B::String
+                    | B::Bool
+                    | B::True
+                    | B::False
+                    | B::Null
+                    | B::Object
+                    | B::Resource
+            ),
+            B::String => matches!(
+                found,
+                B::Int
+                    | B::Float
+                    | B::Array
+                    | B::Bool
+                    | B::True
+                    | B::False
+                    | B::Null
+                    | B::Object
+                    | B::Resource
+            ),
+            _ => false,
+        };
+        let operands = self.union_operands(at.offset, at.hir, held)?;
+        operands
+            .iter()
+            .all(|operand| operand.kind.is_some_and(never_it))
+            .then_some(false)
+    }
+
     /// The branches a chain picks for this call: the first link whose test holds, the last branch
     /// when every link passes on, and the absence beside either where a link that would only have
     /// given the absence could not be settled.
@@ -1539,7 +1591,8 @@ impl IndexView<'_> {
                         // confidently, and usually wrongly. `array<string, mixed>` read out of a
                         // config array is how a real call reaches here.
                         Some(phrost_model::BuiltinTy::Mixed) => None,
-                        found => found.map(|found| found == *kind),
+                        Some(found) => Some(found == *kind),
+                        None => self.no_operand_is(at, &held, *kind),
                     },
                     // Nothing to resolve, which for a reader that read the call out of text is not
                     // the same as nothing known: what it can read at all is a string -- a quoted

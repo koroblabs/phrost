@@ -53,6 +53,7 @@ mod returns;
 mod scope;
 mod skipped_paths;
 mod slot_value;
+mod string_contexts;
 mod subscripts;
 mod throws;
 mod variables;
@@ -109,6 +110,7 @@ pub use self::{
     relative::relative_class_at,
     returns::{return_sites, returned_values},
     slot_value::{SlotValue, assigned_properties, slot_value},
+    string_contexts::converted_to_string,
     subscripts::{SubscriptSite, TestedKey, keyed_subscript_sites, subscript_sites, tested_keys},
     throws::{CatchScope, ThrowSite, catch_scopes, throw_sites},
     variables::{

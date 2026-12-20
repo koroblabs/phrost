@@ -5887,3 +5887,55 @@ everything else unchanged.
   bound stays refused for the reason the conditional-return note gives -- `K of array-key` is wider
   than every real key and was reported where a narrower one was wanted. Laravel +33 resolved
   accesses; no finding moved on any corpus or application.
+
+## An array converted to a string, and the three type bugs it surfaced on the way in
+
+`array-to-string` reports an array where PHP converts the value: interpolation, a heredoc, `.`, both
+sides of `.=`, a `(string)` cast, `echo` and `<?=` -- every one run against PHP 8.6.1, which warns
+`Array to string conversion` and prints `Array`. PHPStan was not the oracle: the places were listed
+by running them. A union holding an array, or an array that may be null (which converts to the empty
+string), is `possibly-array-to-string` and asked for, the way `member-on-part-of-union` is -- on the
+corpora nearly all of those are a declaration wider than any caller: a container parameter declared
+as every kind a config value can be, a superglobal element, a `string|array` from a function
+documented with both. The object half already existed for `.` and interpolation and now reads the
+same list (`phrost_body::converted_to_string`), so `echo $o` and `(string) $o` of a final class
+without `__toString` are reported too.
+
+The first run reported ten certain conversions, and **seven were phrost's**, each a different bug:
+
+- **A leaving guard outranked the write in its own other arm.**
+  `if (!$id) { continue; } else { $id = $id['term_id']; } echo $id;` -- a leaving guard is ranked
+  where its `if` ends, past the else arm, so the write inside it was earlier than the guard and the
+  guard replaced it: `$id` read as the array the condition tested. The guard now says nothing when
+  the arm control comes out of writes the subject again; the write is then the binding and its join
+  already knows the other arm left. The end of the `if` itself is in neither arm, so the window is
+  measured one past it -- asked _at_ the end, every write in an arm answered "unreachable" and the
+  fix did nothing.
+- **What a call said about a value survived a write in a branch after it.**
+  `sort($c); if ($x) { $c = 'a'; } else { $c = 'b'; } echo $c;` kept the array `sort` leaves over
+  both strings. A guard is ranked against writes by position and so only a _certain_ write makes it
+  stale; a call's claim is applied on top of the binding instead, and once any write may have run
+  since, the binding is that write's join -- whose skipped path already reads past the call. So the
+  call statement walk asks `may_be_assigned_between`, which counts a write on some path, where the
+  guard keeps `assigned_between`, which counts only one on every path.
+- **An element written into a superglobal created it.** `$_POST[$key] = [...]` in a loop made
+  `$_POST` a bare `array` for the rest of the file -- the rule that an element write creates a
+  variable nothing assigned -- and every `$_POST['sidebar']` after it the array one element had been
+  given. The language binds the nine before any line runs. Fixing it gave WordPress 15 findings back
+  that the bare `array` had hidden, `trim($_POST['content'])` and its kind, which are the
+  superglobal position every other line of WordPress already gets.
+
+And one more, in the stub set and the conditional reader together. Every replace function asked
+`$subject is string` first, and a union of kinds answered no kind test, so
+`str_replace('%feed%', $feed, $permalink)` over a `string|false` -- and `preg_replace` over an
+`SplFileInfo` -- read as `string|array`. PHP converts every non-array subject (run: `false` gives
+`""`, a `Stringable` its string). The stubs now ask `is array` (see their README) and a union none
+of whose operands can be the kind tested answers no (`no_operand_is`). Asking the other way round
+also took the one conditional these functions were spelled as through the path the `mixed`-subject
+note above set up -- before, the nested spelling was a _chain_ and the benevolent reading never ran,
+so a `mixed` subject still read `string|string[]`. That is most of the movement: Symfony -56,
+WordPress -81, Laravel -14, BookStack -4 `incompatible-argument`, every one sampled a
+`string|string[]` handed to a string parameter from a subject that is a string in fact; WordPress
+-13 `possibly-null-argument` for the same reason. Left: one certain `array-to-string` on all six
+projects -- a Symfony test dummy whose property is `@var array` and is concatenated, true by its
+declaration. `check --jobs 1` on Symfony 17.1-17.6 s against 17.4-17.8 s before.

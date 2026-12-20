@@ -20,8 +20,8 @@
 //! Three more `Error`s, and each is about what a class declares rather than what kind a value is:
 //! `Object of type Foo is not callable` (no `__invoke`), `Cannot use object of type Foo as array`
 //! (no `ArrayAccess` -- for a read, a write, an append, `isset` and `??` alike, all run against
-//! 8.5.10), and `Object of class Foo could not be converted to string` (no `__toString`, in a
-//! concatenation or an interpolated string). A class lacking one today is one a subclass may still
+//! 8.5.10), and `Object of class Foo could not be converted to string` (no `__toString`, wherever
+//! `phrost_body::converted_to_string` says PHP converts). A class lacking one today is one a subclass may still
 //! supply, so only a `final` class or an enum written in PHP is settled -- see
 //! `resolve::object_kinds`, whose answer the compatibility judgement shares.
 //!
@@ -63,8 +63,9 @@ pub enum UsedAs {
     AsAClassName,
     /// `$x[...]`, which on an object needs an `ArrayAccess`. Scalars are `non-array-subscript`'s.
     Subscripted,
-    /// An operand of `.`, a hole in an interpolated string, or a computed property name -- each of
-    /// which on an object needs a `__toString`. Only objects: a scalar converts, and an array is a
+    /// Converted to a string -- an operand of `.`, a hole in an interpolated string, `.=`, a
+    /// `(string)` cast, `echo` -- or a computed property name, each of which on an object needs a
+    /// `__toString`. Only objects: a scalar converts, and an array is a
     /// warning rather than an error.
     AsAString,
     /// A computed method name, `$x->{$name}()`, which has to be a string and is converted from
@@ -120,18 +121,15 @@ impl IndexView<'_> {
                     self.refused_object(hir, *selector, UsedAs::AsAString, &mut out);
                     return;
                 }
-                ExprData::Operator {
-                    produces, inner, ..
-                } if produces.is_string() => {
-                    for &operand in hir.expr_list(*inner) {
-                        self.refused_object(hir, operand, UsedAs::AsAString, &mut out);
-                    }
-                    return;
-                }
                 _ => return,
             };
             self.refused(hir, subject, used, &mut out);
         });
+
+        // Every place PHP converts a value to a string -- see `phrost_body::converted_to_string`.
+        for converted in phrost_body::converted_to_string(hir) {
+            self.refused_object(hir, converted, UsedAs::AsAString, &mut out);
+        }
 
         out.sort_by_key(|one| one.range.start());
         out

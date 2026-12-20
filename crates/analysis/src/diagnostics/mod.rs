@@ -20,6 +20,7 @@
 // module would leave the only way to link the two being to spell the code again, which is the link
 // a typo silently breaks.
 pub(crate) mod arguments;
+mod array_to_string;
 pub(crate) mod assignment;
 pub(crate) mod assumed;
 pub(crate) mod callee;
@@ -262,6 +263,8 @@ const SEMANTIC: &[&dyn Check] = &[
     &assumed::AssumedNonNull,
     &callee::NotCallableValue,
     &foreach::NotIterableLoop,
+    &array_to_string::ArrayToString,
+    &array_to_string::PossiblyArrayToString,
     &imports::UnusedImport,
     &matches::UnhandledCase,
     &member::UndefinedMember,

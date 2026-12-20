@@ -1407,6 +1407,13 @@ impl Scope {
         // `callable|array` as an `array` from there on, and the `$listener instanceof \Closure`
         // below it as always false. An untyped one keeps the rule either way, since the write is
         // the only thing that says what it is.
+        //
+        // Nor for a superglobal, which the language bound before any line ran: `$_POST[$key] =
+        // [...]` in a loop made `$_POST` a bare `array` for the rest of the file, and every
+        // `$_POST['sidebar']` read after it the array one element had been given.
+        if phrost_model::SUPERGLOBALS.contains(&name) {
+            return None;
+        }
         if let Some((Some(declared), _, _)) = self.parameter(hir, name)
             && (!Self::admits_an_array(hir, declared)
                 || !created_on_every_path

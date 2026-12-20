@@ -31,6 +31,7 @@
 mod aliases;
 mod annotations;
 mod arguments;
+pub mod array_to_string;
 pub mod assignments;
 mod assumed_non_null;
 mod built_keys;

@@ -88,7 +88,7 @@ function preg_match_all(string $pattern, string $subject, &$matches = null, int 
  *
  * @param-out non-negative-int $count
  *
- * @return ($subject is string ? string|null : array<K, string>|null)
+ * @return ($subject is array ? array<K, string>|null : string|null)
  *
  * @pure
  */
@@ -110,7 +110,7 @@ function preg_replace(
  *
  * @param-out non-negative-int $count
  *
- * @return ($subject is string ? string|null : array<string>|null)
+ * @return ($subject is array ? array<string>|null : string|null)
  */
 function preg_replace_callback(
     array|string $pattern,
@@ -135,7 +135,7 @@ function preg_replace_callback(
  *
  * @param-out non-negative-int $count
  *
- * @return ($subject is string ? string|null : array<string>|null)
+ * @return ($subject is array ? array<string>|null : string|null)
  */
 function preg_replace_callback_array(
     array $pattern,
@@ -162,7 +162,7 @@ function preg_replace_callback_array(
  *
  * @param-out non-negative-int $count
  *
- * @return ($subject is string ? string|null : array<string>|null)
+ * @return ($subject is array ? array<string>|null : string|null)
  */
 function preg_filter(
     array|string $pattern,
