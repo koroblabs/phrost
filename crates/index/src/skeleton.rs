@@ -139,6 +139,9 @@ pub struct ProjectSkeleton {
     /// The same directories with the namespace each stands for -- see
     /// [`Self::permitted_namespaces`].
     namespace_rules: Vec<(Box<str>, std::path::PathBuf)>,
+    /// The same rules by namespace, without its trailing separator: indices into
+    /// [`Self::namespace_rules`]. See [`Self::autoloads`].
+    rules_by_namespace: rustc_hash::FxHashMap<Box<str>, Vec<usize>>,
     /// Namespace segments whose classes a framework finds by scanning -- see
     /// `FrameworkProvider::discovered_namespaces`. Set with the other contributions and never
     /// cached, like the rules beside it.
@@ -476,6 +479,7 @@ impl Default for ProjectSkeleton {
             returns: ReturnContracts::default(),
             source_roots: Vec::new(),
             namespace_rules: Vec::new(),
+            rules_by_namespace: rustc_hash::FxHashMap::default(),
             config_sites: Vec::new(),
             template_words: std::collections::HashSet::new(),
             twig_includes: Vec::new(),
@@ -673,6 +677,7 @@ impl ProjectSkeleton {
             returns: ReturnContracts::default(),
             source_roots: Vec::new(),
             namespace_rules: Vec::new(),
+            rules_by_namespace: rustc_hash::FxHashMap::default(),
             config_sites: Vec::new(),
             template_words: std::collections::HashSet::new(),
             twig_includes: Vec::new(),
@@ -958,6 +963,7 @@ impl ProjectSkeleton {
             template_dialects: _,
             source_roots: _,
             namespace_rules: _,
+            rules_by_namespace: _,
             config_sites: _,
             template_words: _,
             twig_includes: _,
@@ -1347,7 +1353,15 @@ impl ProjectSkeleton {
     /// namespace a file under that directory is *required* to declare. A rule with no prefix could
     /// answer the first and not the second.
     pub fn set_namespace_rules(&mut self, rules: Vec<(Box<str>, std::path::PathBuf)>) {
+        let mut by_namespace = rustc_hash::FxHashMap::<Box<str>, Vec<usize>>::default();
+        for (at, (prefix, _)) in rules.iter().enumerate() {
+            by_namespace
+                .entry(prefix.trim_end_matches('\\').into())
+                .or_default()
+                .push(at);
+        }
         self.namespace_rules = rules;
+        self.rules_by_namespace = by_namespace;
     }
 
     /// The autoload prefix composer maps onto `directory`, below the project's root: `App\` for
@@ -2881,12 +2895,14 @@ impl ProjectSkeleton {
     /// methods -- sorts before `laravel/framework` by path and shadowed every method of the real
     /// builder: 85 accesses on Laravel.io reaching no member.
     pub fn rank(&self, declarers: &[Declarer]) -> Vec<Declarer> {
-        let mut ranked = declarers.to_vec();
-        if ranked.len() < 2 {
-            return ranked;
+        if declarers.len() < 2 {
+            return declarers.to_vec();
         }
-        ranked.sort_by_cached_key(|declarer| {
-            self.files.get(&declarer.file).map(|skeleton| {
+        // Keys computed once each, as `sort_by_cached_key` would, but borrowing the path rather than
+        // copying it: this runs on every lookup of a name two files declare.
+        let mut keyed = Vec::with_capacity(declarers.len());
+        keyed.extend(declarers.iter().map(|declarer| {
+            let key = self.files.get(&declarer.file).map(|skeleton| {
                 // By symbol index, which is what the declarer already is: the same identity the
                 // catalog stored, so there is nothing to search and nothing to match on.
                 let symbol = skeleton.scope.symbols().get(declarer.symbol as usize);
@@ -2904,34 +2920,77 @@ impl ProjectSkeleton {
                     !autoloaded,
                     // The path relative to the root, so ranking does not depend on where the
                     // project happens to be checked out.
-                    self.display_path(skeleton).to_owned(),
+                    self.display_path(skeleton),
                     declarer.symbol,
                 )
-            })
-        });
-        ranked
+            });
+            (key, *declarer)
+        }));
+        keyed.sort_by(|left, right| left.0.cmp(&right.0));
+        keyed.into_iter().map(|(_, declarer)| declarer).collect()
     }
 
     /// Whether composer's autoloader reads the class-like `fqn` from `path`: a PSR-4 rule maps a
     /// prefix of the name onto a directory, and the rest of the name is the file below it.
     fn autoloads(&self, fqn: &str, path: &Path) -> bool {
-        self.namespace_rules.iter().any(|(prefix, directory)| {
-            let prefix = prefix.trim_end_matches('\\');
-            let rest = match prefix.is_empty() {
-                true => Some(fqn),
-                false => fqn
-                    .strip_prefix(prefix)
-                    .and_then(|rest| rest.strip_prefix('\\')),
+        // Every namespace the name lies in, from the global one down, each looked up rather than
+        // every rule scanned: ranking asks this per declarer of every name with two, which is every
+        // lookup of such a name, and a project has a rule per package.
+        let namespaces = std::iter::once(0).chain(
+            fqn.match_indices('\\')
+                .map(|(at, _)| at)
+                .filter(|&at| at > 0),
+        );
+        namespaces.into_iter().any(|end| {
+            let rest = match end {
+                0 => fqn,
+                _ => &fqn[end + 1..],
             };
-            rest.is_some_and(|rest| {
-                let mut expected = directory.clone();
-                for segment in rest.split('\\') {
-                    expected.push(segment);
-                }
-                expected.set_extension("php");
-                expected == path
-            })
+            self.rules_by_namespace
+                .get(&fqn[..end])
+                .is_some_and(|rules| {
+                    rules
+                        .iter()
+                        .any(|&at| Self::is_file_for(&self.namespace_rules[at].1, rest, path))
+                })
         })
+    }
+
+    /// Whether `path` is `directory`, then the segments of `rest`, then `.php` -- without building
+    /// that path.
+    ///
+    /// Asked once per rule per declarer every time a name with two declarers is ranked, which is
+    /// every lookup of such a name: building a `PathBuf` per rule was a tenth of `check` on Symfony,
+    /// whose polyfills declare a few hundred names twice. The file name settles nearly every rule
+    /// before anything is walked, since the class's short name has to be the file's stem.
+    fn is_file_for(directory: &Path, rest: &str, path: &Path) -> bool {
+        let short = rest.rsplit('\\').next().unwrap_or(rest);
+        let stem = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".php"));
+        if stem != Some(short) {
+            return false;
+        }
+        let Ok(below) = path.strip_prefix(directory) else {
+            return false;
+        };
+        let mut components = below.components();
+        let mut segments = rest.split('\\').peekable();
+        while let Some(segment) = segments.next() {
+            let Some(std::path::Component::Normal(component)) = components.next() else {
+                return false;
+            };
+            let matches = match segments.peek() {
+                Some(_) => component == segment,
+                // The file name, whose stem was compared above.
+                None => true,
+            };
+            if !matches {
+                return false;
+            }
+        }
+        components.next().is_none()
     }
 
     /// The member chain one declaration hands back, for a caller that resolved a call to it.

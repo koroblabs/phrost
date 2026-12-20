@@ -372,14 +372,9 @@ impl<'a> IndexView<'a> {
     /// flattening each of Laravel's models -- hundreds of members inherited from `Model` -- to learn
     /// whether one line is in its body was most of a 500 ms `prepareRename`.
     pub fn declares_member(&self, class_fqn: &str, kind: MemberKind, name: &str) -> bool {
-        let Some(location) = self.class_location(class_fqn) else {
-            return false;
-        };
-        let Some(class) = self.skeleton.file(location.file).and_then(|file| {
-            file.classes()
-                .iter()
-                .find(|class| class.fqn() == &location.fqn)
-        }) else {
+        // Through the view's memo of declarations, because `reaches` asks this per member access and
+        // finding the winner of a name two files declare ranks them every time.
+        let Some(class) = self.class_declaration(class_fqn) else {
             return false;
         };
         class.members().iter().any(|row| {
@@ -1283,25 +1278,14 @@ impl<'a> IndexView<'a> {
     /// Beside [`Self::class_kind`] and for its reason: the caller asks it of every name it is about
     /// to rank, and a header clones three supertype lists to answer one bit.
     pub fn class_is_attribute(&self, fqn: &str) -> bool {
-        let Some(location) = self.class_location(fqn) else {
-            return false;
-        };
-        let Some(file) = self.skeleton.file(location.file) else {
-            return false;
-        };
-        file.classes()
-            .iter()
-            .find(|class| class.fqn() == &location.fqn)
+        self.class_declaration(fqn)
             .is_some_and(|class| class.is_attribute())
     }
 
     pub fn class_header(&self, fqn: &str) -> Option<ClassHeader> {
-        let location = self.class_location(fqn)?;
-        let file = self.skeleton.file(location.file)?;
-        let class = file
-            .classes()
-            .iter()
-            .find(|class| class.fqn() == &location.fqn)?;
+        // Through the view's memo, like every reader of a stored declaration: finding the winner of
+        // a name two files declare ranks them, and this is asked per class a check meets.
+        let class = self.class_declaration(fqn)?;
 
         let names = |targets: &[phrost_sema::ClassRef]| {
             targets
@@ -1318,11 +1302,11 @@ impl<'a> IndexView<'a> {
                 true => phrost_sema::BACKED_ENUM,
                 false => phrost_sema::UNIT_ENUM,
             })
-            .and_then(|implicit| self.class_location(implicit))
-            .map(|interface| interface.fqn);
+            .and_then(|implicit| self.class_declaration(implicit))
+            .map(|interface| interface.fqn().clone());
 
         Some(ClassHeader {
-            fqn: location.fqn,
+            fqn: class.fqn().clone(),
             kind: class.kind(),
             // An enum cannot be extended, so it is closed whether or not the word is written.
             is_final: class.is_final() || class.kind() == phrost_sema::ClassKind::Enum,
