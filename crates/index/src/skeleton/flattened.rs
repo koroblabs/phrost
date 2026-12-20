@@ -62,14 +62,8 @@ impl FlattenMemo for ProjectSkeleton {
             return;
         }
         let mut memo = self.lock_flattened();
-        if memo.tables.len() >= FLATTENED_LIMIT
-            && let Some(oldest) = memo
-                .tables
-                .iter()
-                .min_by_key(|(_, (_, used))| *used)
-                .map(|(key, _)| key.clone())
-        {
-            memo.tables.remove(&oldest);
+        if memo.tables.len() >= FLATTENED_LIMIT {
+            memo.forget_least_recent();
         }
         memo.tick += 1;
         let tick = memo.tick;
@@ -83,6 +77,21 @@ impl FlattenMemo for ProjectSkeleton {
 pub(crate) struct FlattenedMemo {
     pub(crate) tables: FxHashMap<Box<str>, (Arc<MemberTable>, u64)>,
     tick: u64,
+}
+
+impl FlattenedMemo {
+    /// Makes room by forgetting the quarter of the tables asked for longest ago.
+    ///
+    /// A quarter at once rather than one at a time, because finding the oldest is a pass over the
+    /// whole memo: evicting one per insert made a sweep that meets a new class in nearly every file
+    /// pay that pass on every table it built -- two of every hundred samples of a serial `check`
+    /// over Symfony. One selection now pays for the next sixty-four inserts.
+    fn forget_least_recent(&mut self) {
+        let mut ticks: Vec<u64> = self.tables.values().map(|(_, used)| *used).collect();
+        let cut = ticks.len() / 4;
+        let (_, &mut oldest_kept, _) = ticks.select_nth_unstable(cut);
+        self.tables.retain(|_, (_, used)| *used >= oldest_kept);
+    }
 }
 
 impl ProjectSkeleton {

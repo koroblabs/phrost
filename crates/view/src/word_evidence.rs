@@ -17,7 +17,7 @@ pub(crate) struct WordEvidence<'a> {
     /// The names some other file's word set may hold, out of the ones the file declares.
     outside: FxHashSet<&'a str>,
     /// Every word the file writes inside quotes, taken only when a name is not settled without.
-    quoted: OnceCell<Vec<String>>,
+    quoted: OnceCell<Vec<&'a str>>,
 }
 
 impl<'a> WordEvidence<'a> {

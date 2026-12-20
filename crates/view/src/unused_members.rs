@@ -340,7 +340,7 @@ impl IndexView<'_> {
     ///
     /// A callable passed as `[$this, 'refresh']`, a handler map, a route's `_controller`. None of
     /// them writes `->refresh` anywhere.
-    pub fn quoted_member_words(&self) -> Vec<String> {
+    pub fn quoted_member_words(&self) -> Vec<&str> {
         self.current()
             .map(|open| quoted_words(open.text()))
             .unwrap_or_default()
@@ -363,7 +363,7 @@ impl IndexView<'_> {
             .iter()
             .map(|access| access.name.as_str().to_ascii_lowercase())
             .collect();
-        written.extend(quoted_words(text));
+        written.extend(quoted_words(text).into_iter().map(str::to_ascii_lowercase));
 
         let mut found = Vec::new();
         for (_, class) in hir.classes() {
@@ -451,25 +451,31 @@ fn reaches_a_member_dynamically(text: &str) -> bool {
             || COMPUTES_A_NAME
                 .iter()
                 .any(|spelling| code.contains(spelling))
-            || identifiers(code).any(|word| REACHES_ANYTHING.contains(&word.as_str()));
+            || identifiers(code).any(|word| {
+                REACHES_ANYTHING
+                    .iter()
+                    .any(|construct| word.eq_ignore_ascii_case(construct))
+            });
     });
     found
 }
 
-/// The identifier-shaped runs of a stretch of code, lowercased.
-fn identifiers(code: &str) -> impl Iterator<Item = String> + '_ {
+/// The identifier-shaped runs of a stretch of code, as written.
+///
+/// Borrowed, and compared without regard to case by whoever reads them: the project-wide sweep
+/// scans every file's text through this, and a lowercased copy of every word was a string built
+/// and dropped for each one -- about two of every hundred samples of a serial `check` over Symfony.
+fn identifiers(code: &str) -> impl Iterator<Item = &str> + '_ {
     code.split(|byte: char| !byte.is_ascii_alphanumeric() && byte != '_')
         .filter(|word| !word.is_empty())
-        .map(str::to_ascii_lowercase)
 }
 
-/// Every identifier-shaped run written inside a quoted string, lowercased.
+/// Every identifier-shaped run written inside a quoted string, as written.
 ///
 /// A callable is passed as `[$this, 'refresh']` and a handler map is written `'x' => 'refresh'`,
 /// and neither writes `->refresh` anywhere. Whole strings are not enough -- `'App\\Foo::refresh'`
 /// is one string naming a method -- so the words inside them are what counts.
-///
-pub(crate) fn quoted_words(text: &str) -> Vec<String> {
+pub(crate) fn quoted_words(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     scan_with_strings(
         text,
@@ -502,10 +508,14 @@ fn scan(text: &str, code: impl FnMut(&str)) {
 ///
 /// `#[` opens an attribute and not a comment -- the one place PHP spells a comment the way it
 /// spells something else entirely.
-fn scan_with_strings(text: &str, mut code: impl FnMut(&str), mut string: impl FnMut(&str)) {
+fn scan_with_strings<'t>(
+    text: &'t str,
+    mut code: impl FnMut(&'t str),
+    mut string: impl FnMut(&'t str),
+) {
     let bytes = text.as_bytes();
     let (mut at, mut code_from) = (0, 0);
-    let hand_over = |code: &mut dyn FnMut(&str), from: usize, to: usize| {
+    let hand_over = |code: &mut dyn FnMut(&'t str), from: usize, to: usize| {
         if let Some(run) = text.get(from..to)
             && !run.is_empty()
         {
@@ -639,7 +649,7 @@ class Subscriber
 "#;
         assert_eq!(
             quoted_words(text),
-            ["kernel", "exception", "onexception"],
+            ["kernel", "exception", "onException"],
             "prose apostrophes leaked into the quote state"
         );
     }
