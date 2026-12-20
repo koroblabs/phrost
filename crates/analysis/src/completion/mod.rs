@@ -621,18 +621,36 @@ fn paths_in_a_string(
     if !before.ends_with(['\'', '"']) || !prefix.trim_start_matches('\\').contains('\\') {
         return None;
     }
-    let mut list = import_paths(view, offset, prefix);
+    // `'App\\Form\\Text'`: a backslash escaped, which both quotes allow and the value of which is
+    // the same path. BookStack writes its class strings this way 375 times to 8, Symfony 379 to
+    // 1 463 -- and the doubled separator matched no name, so every one offered nothing while goto,
+    // which reads the string's value, answered. Looked up as the value and written back the way the
+    // string spells it.
+    let escaped = prefix.contains("\\\\");
+    let value = match escaped {
+        true => prefix.replace("\\\\", "\\"),
+        false => prefix.to_owned(),
+    };
+    let mut list = import_paths(view, offset, &value);
     if list.items.is_empty() {
         return None;
     }
     // A leading separator is the author's, and harmless in a string; what was written stays.
-    if prefix.starts_with('\\') {
+    let leading = value.starts_with('\\');
+    if leading || escaped {
         for item in &mut list.items {
             let written = item
                 .insert
                 .as_ref()
                 .map_or(item.label.as_str(), |insert| insert.text.as_str());
-            item.insert = Some(Insertion::plain(format!("\\{written}")));
+            let written = match leading {
+                true => format!("\\{written}"),
+                false => written.to_owned(),
+            };
+            item.insert = Some(Insertion::plain(match escaped {
+                true => written.replace('\\', "\\\\"),
+                false => written,
+            }));
         }
     }
     Some(list)

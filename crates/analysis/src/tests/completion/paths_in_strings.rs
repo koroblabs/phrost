@@ -99,3 +99,28 @@ function words(): array
         "#]],
     );
 }
+
+/// A path whose separators are escaped, `'App\\Form\\Te'`, is the same path to PHP in either quote,
+/// and it is looked up as that value and written back the way the string spells it.
+#[test]
+fn an_escaped_separator_is_read_as_the_path_it_spells() {
+    check_declared(
+        r#"
+//- /src/Test.php
+<?php
+namespace Tests;
+
+function exists(): bool
+{
+    return class_exists('App\\Form\\Te@here@');
+}
+"#,
+        &[Query::completion("escaped", "here")],
+        expect![[r#"
+            escaped
+            - App\Form\TextType [class]  insert `App\\Form\\TextType`
+            - ... and the client must ask again
+            - accepting the first leaves `return class_exists('App\\Form\\TextType');`
+        "#]],
+    );
+}
