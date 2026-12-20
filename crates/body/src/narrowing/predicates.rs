@@ -824,6 +824,7 @@ pub(crate) fn in_array_of_non_objects(
         // not thereby an object. What it can do is remove the alternatives of a declared union that
         // are not objects, which is the whole of what this rule was written for.
         settled: false,
+        value: None,
     })
 }
 

@@ -177,6 +177,9 @@ pub(crate) fn proved_by_comparison(
                     },
                     holds: true,
                     settled: true,
+                    // And which value, where the literal says one plainly: of a `'asc'|'desc'`
+                    // it is the `'asc'`.
+                    value: scalar_literal(hir, other_side).then_some(other_side),
                 });
             }
             return Some(Proved::NotNull {

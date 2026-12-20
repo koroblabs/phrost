@@ -30,6 +30,7 @@ mod a_closure_whose_parameter_the_signature_refuses;
 mod a_closure_whose_return_the_signature_refuses;
 mod a_coalesce_over_a_docblock_union;
 mod a_column_offered_on_a_model;
+mod a_comparison_no_listed_value_passes;
 mod a_computed_member_name;
 mod a_constant_against_its_var;
 mod a_constant_built_from_others;

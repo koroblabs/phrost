@@ -227,12 +227,20 @@ fn narrows_the_builtin(hir: &crate::FileHir, native: TypeRefId, doc: TypeRefId) 
 }
 
 /// One operand of a docblock union against a lone builtin hint -- see [`narrows_the_builtin`].
+///
+/// Into a nested union as well: a docblock writes `'key'|'password'|'none'` as `'key'|('password'|
+/// 'none')`, and an operand that is itself a union answered "no" for all three values -- the
+/// parameter read as the hint's `string`, every value lost before any reader met it.
 fn narrows_the_builtin_operand(hir: &crate::FileHir, native: BuiltinTy, doc: TypeRefId) -> bool {
     if let Some(literal) = hir.literal_type(doc) {
         return literal.narrows(native);
     }
     match hir.type_ref(doc) {
         TypeRefData::Builtin(doc) => native.narrowed_by(*doc),
+        TypeRefData::Union(parts) => hir
+            .type_ref_list(*parts)
+            .iter()
+            .all(|&part| narrows_the_builtin_operand(hir, native, part)),
         _ => false,
     }
 }

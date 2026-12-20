@@ -73,6 +73,7 @@ mod given_text;
 mod hints;
 mod implementers;
 mod imports;
+mod impossible_comparisons;
 mod impossible_instanceof;
 mod impossible_type_checks;
 mod impossible_use;
@@ -198,6 +199,7 @@ pub use self::{
     hints::ArgumentBinding,
     implementers::{Implementer, Inherits},
     imports::ImportEdit,
+    impossible_comparisons::ImpossibleComparison,
     impossible_instanceof::ImpossibleInstanceof,
     impossible_type_checks::ImpossibleTypeCheck,
     impossible_use::{ImpossibleUse, UsedAs},

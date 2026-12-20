@@ -296,12 +296,32 @@ impl IndexView<'_> {
                             && self.kind_of_held(hir, held) == Some(BuiltinTy::Array)
                             && !self.declared_non_empty(hir, held)
                     });
+                // A declared value -- `'key'` of a `'key'|'password'` -- is a value, not a repeat
+                // of the string it is of: two of them are two, and the same one twice is one.
+                // Only beside a string or an int no value names does it fold into the kind, which
+                // is the rule both union constructors have (`values_beside_their_kind`).
+                let values: Vec<Option<phrost_model::LiteralTy>> = operands
+                    .iter()
+                    .map(|held| self.literal_of_held(hir, held))
+                    .collect();
+                let unstated = |wanted: fn(BuiltinTy) -> bool| {
+                    operands.iter().zip(&values).any(|(held, value)| {
+                        value.is_none() && self.scalar_named(hir, held).is_some_and(wanted)
+                    })
+                };
+                let (unstated_string, unstated_int) = (
+                    unstated(BuiltinTy::is_string),
+                    unstated(|kind| kind == BuiltinTy::Int),
+                );
+                let mut seen_values: Vec<phrost_model::LiteralTy> = Vec::new();
                 // Two strings are one, holding what both are known to: `''` written in one arm and
                 // `'name'` in another join to a `string`, whichever spelling each arrived in. Where
                 // the first of them stood, so a union still reads in the order it was written.
                 let strings = operands
                     .iter()
-                    .filter_map(|held| self.scalar_named(hir, held))
+                    .zip(&values)
+                    .filter(|(_, value)| unstated_string || value.is_none())
+                    .filter_map(|(held, _)| self.scalar_named(hir, held))
                     .filter(|scalar| scalar.is_string())
                     .collect::<Vec<_>>();
                 let string = match strings.len() > 1 {
@@ -321,36 +341,53 @@ impl IndexView<'_> {
                     !matches!(held, Held::Record(_))
                         && self.scalar_named(hir, held) == Some(BuiltinTy::Array)
                 });
-                let kept = operands
-                    .into_vec()
-                    .into_iter()
-                    .filter(|held| {
-                        !(empty_beside_an_array
-                            && matches!(held, Held::Record(fields) if fields.is_empty()))
-                    })
-                    .filter(|held| !(bare_array && matches!(held, Held::Record(_))))
-                    .filter_map(|held| match (self.scalar_named(hir, &held), string) {
-                        _ if matches!(held, Held::Record(_)) => Some(held),
+                let mut kept = Vec::with_capacity(operands.len());
+                for (held, value) in operands.into_vec().into_iter().zip(values) {
+                    // A value stays itself, once -- unless a string or an int no value names sits
+                    // beside it, where it is one of the kind's values and the kind's rules take it.
+                    if let Some(value) = value {
+                        let folds = match value.kind().is_string() {
+                            true => unstated_string,
+                            false => unstated_int,
+                        };
+                        if !folds {
+                            if !seen_values.contains(&value) {
+                                seen_values.push(value);
+                                kept.push(held);
+                            }
+                            continue;
+                        }
+                    }
+                    if empty_beside_an_array
+                        && matches!(&held, Held::Record(fields) if fields.is_empty())
+                    {
+                        continue;
+                    }
+                    if bare_array && matches!(held, Held::Record(_)) {
+                        continue;
+                    }
+                    if matches!(held, Held::Record(_)) {
+                        kept.push(held);
+                        continue;
+                    }
+                    match (self.scalar_named(hir, &held), string) {
                         (Some(scalar), Some(joined)) if scalar.is_string() => {
-                            match seen.contains(&joined) {
-                                true => None,
-                                false => {
-                                    seen.push(joined);
-                                    Some(match scalar == joined {
-                                        true => held,
-                                        false => Held::Builtin(joined),
-                                    })
-                                }
+                            if !seen.contains(&joined) {
+                                seen.push(joined);
+                                kept.push(match scalar == joined {
+                                    true => held,
+                                    false => Held::Builtin(joined),
+                                });
                             }
                         }
-                        (Some(scalar), _) if seen.contains(&scalar) => None,
+                        (Some(scalar), _) if seen.contains(&scalar) => {}
                         (Some(scalar), _) => {
                             seen.push(scalar);
-                            Some(held)
+                            kept.push(held);
                         }
-                        (None, _) => Some(held),
-                    })
-                    .collect();
+                        (None, _) => kept.push(held),
+                    }
+                }
                 Self::one_of(kept)
             }
             held => held,

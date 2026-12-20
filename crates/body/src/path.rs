@@ -567,6 +567,9 @@ pub enum PathRoot {
         /// Whether the test named the kind or only ruled alternatives of it out. Carried from
         /// [`Proved::Kind`](crate::narrowing::Proved::Kind), where the difference is spelled out.
         settled: bool,
+        /// The literal an identity that held was against -- see `Proved::Kind`. The reader keeps
+        /// of a list of values only the ones it is.
+        value: Option<phrost_hir::ExprId>,
     },
     /// `gettype($x) === 'integer'`: [`Self::OfKind`], with the kind spelled by a string literal
     /// this crate cannot read -- a body holds no literal's text, and the view does. The literal

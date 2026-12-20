@@ -160,6 +160,7 @@ pub(crate) fn proved_directly(
                     kind,
                     holds: positive,
                     settled: true,
+                    value: None,
                 },
             })
         }
@@ -381,6 +382,7 @@ pub(crate) fn proved_directly(
             holds: positive,
             // `=== false` names the value outright, the way a predicate names a kind.
             settled: true,
+            value: None,
         }),
         // `if ($count > 0)`, and the early return `if ($count <= 0) { return; }`.
         //

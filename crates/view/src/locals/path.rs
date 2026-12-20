@@ -989,11 +989,26 @@ impl IndexView<'_> {
                 kind,
                 holds,
                 settled,
+                value,
             } => {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
                 let described = self.union_operands(offset, hir, &held).is_some()
                     || self.kind_of_held(hir, &held) != Some(BuiltinTy::Mixed);
                 let narrowed = self.of_kind(offset, hir, held, *kind, *holds, *settled);
+                // An identity against a value: of the values listed, the one it is. An
+                // alternative that is a whole kind stays, since the value is one of its own.
+                let narrowed = match value
+                    .filter(|_| *holds)
+                    .and_then(|value| self.literal_value(hir, value))
+                {
+                    Some(value) => self.narrowed_union(offset, hir, narrowed, &|operand| {
+                        let other = self.literal_of_held(hir, &operand.held);
+                        other
+                            .is_none_or(|other| value.fits(&other))
+                            .then_some(operand.held)
+                    }),
+                    None => narrowed,
+                };
                 match described {
                     true => narrowed,
                     false => self.refined_again(hir, of, narrowed),

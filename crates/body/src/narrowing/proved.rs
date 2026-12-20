@@ -270,6 +270,10 @@ pub(crate) enum Proved {
         /// that as "an object" is sound only as a filter over alternatives a declaration already
         /// listed. See [`in_array_of_non_objects`], which is the one claim here written that way.
         settled: bool,
+        /// The string or int literal an identity that held was against, where there was one:
+        /// `$dir === 'asc'` is a string, and of a `'asc'|'desc'` it is the one value. `None` for
+        /// every other way of naming a kind.
+        value: Option<ExprId>,
     },
     /// `gettype($x) === 'integer'` and the side where it failed: [`Self::Kind`], with the kind
     /// spelled by a string literal this crate cannot read. See
@@ -653,12 +657,14 @@ impl Proved {
                 kind,
                 holds,
                 settled,
+                value,
                 ..
             } => Self::Kind {
                 of,
                 kind,
                 holds,
                 settled,
+                value,
             },
             Self::TypeName { literal, holds, .. } => Self::TypeName { of, literal, holds },
             Self::NoneOfKinds { refused, kinds, .. } => Self::NoneOfKinds { of, refused, kinds },
@@ -798,12 +804,14 @@ impl Proved {
                 kind,
                 holds,
                 settled,
+                value,
             } => PathRoot::OfKind {
                 of: Box::new(of),
                 at,
                 kind,
                 holds,
                 settled,
+                value,
             },
             Self::TypeName { of, literal, holds } => PathRoot::OfTypeName {
                 of: Box::new(of),

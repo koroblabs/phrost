@@ -6133,3 +6133,27 @@ beside values stay the list they were written as -- `1|2|3`, not `int<1, 3>`. Th
 line, and the first version of the rule did not draw it: it read a user's `1|2|3` back as
 `int<1, 3>`, true and not what was written. The interned constructor joins; the built one (the view
 cannot intern) drops an operand another one covers, which is the half `count()` needs.
+
+- **An opt-in check for a comparison no listed value passes, and the false positive that showed two
+  readers were dropping the values.** `impossible-comparison` reports `$dir === 'up'` (always
+  false), `$dir !== 'up'` (always true) and a `match` arm for `'up'`, where `$dir` is `'asc'|'desc'`
+  at that point -- PHPStan's `identical.alwaysFalse`, from level 4. Only where _every_ alternative
+  is a value: a whole kind beside the list, a `mixed`, or a plain `int` against `'5'` is left alone,
+  because a docblock binds nothing at runtime and that comparison is often the code that checks. Its
+  one finding over six projects with it switched on was false, in a WordPress function whose
+  `method: 'api_key'|'application_password'|'none'` was narrowed by
+  `'api_key' !== $m && 'application_password' !== $m` and read, past that, as `'api_key'` alone. Two
+  bugs, neither of them the check's. **A docblock union is nested** -- `'a'|'b'|'c'` arrives as
+  `'a'|('b'|'c')` -- and `narrows_the_builtin_operand` answered no for a union operand, so a
+  three-value list beside a `string` hint read as the hint and every value was gone (two values
+  worked, which is why nothing caught it): the degenerate-form shape of CLAUDE.md §8.1. And **the
+  join's repeated-scalar rule** took two values for two spellings of `string` and kept the first:
+  `'a'` joined with `'b'` was `'a'`. Values now stay apart there and fold into their kind only
+  beside a string or int no value names -- the rule both union constructors already had
+  (`values_beside_their_kind`), met a third time. While there, an identity that _held_ now keeps the
+  value it was against (`Proved::Kind::value`): `$m === 'key' || $m === 'password'` reads as those
+  two rather than as the whole list, which the `||` join could not recover. A literal _written_ in
+  code is still its refinement, not a value -- `$s = 'a'; if ($f) { $s = 'b'; }` is a
+  `non-falsy-string` -- so the check says nothing there; that is the side table's design, not a gap
+  this check should paper over. Measured: totals unchanged on all six projects and conformance
+  346/350; opt-in for the reason its two siblings are.
