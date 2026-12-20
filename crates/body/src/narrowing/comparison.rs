@@ -1,0 +1,487 @@
+//! Claims read out of comparisons: `===` against null or a constant, nullsafe chains and `??`.
+
+use super::*;
+
+impl crate::facts::Guard {
+    /// What this guard proves about `subject` on the branch `positive` selects: its condition read
+    /// as a test, or -- for a `switch` arm -- its condition compared with the arm's value.
+    pub(crate) fn proves(
+        &self,
+        hir: &FileHir,
+        subject: Subject<'_>,
+        positive: bool,
+        flags: Flags<'_>,
+    ) -> Option<Proved> {
+        match self.against {
+            None => proved_about(hir, self.condition, subject, positive, flags),
+            Some(value) => proved_by_comparison(
+                hir,
+                phrost_hir::body::CompareOp::Equal,
+                self.condition,
+                value,
+                subject,
+                positive,
+            ),
+        }
+    }
+}
+
+/// What `left <operator> right` proves about `subject` on the branch `positive` selects.
+///
+/// Apart from [`proved_directly`] because a `switch` compares too, with no comparison written: `case
+/// Foo::class:` under `switch ($x::class)` is `$x::class == Foo::class`, and the guard carries the
+/// two sides rather than an expression that does not exist.
+pub(crate) fn proved_by_comparison(
+    hir: &FileHir,
+    operator: phrost_hir::body::CompareOp,
+    left: ExprId,
+    right: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+) -> Option<Proved> {
+    use phrost_hir::body::CompareOp;
+    if let Some(proved) = exact_class_comparison(hir, operator, left, right, subject) {
+        return proved(positive);
+    }
+    if let Some(proved) = type_name_comparison(hir, operator, left, right, subject) {
+        return proved(positive);
+    }
+    // Each of these settles the comparison or proves nothing: `preg_match(...) !== false` admits
+    // both a match and none, and a rule further down reading it as "not false, so filled" would
+    // claim a match the call may not have made.
+    if let Some(proved) = filled_by_a_compared_call(hir, operator, left, right, subject, positive) {
+        return proved;
+    }
+    if let Some(proved) = a_compared_count(hir, operator, left, right, subject, positive) {
+        return proved;
+    }
+    // Which side the subject is on decides the operator: `0 < $count` is `$count > 0`.
+    let (operator, value, value_side, other_side) = match subject.wrote(hir, left) {
+        true => (operator, left, left, right),
+        false if subject.wrote(hir, right) => (operator.mirrored(), right, right, left),
+        false => return None,
+    };
+    // `$rows === []` and `$rows !== []`, which is the fourth way PHP writes "empty" and
+    // the one the guard machinery could not read -- `empty()`, `count(...) === 0` and plain
+    // truthiness all already settle it.
+    //
+    // Emphatically about *truth* rather than about null, so `strictly: false`: what the
+    // comparison establishes is which side of falsy the value is on, and for an array those
+    // are the same thing because `[]` is the only falsy array. The claim is wider than the
+    // comparison for a value that is not an array -- `null !== []` holds and null is falsy
+    // -- and the reason it is made anyway is that writing `!== []` of a nullable is already
+    // a bug in the code being read, measured at zero sites on the reference project and at
+    // no `possibly-null-*` finding lost.
+    if let Some(empties) = empty_array_comparison(hir, operator, value_side, other_side) {
+        let of = path_of(hir, value)?;
+        return Some(match positive == empties {
+            true => Proved::Null {
+                of,
+                strictly: false,
+            },
+            false => Proved::NotNull {
+                of,
+                refused: Refused::EveryFalsy,
+            },
+        });
+    }
+
+    // `$x !== ''`, and the else of `$x === ''`: whatever string the value is, it holds
+    // something. Null is untouched by the strict spelling -- `null !== ''` holds -- and
+    // ruled out with `false` by the loose one, which `null != ''` and `false != ''` both
+    // fail. `'0' != ''` holds on PHP 8, so neither reaches the truthiness a bare `if ($x)`
+    // proves. The branch where the comparison holds keeps what it had: the strict one is
+    // read below as an identity against a value that is not null.
+    if is_empty_string(hir, other_side) && !is_empty_string(hir, value_side) {
+        let of = || path_of(hir, value);
+        match (operator, positive) {
+            (CompareOp::NotIdentical, true) | (CompareOp::Identical, false) => {
+                return Some(Proved::NotEmptyString {
+                    of: of()?,
+                    like: None,
+                });
+            }
+            (CompareOp::NotEqual, true) | (CompareOp::Equal, false) => {
+                return Some(Proved::NotNull {
+                    of: of()?,
+                    refused: Refused::TheEmptyString,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    // `$key == 'foo'` that held, and the else of `$key != 'foo'`. Only the branch it holds on: the
+    // else of `==` leaves every kind open. Whether the literal spells a number -- `'1' == 1` holds
+    // -- is read where its text is.
+    if let ExprData::Literal {
+        kind: LiteralKind::String,
+        ..
+    } = hir.expr(other_side)
+        && !is_empty_string(hir, other_side)
+        && matches!(
+            (operator, positive),
+            (CompareOp::Equal, true) | (CompareOp::NotEqual, false)
+        )
+    {
+        return Some(Proved::LooselyEqualTo {
+            of: path_of(hir, value)?,
+            literal: other_side,
+        });
+    }
+
+    // `$x === 'draft'`, `$x === 0`, `$x !== self::EMPTY`. The other half of what
+    // [`CompareOp::null_holds_whatever_it_faces`] answers for the relational operators,
+    // and the half nothing had written: an identity that holds against something which
+    // cannot be null proves the subject is not null, whatever else it leaves open.
+    //
+    // Only the branch the identity *holds* on says anything. The else of
+    // `$x === 'draft'` holds null as readily as `'sent'`, which is the same reason the
+    // relational arm below answers `None` on one side.
+    if let Some(holds_when) = identity_against_a_non_null(hir, operator, other_side) {
+        let of = path_of(hir, value)?;
+        if positive == holds_when {
+            // Against a string or a number, the identity names the kind outright:
+            // `$key === 'draft'` on a `string|int` is a string. What a `mixed` becomes is
+            // the reader's call, as it is for `is_string()`.
+            if let ExprData::Literal {
+                kind: kind @ (LiteralKind::String | LiteralKind::Int | LiteralKind::Float),
+                ..
+            } = hir.expr(other_side)
+            {
+                return Some(Proved::Kind {
+                    of,
+                    kind: match kind {
+                        LiteralKind::String => phrost_model::BuiltinTy::String,
+                        LiteralKind::Int => phrost_model::BuiltinTy::Int,
+                        _ => phrost_model::BuiltinTy::Float,
+                    },
+                    holds: true,
+                    settled: true,
+                });
+            }
+            return Some(Proved::NotNull {
+                of,
+                refused: Refused::NullOnly,
+            });
+        }
+        // The else of `$row === [null]` says nothing about null, but it does say the value
+        // is not *that* array -- which, for a value whose every other slot is already the
+        // literal's, rules one value out of the slot that is not. See
+        // [`PathRoot::NotIdenticalTo`](crate::PathRoot::NotIdenticalTo).
+        return literal_array(hir, other_side).then_some(Proved::NotIdenticalTo {
+            of,
+            literal: other_side,
+        });
+    }
+
+    // `$status === Status::Draft`. The same claim as the arm above when the constant is
+    // never null, which is the declaration's to say -- so it is named and left to the
+    // reader. Only the branch the identity holds on, for the same reason.
+    if let Some(holds_when) = identity_against_a_constant(hir, operator, other_side) {
+        return (positive == holds_when)
+            .then(|| {
+                Some(Proved::SentinelsRefusedBy {
+                    of: path_of(hir, value)?,
+                    other: path_of(hir, other_side)?,
+                })
+            })
+            .flatten();
+    }
+
+    let null_holds = operator.null_holds_whatever_it_faces()?;
+    let of = path_of(hir, value)?;
+    // Both sentinels and nothing about truth: `$n >= 0` holds for a `0`, which is falsy.
+    // `false` goes with null because it compares as the least bool, so `$at > 0` on the
+    // `int|false` of `strtotime()` leaves an `int`.
+    (positive != null_holds).then_some(Proved::NotNull {
+        of,
+        refused: Refused::TheSentinels,
+    })
+}
+
+/// What a value reached through `?->` proves about the receivers it was reached through.
+///
+/// `if ($request?->firstInvoiceDate !== NULL)` is a guard about `$request` as much as about the
+/// property, and every reader of that branch needs it to be: the body of it is written
+/// `$request->firstInvoiceDate`, with a plain arrow, because the author already knows. Without this
+/// that line reads as a null receiver -- a false positive on the one shape the operator exists for.
+///
+/// Only through `?->`. A plain `$a->b !== null` says nothing about `$a`: had it been null the
+/// program would have died at the arrow rather than compared against one, so the test is not
+/// evidence, it is downstream of an assumption.
+///
+/// Never in the other direction. `$a?->b === null` is true both where `$b` is null and where `$a`
+/// is, which is exactly the ambiguity the operator introduces.
+pub(crate) fn through_a_nullsafe_chain(
+    hir: &FileHir,
+    condition: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+) -> Option<Proved> {
+    if let Some(reached) = reached_non_null(hir, condition, positive) {
+        return Some(Proved::NotNull {
+            of: nullsafe_receiver(hir, reached, subject)?,
+            refused: Refused::NullOnly,
+        });
+    }
+    // `$order?->status === Status::Draft`: non-null when the constant is, which the reader knows.
+    let (reached, constant) = reached_identical_to_a_constant(hir, condition, positive)?;
+    Some(Proved::SentinelsRefusedBy {
+        of: nullsafe_receiver(hir, reached, subject)?,
+        other: path_of(hir, constant)?,
+    })
+}
+
+/// The operand of a strict identity with a class constant, and the constant, on the branch where
+/// the identity holds. See [`identity_against_a_constant`].
+fn reached_identical_to_a_constant(
+    hir: &FileHir,
+    condition: ExprId,
+    positive: bool,
+) -> Option<(ExprId, ExprId)> {
+    let ExprData::Comparison {
+        operator,
+        left,
+        right,
+        ..
+    } = hir.expr(condition)
+    else {
+        return None;
+    };
+    [(*left, *right), (*right, *left)]
+        .into_iter()
+        .find_map(|(reached, constant)| {
+            (identity_against_a_constant(hir, *operator, constant)? == positive)
+                .then_some((reached, constant))
+        })
+}
+
+/// Whether an operand of a logical chain writes to the subject.
+///
+/// Walked rather than matched on the operand itself, because the assignment can be anywhere inside
+/// it -- `$c && ($x = f()) !== NULL` is the same rebinding written around a comparison.
+pub(crate) fn rebinds(hir: &FileHir, operand: ExprId, subject: Subject<'_>) -> bool {
+    let mut found = false;
+    crate::walk::visit_expression(hir, operand, &mut |hir, expr| {
+        if let ExprData::Assign { target, .. } = hir.expr(expr)
+            && subject.is(hir, *target)
+        {
+            found = true;
+        }
+    });
+    found
+}
+
+/// The expression a condition proves is not null, where it proves that about one at all.
+fn reached_non_null(hir: &FileHir, condition: ExprId, positive: bool) -> Option<ExprId> {
+    match hir.expr(condition) {
+        // `$x !== null`, `isset($x)`, `!empty($x)` -- the negated spellings arrive with `positive`
+        // already flipped, which is what the `NullTest` arm below relies on too.
+        ExprData::NullTest { value, .. } if !positive => Some(*value),
+        // An object is not null, whichever class it turns out to be.
+        ExprData::Instanceof { value, .. } if positive => Some(*value),
+        // The bare truthiness test, `if ($request?->date)`. Only these two shapes, because they are
+        // the ones a `?->` can produce: anything else is an operator's result rather than a value
+        // reached through a chain.
+        ExprData::PropertyAccess { .. } | ExprData::MethodCall { .. } if positive => {
+            Some(condition)
+        }
+        // `$order?->status === 'paid'`, and the else of `!==`: identical to something that cannot
+        // be null, so not null either. The operand that is not the literal is the one reached.
+        ExprData::Comparison {
+            operator,
+            left,
+            right,
+            ..
+        } => [(*left, *right), (*right, *left)]
+            .into_iter()
+            .find_map(|(reached, other)| {
+                (identity_against_a_non_null(hir, *operator, other)? == positive).then_some(reached)
+            }),
+        // `in_array($order?->status, ['paid', 'sent'], true)` that held: the needle is one of the
+        // haystack's values, and none of them is null.
+        ExprData::FunctionCall { name, args, .. } if positive => {
+            let (needle, haystack) = strict_in_array(hir, *name, *args)?;
+            let ExprData::ArrayLiteral { elements, .. } = hir.expr(haystack) else {
+                return None;
+            };
+            let elements = hir.expr_list(*elements);
+            (!elements.is_empty()
+                && elements.iter().all(|&element| {
+                    matches!(
+                        hir.expr(element),
+                        ExprData::Literal { kind, .. } if *kind != LiteralKind::Null
+                    )
+                }))
+            .then_some(needle)
+        }
+        _ => None,
+    }
+}
+
+/// The subject's path, when `expression` reaches its value through a `?->` on it.
+///
+/// Walked receiver-inwards through plain arrows as well as nullsafe ones, because PHP's `?->`
+/// short-circuits the whole chain rather than one link: `$a?->b->c` is null when `$a` is, so a
+/// non-null result proves `$a` was there. What each link must be is the *step onto the subject* --
+/// that one has to be nullsafe, or the test is downstream of an assumption rather than evidence
+/// for it.
+fn nullsafe_receiver(hir: &FileHir, expression: ExprId, subject: Subject<'_>) -> Option<ValuePath> {
+    let mut current = expression;
+    loop {
+        let (receiver, nullsafe) = match hir.expr(current) {
+            ExprData::PropertyAccess {
+                receiver, nullsafe, ..
+            } => (*receiver, *nullsafe),
+            ExprData::MethodCall {
+                receiver, nullsafe, ..
+            } => (*receiver, *nullsafe),
+            _ => return None,
+        };
+        if nullsafe && subject.wrote(hir, receiver) {
+            return path_of(hir, receiver);
+        }
+        current = receiver;
+    }
+}
+
+/// Every `... ?? NULL` in the file, by range and in source order, found once per tree.
+///
+/// A superset of what [`proved_over_a_null_coalesce`] reads: the same shape, the right operand
+/// naming null, anywhere in the file.
+fn null_coalesces(hir: &FileHir) -> &[phrost_model::TextRange] {
+    hir.derived(phrost_hir::Derived::NullCoalesces, |hir| {
+        let mut found = Vec::new();
+        Scope::visit_every_expression(hir, &mut |hir, id| {
+            if let ExprData::Coalesce { right, range, .. } = hir.expr(id)
+                && path_of(hir, *right).is_some_and(|it| it.names_null())
+            {
+                found.push(*range);
+            }
+        });
+        found.sort_by_key(|range: &phrost_model::TextRange| range.start());
+        found
+    })
+}
+
+/// What a guard written over `$row['vin'] ?? NULL` proves about `$row['vin']`, and about `$row`.
+///
+/// About the left operand itself, on both sides: `is_array($data['items'] ?? NULL)` holds of the
+/// coalesce, and the coalesce *is* `$data['items']` wherever that is set and not null -- so the
+/// claim holds of it too, and where it is absent a read of it is a null the claim was also about.
+/// The idiom is how code reads a decoded payload, `is_array($d['x'] ?? NULL) ? $d['x'] : []`, and
+/// reading only the container left the then-branch's `$d['x']` as `mixed` -- 90 sites on one
+/// Drupal project, 60 in Symfony.
+///
+/// `??` is the third construct that reads through a null instead of warning about one: when the
+/// container is null the operator hands back the right operand, so a guard that rules a null out of
+/// the *result* has ruled out the container being null as well -- the value can only have come from
+/// the left. `is_array($record['decision'] ?? NULL) ? $record['decision'] : NULL` is the idiom, and
+/// without this the then-branch reads `$record` as still possibly null.
+///
+/// Only where the right operand is the null literal. `$a['k'] ?? $fallback` may be the fallback, and
+/// a claim about the result then says nothing about `$a` at all.
+///
+/// What counts as ruling null out is answered by reading the same condition again, about the
+/// coalesce itself, rather than by listing the guards that do -- that list is [`proved_about`], and
+/// a second copy of it here is the copy that would learn nothing new.
+pub(crate) fn proved_over_a_null_coalesce(
+    hir: &FileHir,
+    condition: ExprId,
+    subject: Subject<'_>,
+    positive: bool,
+    flags: Flags<'_>,
+) -> Option<Proved> {
+    // The prefilter: the file's `?? NULL`s are known once, and a condition holding none of them --
+    // which is nearly every condition -- is not walked. This was asked of every sub-condition of
+    // every guard at every position, and walking each was a tenth of checking a long file.
+    let within = hir.expr(condition).range();
+    let coalesces = null_coalesces(hir);
+    let first = coalesces.partition_point(|range| range.start() < within.start());
+    if !coalesces[first..]
+        .iter()
+        .take_while(|range| range.start() < within.end())
+        .any(|range| within.contains_range(*range))
+    {
+        return None;
+    }
+
+    let mut found = None;
+    crate::walk::visit_expression(hir, condition, &mut |hir, id| {
+        if found.is_some() {
+            return;
+        }
+        let ExprData::Coalesce { left, right, .. } = hir.expr(id) else {
+            return;
+        };
+        if !path_of(hir, *right).is_some_and(|it| it.names_null()) {
+            return;
+        }
+        let Some(result) = path_of(hir, id) else {
+            return;
+        };
+        if subject.is(hir, *left) {
+            if let Some(itself) = path_of(hir, *left) {
+                found = Some((itself, result, true));
+            }
+        } else if let Some(mine) = subject.reached_through(hir, *left) {
+            found = Some((mine, result, false));
+        }
+    });
+
+    let (mine, result, itself) = found?;
+    if itself {
+        // The left operand itself. Its own path, rather than the coalesce's, is what the claim is
+        // about: read about the coalesce, a failing `is_array` would put the right operand's null
+        // into a value that may never have held one.
+        return Some(
+            proved_about(
+                hir,
+                condition,
+                Subject::Expression(&result),
+                positive,
+                flags,
+            )?
+            .reaimed(&result, &mine),
+        );
+    }
+    // Nothing to prove about a container on the failing side: a guard that did not hold leaves it
+    // null, the key absent, or the value null, and those are not one answer.
+    if !positive {
+        return None;
+    }
+    rules_out_null(&proved_about(
+        hir,
+        condition,
+        Subject::Expression(&result),
+        positive,
+        flags,
+    )?)
+    .then_some(Proved::NotNull {
+        of: mine,
+        refused: Refused::NullOnly,
+    })
+}
+
+/// Whether a claim says the value it is about cannot be null.
+///
+/// The two that need saying: `Kind` rules null out only when it *names* a kind that is not null --
+/// `!is_string($x)` leaves a null -- and `EitherOf` needs every operand to, because any one of them
+/// may be the one that held.
+fn rules_out_null(proved: &Proved) -> bool {
+    match proved {
+        Proved::Class { .. }
+        | Proved::NotNull { .. }
+        | Proved::HoldsKey { .. }
+        | Proved::NoneOfKinds { .. }
+        | Proved::OneOfClasses { .. } => true,
+        Proved::Kind { kind, holds, .. } => {
+            *holds
+                && *kind != phrost_model::BuiltinTy::Null
+                && *kind != phrost_model::BuiltinTy::Mixed
+        }
+        Proved::EitherOf(parts) => !parts.is_empty() && parts.iter().all(rules_out_null),
+        _ => false,
+    }
+}
