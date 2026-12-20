@@ -62,3 +62,41 @@ fn only_whole_words_outside_quotes_are_refinements() {
         "array{'non-empty-string': string}"
     );
 }
+
+/// A name past ASCII stands beside the words being looked for, and slicing the text at one of its
+/// bytes was a panic that failed the whole file's diagnostics.
+#[test]
+fn a_name_past_ascii_is_read_by_bytes() {
+    assert_eq!(
+        said("Café", "Cafénon-empty-string|non-falsy-string"),
+        "Cafénon-empty-string|string"
+    );
+    assert_eq!(
+        said("int", "object{prénom: non-falsy-string}"),
+        "object{prénom: string}"
+    );
+}
+
+/// A declaration naming values rather than kinds is one a refinement can be the whole difference
+/// from, so the given side keeps it.
+#[test]
+fn a_literal_or_empty_shape_declaration_keeps_the_given_side_exact() {
+    assert_eq!(said("0|null", "positive-int"), "positive-int");
+    assert_eq!(said("''", "non-falsy-string"), "non-falsy-string");
+    assert_eq!(
+        said("array{}", "non-empty-array<int, string>"),
+        "non-empty-array<int, string>"
+    );
+    // A digit inside a name is not a literal, nor is a shape's key.
+    assert_eq!(
+        said("list{0: string, 1?: string}", "array{0: non-falsy-string}"),
+        "array{0: string}"
+    );
+    assert_eq!(said("Utf8Text", "non-falsy-string"), "string");
+}
+
+/// A literal on the given side is not cut at a `|` it holds.
+#[test]
+fn a_quoted_pipe_is_not_an_operand_separator() {
+    assert_eq!(said("int", "'||'|non-falsy-string"), "'||'|string");
+}

@@ -43,9 +43,47 @@ const REFINEMENTS: [(&str, &str); 19] = [
 impl IndexView<'_> {
     /// `given` as a message comparing it against `declared` should write it. See the module docs.
     pub(crate) fn given_against(declared: &str, given: String) -> String {
-        if Self::refinement_at(declared).is_some() {
-            return given;
+        match Self::refinement_at(declared).is_some() || Self::names_a_value(declared) {
+            true => given,
+            false => Self::without_refinements(given),
         }
+    }
+
+    /// Whether a declared text names values rather than kinds -- a literal (`0|null`, `''`) or an
+    /// empty shape (`array{}`) -- where a refinement on the given side can be the whole mismatch:
+    /// `positive-int` against `0` is never `0`, and an `int` written in its place may be.
+    fn names_a_value(declared: &str) -> bool {
+        if declared.contains(['\'', '"']) || declared.contains("{}") {
+            return true;
+        }
+        // A number standing as a word, unless it is a shape's key: `list{0: string}` names kinds.
+        let bytes = declared.as_bytes();
+        let mut at = 0;
+        while at < bytes.len() {
+            let word_before = at > 0
+                && (bytes[at - 1].is_ascii_alphanumeric()
+                    || bytes[at - 1] == b'_'
+                    || bytes[at - 1] >= 0x80);
+            if !bytes[at].is_ascii_digit() || word_before {
+                at += 1;
+                continue;
+            }
+            let digits = bytes[at..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            let after = &bytes[at + digits..];
+            if !(after.starts_with(b":") || after.starts_with(b"?:")) {
+                return true;
+            }
+            at += digits;
+        }
+        false
+    }
+
+    /// `text` with every refinement written as the plain type it refines, and an operand that then
+    /// repeats a sibling written once.
+    pub(crate) fn without_refinements(given: String) -> String {
         let mut plain = String::with_capacity(given.len());
         let mut rest = given.as_str();
         while !rest.is_empty() {
@@ -70,6 +108,11 @@ impl IndexView<'_> {
         if plain == given {
             return given;
         }
+        // The operand split does not know quotes, so a text holding a literal is left as rewritten
+        // rather than cut inside one -- `'||'` must not lose a fragment to the dedupe.
+        if plain.contains(['\'', '"']) {
+            return plain;
+        }
         let mut operands: Vec<String> = Vec::new();
         for operand in Self::top_level_operands(&plain) {
             if !operands.contains(&operand) {
@@ -92,15 +135,20 @@ impl IndexView<'_> {
                 (None, _) => {
                     // A word starts here only if what stands before it cannot be part of one --
                     // `class-string` must not read as a `string` refinement, nor `Foo\int<` as one.
+                    // A byte past ASCII is part of a name too: PHP allows them in one, `Café`.
                     let starts = at == 0 || {
                         let before = bytes[at - 1];
-                        !(before.is_ascii_alphanumeric() || matches!(before, b'_' | b'-' | b'\\'))
+                        !(before.is_ascii_alphanumeric()
+                            || before >= 0x80
+                            || matches!(before, b'_' | b'-' | b'\\'))
                     };
                     if !starts {
                         continue;
                     }
                     for (written, refines) in REFINEMENTS {
-                        if text[at..].starts_with(written) {
+                        // By bytes: `at` may be inside a character past ASCII, where slicing the
+                        // text would panic.
+                        if bytes[at..].starts_with(written.as_bytes()) {
                             let after = bytes.get(at + written.len()).copied();
                             let ends = written.ends_with('<')
                                 || !after.is_some_and(|byte| {
