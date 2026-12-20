@@ -244,6 +244,7 @@ impl<'p> Lowerer<'_, 'p> {
         {
             return doc;
         }
+        self.restored_null = true;
         self.with_the_null(doc)
     }
 

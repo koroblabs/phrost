@@ -126,12 +126,14 @@ impl<'p> Lowerer<'_, 'p> {
         let short = written.trim_start_matches('$');
         let name = self.interner.name(short);
         let type_ref = param.hint.as_ref().map(|hint| self.hint(hint));
+        self.restored_null = false;
         let doc_type_ref = self.doc_type_beside_with_aliases(
             type_ref,
             declaration_start,
             DocTag::Param(short),
             aliases,
         );
+        let doc_omits_null = std::mem::take(&mut self.restored_null);
         let doc_type_ref = match param.is_variadic() {
             true => doc_type_ref.map(|doc| self.each_argument_of(type_ref, doc)),
             false => doc_type_ref,
@@ -243,6 +245,7 @@ impl<'p> Lowerer<'_, 'p> {
             type_ref,
             doc_type_ref,
             doc_type_refused,
+            doc_omits_null,
             out_type_ref,
             // Settled by the declaration that owns the body -- see `reference_writes.rs`.
             writes_only_into: false,

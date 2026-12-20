@@ -141,6 +141,7 @@ impl<'p> Lowerer<'_, 'p> {
             type_ref: declared,
             doc_type_ref: None,
             doc_type_refused: false,
+            doc_omits_null: false,
             has_default: false,
             default_literal: None,
             is_variadic: false,

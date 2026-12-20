@@ -592,6 +592,11 @@ pub struct ParamData {
     /// parameter as a template on the trait and as `bool` on the interface, and reading the
     /// template as silence carried the `bool` down over it.
     pub doc_type_refused: bool,
+    /// Whether the docblock left out the `null` the hint takes, which lowering then put back.
+    ///
+    /// [`Self::doc_type_ref`] holds the type with it, because that is what a value of the parameter
+    /// is -- so the omission survives only here, for the one check that reports it.
+    pub doc_omits_null: bool,
     /// Whether a default was written. The default's value is an expression and belongs with
     /// bodies; whether one exists decides whether the parameter is optional, which callers need.
     pub has_default: bool,

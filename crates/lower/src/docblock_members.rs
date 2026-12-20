@@ -160,6 +160,7 @@ impl Lowerer<'_, '_> {
                     type_ref: param_type,
                     doc_type_ref: None,
                     doc_type_refused: false,
+                    doc_omits_null: false,
                     has_default: parameter.default.is_some(),
                     default_literal: None,
                     is_variadic: parameter.ellipsis.is_some(),

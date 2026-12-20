@@ -78,6 +78,9 @@ pub(crate) struct Lowerer<'a, 'p> {
     pub(crate) class_aliases: std::rc::Rc<crate::docblock::type_alias::TypeAliasTable>,
     /// Every docblock parsed so far, by where it starts. See [`Self::document_at`].
     pub(crate) documents: crate::docblock::parsed::Documents<'p>,
+    /// Set when [`Self::doc_type_beside`] put back a `null` the docblock left out; read and cleared
+    /// by a parameter, which records it.
+    pub(crate) restored_null: bool,
 }
 
 impl<'a, 'p> Lowerer<'a, 'p> {
@@ -117,6 +120,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             file_mark: std::cell::OnceCell::new(),
             class_aliases: std::rc::Rc::default(),
             documents: crate::docblock::parsed::Documents::default(),
+            restored_null: false,
         }
     }
 

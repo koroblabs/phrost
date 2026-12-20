@@ -101,17 +101,35 @@ impl IndexView<'_> {
                 continue;
             }
             let at = param.name_range.start();
+            // A docblock that says what the array holds and leaves the null out had the null put
+            // back at lowering, which is what the parameter is -- `@param list<int>` over `?array`
+            // -- so the omission is read off the flag lowering kept, not off the type.
             let kind = if self.rules_out(at, hir, doc, native) {
                 DocContradictionKind::RuledOut
-            } else if self.omits_null(at, hir, doc, native) {
+            } else if param.doc_omits_null || self.omits_null(at, hir, doc, native) {
                 DocContradictionKind::OmitsNull
             } else {
                 continue;
             };
+            let doc = match (param.doc_omits_null, hir.type_ref(doc)) {
+                (true, TypeRefData::Nullable(inner)) => {
+                    phrost_hir::render::render_type_ref(hir, *inner)
+                }
+                (true, TypeRefData::Union(parts)) => hir
+                    .type_ref_list(*parts)
+                    .iter()
+                    .filter(|&&part| {
+                        !matches!(hir.type_ref(part), TypeRefData::Builtin(BuiltinTy::Null))
+                    })
+                    .map(|&part| phrost_hir::render::render_type_ref(hir, part))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+                _ => phrost_hir::render::render_type_ref(hir, doc),
+            };
             out.push(DocContradiction {
                 range: param.name_range,
                 parameter: Some(param.name.clone()),
-                doc: phrost_hir::render::render_type_ref(hir, doc),
+                doc,
                 native: phrost_hir::render::render_type_ref(hir, native),
                 kind,
             });

@@ -47,6 +47,7 @@ mod a_default_its_type_does_not_admit;
 mod a_docblock_a_comment_stands_under;
 mod a_docblock_contradicting_its_hint;
 mod a_docblock_naming_nothing;
+mod a_docblock_saying_what_an_array_holds_without_its_null;
 mod a_docblock_the_framework_publishes;
 mod a_documented_callbacks_parameter;
 mod a_documented_property_its_parent_documents_otherwise;
