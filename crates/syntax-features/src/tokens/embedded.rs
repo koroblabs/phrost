@@ -27,7 +27,7 @@ pub(super) enum Language {
 /// The words a statement can begin with, read case-insensitively.
 const SQL_STARTS: &[&str] = &[
     "SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "CREATE", "ALTER", "DROP", "TRUNCATE",
-    "REPLACE", "MERGE", "SHOW", "DESCRIBE", "EXPLAIN",
+    "REPLACE", "SHOW", "EXPLAIN",
 ];
 
 /// The SQL words painted as keywords, uppercase.
@@ -160,24 +160,60 @@ impl Language {
         (followed
             && one_case
             && SQL_STARTS.contains(&upper.as_str())
-            && Self::reads_as_sql(&upper, rest))
+            && Self::reads_as_sql(&upper, rest, word == upper))
         .then_some(Self::Sql)
     }
 
-    /// Whether what follows a statement's first word goes on the way a statement does.
-    fn reads_as_sql(first: &str, rest: &str) -> bool {
-        let rest = rest.to_ascii_uppercase();
-        let next = |words: &[&str]| words.iter().any(|word| rest.contains(word));
+    /// Whether what follows a statement's first word goes on the way a statement does, asked of
+    /// whole words: `update your settings` holds `SET` only inside a word. A query written in lower
+    /// case also needs one of the signs prose does not use -- `*`, `,`, `.`, `=`, `(` -- because
+    /// `select one from the list` is a sentence and `select id, name from t` is not.
+    fn reads_as_sql(first: &str, rest: &str, upper_written: bool) -> bool {
+        let upper = rest.to_ascii_uppercase();
+        let words: Vec<&str> = upper
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let has = |word: &str| words.contains(&word);
+        let second = |of: &[&str]| words.first().is_some_and(|word| of.contains(word));
+        let signs = upper_written || rest.contains(['*', ',', '.', '=', '(', '`']);
         match first {
-            "SELECT" => next(&["FROM", "COUNT(", "1", "*", "@@"]),
-            "INSERT" | "REPLACE" => next(&["INTO", "VALUES", "SET"]),
-            "UPDATE" => next(&["SET"]),
-            "DELETE" => next(&["FROM"]),
-            "WITH" => next(&["SELECT", " AS"]),
-            "CREATE" | "ALTER" | "DROP" | "TRUNCATE" => next(&[
-                "TABLE", "INDEX", "VIEW", "DATABASE", "SCHEMA", "TRIGGER", "COLUMN",
+            "SELECT" | "DELETE" => has("FROM") && signs,
+            "INSERT" => has("INTO") && signs,
+            "REPLACE" => second(&["INTO"]) && signs,
+            "UPDATE" => has("SET") && rest.contains('='),
+            "WITH" => has("AS") && has("SELECT") && rest.contains('('),
+            "CREATE" | "ALTER" | "DROP" => second(&[
+                "TABLE",
+                "INDEX",
+                "VIEW",
+                "DATABASE",
+                "SCHEMA",
+                "TRIGGER",
+                "TEMPORARY",
+                "UNIQUE",
+                "OR",
+                "IF",
+                "COLUMN",
+                "FUNCTION",
+                "PROCEDURE",
+                "SEQUENCE",
             ]),
-            _ => true,
+            "TRUNCATE" => second(&["TABLE"]),
+            "SHOW" => second(&[
+                "TABLES",
+                "COLUMNS",
+                "INDEX",
+                "INDEXES",
+                "CREATE",
+                "DATABASES",
+                "VARIABLES",
+                "STATUS",
+                "GRANTS",
+                "PROCESSLIST",
+            ]),
+            "EXPLAIN" => second(&["SELECT", "ANALYZE", "UPDATE", "DELETE", "INSERT"]),
+            _ => false,
         }
     }
 

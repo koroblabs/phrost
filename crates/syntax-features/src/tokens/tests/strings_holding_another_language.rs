@@ -76,3 +76,37 @@ $c = 'Select a date from the list';
         "#]],
     );
 }
+
+/// Prose that begins with a statement's first word stays a string: a clause found only inside a
+/// word, a sentence in lower case with nothing a query writes, and a word that is never a statement.
+#[test]
+fn prose_that_begins_like_a_statement_stays_a_string() {
+    check(
+        r#"<?php
+$a = ['update your settings', 'replace the asset', 'create a preview', 'show all'];
+$b = ['select one from the list', 'delete it from here'];
+$c = ['select id, name from t', 'update t set a = 1'];
+"#,
+        expect![[r#"
+            1:0      <?php            keyword    
+            2:0      $a               variable   
+            2:6      'update your settings' string     
+            2:30     'replace the asset' string     
+            2:51     'create a preview' string     
+            2:71     'show all'       string     
+            3:0      $b               variable   
+            3:6      'select one from the list' string     
+            3:34     'delete it from here' string     
+            4:0      $c               variable   
+            4:6      '                string     
+            4:7      select           keyword    
+            4:23     from             keyword    
+            4:29     '                string     
+            4:32     '                string     
+            4:33     update           keyword    
+            4:42     set              keyword    
+            4:50     1                number     
+            4:51     '                string     
+        "#]],
+    );
+}

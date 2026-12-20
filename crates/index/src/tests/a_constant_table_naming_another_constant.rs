@@ -55,3 +55,33 @@ final class Palette
         "#]],
     );
 }
+
+/// A value nested deeper than the cache reads back is not stored: `self::F1 | ... | self::F70` would
+/// be written and refused on the next start, turning every warm start cold.
+#[test]
+fn a_value_deeper_than_the_cache_reads_is_not_stored() {
+    let flags: Vec<String> = (1..=70).map(|n| format!("self::F{n}")).collect();
+    let fixture = format!(
+        "\n//- /src/flags.php\n<?php\nnamespace App;\n\nfinal class Flags\n{{\n    public const F1 = 1;\n    public const ALL = {};\n    public const TWO = self::F1 | self::F1;\n}}\n",
+        flags.join(" | ")
+    );
+    check_index(
+        &fixture,
+        expect![[r#"
+            state ready
+            file src/flags.php [User]
+              class App\Flags @ 4:13-4:18
+              constant App\Flags::TWO: (self::F1 bitwise self::F1)
+              App\Flags is class final
+              App\Flags::const F1  public type from value  @ 6:18-6:20 (full 6:5-6:25)
+              App\Flags::const ALL  public  @ 7:18-7:21 (full 7:5-7:853)
+              App\Flags::const TWO  public  @ 8:18-8:21 (full 8:5-8:44)
+            catalog
+              [class] app\flags -> src/flags.php (App\Flags)
+            namespaces
+              app -> App x1
+            declared keys
+            dispatched keys
+        "#]],
+    );
+}

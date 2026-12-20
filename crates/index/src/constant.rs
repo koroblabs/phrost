@@ -27,6 +27,12 @@ pub struct ConstantRow {
     pub(crate) value: ConstantValue,
 }
 
+/// How deep a stored value may nest. The cache reader refuses anything deeper -- a corrupt length
+/// must become a rebuild, not a blown stack -- so a value past it is not stored at all: written and
+/// refused on read, one `self::A | ... | self::Z` of sixty-five flags would turn every warm start
+/// cold. Not stored is the not-found every reader already handles.
+pub(crate) const CONSTANT_VALUE_DEPTH: u8 = 64;
+
 /// What a constant's value states: a type, or the parts one is read off.
 ///
 /// The parts are resolved as far as one file can take them -- a written name to the
@@ -94,6 +100,9 @@ impl ConstantRow {
                     (None, Some(parts)) => ConstantValue::of(parts, scope, &mut lower),
                     (None, None) => return None,
                 };
+                if value.depth() > CONSTANT_VALUE_DEPTH {
+                    return None;
+                }
                 Some(ConstantRow {
                     symbol: u32::try_from(index).expect("fewer than 4G symbols in one file"),
                     member: None,
@@ -129,6 +138,9 @@ impl ConstantRow {
                     types,
                 };
                 let value = ConstantValue::of(parts, scope, &mut lower);
+                if value.depth() > CONSTANT_VALUE_DEPTH {
+                    continue;
+                }
                 found.push(ConstantRow {
                     symbol: 0,
                     member: Some((owner.clone(), hir.member(member).name.clone())),
@@ -141,6 +153,22 @@ impl ConstantRow {
 }
 
 impl ConstantValue {
+    /// How many levels the value nests, a leaf counting one -- what the cache reader bounds.
+    fn depth(&self) -> u8 {
+        let below = match self {
+            Self::Ty(_) | Self::Constant(_) | Self::ClassConstant { .. } => 0,
+            Self::Arithmetic(_, operands) | Self::Bitwise(operands) => {
+                operands[0].depth().max(operands[1].depth())
+            }
+            Self::Table(entries) => entries
+                .iter()
+                .map(|(_, value)| value.depth())
+                .max()
+                .unwrap_or(0),
+        };
+        below.saturating_add(1)
+    }
+
     fn of(parts: &ConstantValueData, scope: &FileScope, lower: &mut TypeLowerer<'_>) -> Self {
         match parts {
             ConstantValueData::Settled(written) => Self::Ty(lower.lower(*written)),

@@ -288,8 +288,7 @@ pub(super) fn write(
     });
 }
 
-/// How deep a stored constant's value may nest before reading it is refused.
-const CONSTANT_VALUE_DEPTH: u8 = 64;
+use crate::constant::CONSTANT_VALUE_DEPTH;
 
 /// A constant's value, as a tree: a tag, then what that kind carries.
 fn write_constant_value(out: &mut Writer<'_>, value: &crate::constant::ConstantValue) {

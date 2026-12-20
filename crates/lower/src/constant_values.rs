@@ -421,11 +421,12 @@ impl Lowerer<'_, '_> {
     }
 
     /// What a value [`Self::constant_value_type`] refuses is built from, when every part of it is
-    /// something this can carry: another constant, a part the syntax settles, and the arithmetic and
-    /// bitwise operators joining them. See [`ConstantValueData`].
+    /// something this can carry: another constant or a class's, an enum's case, a table of parts, a
+    /// part the syntax settles, and the arithmetic and bitwise operators joining them. See
+    /// [`ConstantValueData`].
     ///
-    /// Refused whole at the first part it cannot carry -- a call, a variable, a class constant -- so
-    /// what is kept is never half a value.
+    /// Refused whole at the first part it cannot carry -- a call, a variable, a `::class` -- so what
+    /// is kept is never half a value.
     pub(crate) fn constant_value_parts(
         &mut self,
         value: &Expression<'_>,

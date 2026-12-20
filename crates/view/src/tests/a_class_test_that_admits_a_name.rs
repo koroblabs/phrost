@@ -22,8 +22,14 @@ abstract class Celadon implements Glaze {}
 final class Kiln
 {
     /** @param class-string<Celadon> $narrow */
-    public function fire(string $name, object $pot, mixed $any, int|string $either, string $narrow, \ReflectionNamedType $type): void
+    public function fire(string $name, object $pot, mixed $any, int|string $either, string $narrow, \ReflectionNamedType $type, iterable|string $bag, string|Celadon|null $maybe): void
     {
+        if (is_subclass_of($bag, Glaze::class)) {
+            $ba@bag@g;
+        }
+        if (is_subclass_of($maybe, Glaze::class)) {
+            $ma@maybe@ybe;
+        }
         if (is_subclass_of($name, Glaze::class)) {
             $na@name@me;
             $mixed = $name::mix();
@@ -62,6 +68,8 @@ final class Kiln
             Query::variable_type("an int is ruled out", "either"),
             Query::variable_type("a narrower class-string", "narrow"),
             Query::variable_type("past a bail-out", "case"),
+            Query::variable_type("an iterable may be an object that passes", "bag"),
+            Query::variable_type("a nullable union is taken apart first", "maybe"),
         ],
         expect![[r#"
             a string
@@ -80,6 +88,10 @@ final class Kiln
             - class-string<Celadon>
             past a bail-out
             - Glaze
+            an iterable may be an object that passes
+            - class-string<Glaze>|Glaze
+            a nullable union is taken apart first
+            - class-string<Glaze>|Celadon
         "#]],
     );
 }

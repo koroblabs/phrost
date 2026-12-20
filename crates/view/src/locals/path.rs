@@ -1174,8 +1174,24 @@ impl IndexView<'_> {
         };
         let mut kept = Vec::new();
         let mut objects = Vec::new();
-        for operand in operands {
-            match self.kind_of_held(hir, &operand) {
+        // An operand that is itself a union -- a stored `string|Foo` beside a null -- has no single
+        // kind, so it is taken apart before it is judged, or its string half would be read as an
+        // object.
+        let mut pending = operands;
+        pending.reverse();
+        let mut opened = 0_u8;
+        while let Some(operand) = pending.pop() {
+            let kind = self.kind_of_held(hir, &operand);
+            if kind.is_none()
+                && opened < 8
+                && let Some(inner) = self.union_operands(offset, hir, &operand)
+                && inner.len() > 1
+            {
+                opened += 1;
+                pending.extend(inner.into_iter().rev().map(|operand| operand.held));
+                continue;
+            }
+            match kind {
                 // A string already naming a subclass keeps the narrower claim.
                 Some(BuiltinTy::String) => kept.push(
                     match self.class_named_by_held_class_string(offset, hir, &operand) {
@@ -1196,7 +1212,10 @@ impl IndexView<'_> {
                     kept.push(Held::ClassString(named.clone()));
                     kept.push(Held::Class(named.clone()));
                 }
-                Some(BuiltinTy::Object) | None => objects.push(operand),
+                // A callable and an iterable may each be an object that passes.
+                Some(BuiltinTy::Object | BuiltinTy::Callable | BuiltinTy::Iterable) | None => {
+                    objects.push(operand)
+                }
                 Some(_) => {}
             }
         }
