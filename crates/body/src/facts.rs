@@ -104,7 +104,11 @@ struct OneBody {
     /// the shape, and the write is not in this body at all -- it is in the closure's, and it runs
     /// whenever the callee decides. So what the name holds here is not what the visible assignments
     /// say: reading them alone answered *definitely null* and reported the line that uses it.
-    captured_by_reference: Vec<Name>,
+    ///
+    /// With where that starts to be true: the closure's own start, or the start of the outermost
+    /// loop of this body around it, where a closure made on an earlier pass may run before the
+    /// line that makes the next one. Above that nothing the closure writes can have happened yet.
+    captured_by_reference: Vec<(Name, TextSize)>,
     /// Where every `break` and `continue` of the body starts, in order -- see
     /// [`BodyFacts::overwrites`].
     jumps: Vec<TextSize>,
@@ -1184,10 +1188,12 @@ impl BodyFacts {
     ///
     /// Only a `function () use (&$x)` list: an arrow function captures by value whatever it does.
     fn captured_by_reference(hir: &FileHir, one: &mut OneBody, statements: IdSlice<StmtId>) {
+        let mut captured: Vec<(Name, TextRange)> = Vec::new();
         crate::walk::visit_statements(hir, statements, &mut |hir, expr| {
             let phrost_hir::body::ExprData::Closure {
                 captures,
                 body: inner,
+                range,
                 ..
             } = hir.expr(expr)
             else {
@@ -1201,10 +1207,32 @@ impl BodyFacts {
                     continue;
                 };
                 if Self::assigns(hir, hir.body(*inner).statements, name.as_str()) {
-                    one.captured_by_reference.push(name.clone());
+                    captured.push((name.clone(), *range));
                 }
             }
         });
+        if captured.is_empty() {
+            return;
+        }
+        // Only now, since nearly every body captures nothing by reference.
+        let mut loops = Vec::new();
+        crate::walk::visit_every_statement(hir, statements, &mut |hir, statement| {
+            if matches!(
+                hir.stmt(statement),
+                StmtData::Foreach { .. } | StmtData::For { .. } | StmtData::While { .. }
+            ) {
+                loops.push(hir.stmt(statement).range());
+            }
+        });
+        for (name, range) in captured {
+            let from = loops
+                .iter()
+                .filter(|around| around.contains_range(range))
+                .map(|around| around.start())
+                .min()
+                .unwrap_or(range.start());
+            one.captured_by_reference.push((name, from));
+        }
     }
 
     /// Whether these statements assign the whole of `name`.
@@ -1228,13 +1256,23 @@ impl BodyFacts {
     }
 
     /// Whether a closure in `body` took this name by reference, so something outside the visible
-    /// writes may have written it.
-    pub(crate) fn captured_by_reference_in(&self, body: BodyId, name: &str) -> bool {
+    /// writes may have written it by `offset`.
+    ///
+    /// Not above the closure: `$parts = explode('.', $path); $copy = [...$parts]; $walk = function
+    /// () use (&$parts) { ... };` reads the `explode` on the second line, since no closure exists
+    /// yet to have written anything. Reading every write as unseen there gave the second line the
+    /// parameter's `string` and reported unpacking it -- Laravel's `hasNested` is that method.
+    pub(crate) fn captured_by_reference_in(
+        &self,
+        body: BodyId,
+        name: &str,
+        offset: TextSize,
+    ) -> bool {
         self.body(body).is_some_and(|facts| {
             facts
                 .captured_by_reference
                 .iter()
-                .any(|captured| captured.as_str() == name)
+                .any(|(captured, from)| captured.as_str() == name && *from < offset)
         })
     }
 

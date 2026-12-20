@@ -38,6 +38,16 @@
 //! just the same: lowering folds them into one int-producing node with `<=>`, which takes two arrays
 //! happily, and a rule that cannot tell them apart would be guessing.
 //!
+//! # A write, an unpacking and a throw
+//!
+//! Three more, run against 8.6.1. An element written into an `int`, a `float` or `true` is `Cannot
+//! use a scalar value as an array` -- `null` and `false` become arrays instead -- and into a string
+//! only `[]` and a key no integer reads are refused. `...$x` takes an array or a `Traversable`, so
+//! every scalar is refused and a final class that is no `Traversable`. And `throw` takes an object
+//! whose class is a `Throwable`, which for a *class* is settled whatever its finality: nothing
+//! written in PHP implements `Throwable` except by extending `Exception` or `Error`, and a class has
+//! one parent -- see `resolve::object_kinds::class_is_throwable`.
+//!
 //! And a computed member name, which is two rules and not one. A property's name is *converted*, so
 //! `$x->{$name}` fails only where `$name` is an object with no string form -- the `__toString` rule
 //! again. A method's name must *be* a string: `$x->{$name}()` raises `Method name must be a string`
@@ -84,6 +94,18 @@ pub enum UsedAs {
     /// `++`/`--` -- where an array is refused beside anything but another array under `+`, and
     /// everywhere else, and an object is refused unless its class overloads the operators.
     InArithmetic,
+    /// `$x['k'] = ...` and every compound form of it: `Cannot use a scalar value as an array` for an
+    /// `int`, a `float` and `true`, and for a string a key PHP cannot read as a position --
+    /// `Cannot access offset of type string on string`. Not `false` (a deprecation, and an array
+    /// after it) nor `null`, which becomes one.
+    ElementWritten,
+    /// `$x[] = ...`, which a string refuses too: `[] operator not supported for strings`.
+    AppendedTo,
+    /// `f(...$x)` and `[...$x]`: `Only arrays and Traversables can be unpacked`.
+    Spread,
+    /// `throw $x`: `Can only throw objects`, and for an object `Cannot throw objects that do not
+    /// implement Throwable`.
+    Thrown,
 }
 
 /// The classes whose objects PHP lets into arithmetic: the three that overload the operators, and
@@ -121,6 +143,17 @@ impl IndexView<'_> {
             }
             let (subject, used) = match hir.expr(expr) {
                 ExprData::IndirectCall { callee, .. } => (*callee, UsedAs::Invoked),
+                ExprData::Argument {
+                    spread: true,
+                    value,
+                    ..
+                }
+                | ExprData::ArrayElement {
+                    kind: phrost_hir::body::ArrayElementKind::Spread,
+                    value,
+                    ..
+                } => (*value, UsedAs::Spread),
+                ExprData::Throw { value, .. } => (*value, UsedAs::Thrown),
                 ExprData::Cloned { value, .. } => (*value, UsedAs::Cloned),
                 ExprData::StaticCall { class, .. }
                 | ExprData::StaticPropertyAccess { class, .. }
@@ -151,6 +184,7 @@ impl IndexView<'_> {
                     arithmetic,
                     ..
                 } => {
+                    self.refused_element_write(hir, *target, &mut out);
                     match (value, arithmetic) {
                         (Some(value), Some(operator)) => {
                             self.refused_in_arithmetic(hir, *operator, *target, *value, &mut out);
@@ -163,6 +197,10 @@ impl IndexView<'_> {
                 }
                 ExprData::Index { base, .. } => {
                     self.refused_object(hir, *base, UsedAs::Subscripted, &mut out);
+                    return;
+                }
+                ExprData::Assign { target, .. } => {
+                    self.refused_element_write(hir, *target, &mut out);
                     return;
                 }
                 ExprData::PropertyAccess {
@@ -195,7 +233,10 @@ impl IndexView<'_> {
         used: UsedAs,
         out: &mut Vec<ImpossibleUse>,
     ) {
-        if matches!(used, UsedAs::Invoked | UsedAs::AsAMethodName) {
+        if matches!(
+            used,
+            UsedAs::Invoked | UsedAs::AsAMethodName | UsedAs::Spread | UsedAs::Thrown
+        ) {
             self.refused_object(hir, subject, used, out);
         }
         let Some(kind) = self.kind_of(hir, subject) else {
@@ -244,7 +285,13 @@ impl IndexView<'_> {
             UsedAs::Subscripted => self.class_takes_a_subscript(class.as_str()),
             // No object names a method, whatever it declares.
             UsedAs::AsAMethodName => crate::resolve::Answers::No,
-            UsedAs::Cloned | UsedAs::AsAClassName | UsedAs::InArithmetic => return,
+            UsedAs::Spread => self.class_answers_kind(class.as_str(), BuiltinTy::Iterable),
+            UsedAs::Thrown => self.class_is_throwable(class.as_str()),
+            UsedAs::Cloned
+            | UsedAs::AsAClassName
+            | UsedAs::InArithmetic
+            | UsedAs::ElementWritten
+            | UsedAs::AppendedTo => return,
         };
         if answers == crate::resolve::Answers::No {
             out.push(ImpossibleUse {
@@ -252,6 +299,46 @@ impl IndexView<'_> {
                 kind: BuiltinTy::Object,
                 used,
                 class: Some(class),
+            });
+        }
+    }
+
+    /// An element written into a local that is a scalar -- see [`UsedAs::ElementWritten`], run
+    /// against 8.6.1. One level only: `$n['a']['b'] = 1` fails on `$n` the same way, and is the
+    /// outer `Index`'s base rather than this one's.
+    fn refused_element_write(
+        &self,
+        hir: &FileHir,
+        target: phrost_hir::ExprId,
+        out: &mut Vec<ImpossibleUse>,
+    ) {
+        let ExprData::Index {
+            base, index, key, ..
+        } = hir.expr(target)
+        else {
+            return;
+        };
+        let Some(kind) = self.kind_of(hir, *base) else {
+            return;
+        };
+        let used = match index {
+            None => UsedAs::AppendedTo,
+            Some(_) => UsedAs::ElementWritten,
+        };
+        // A string takes a write at a position -- `$s[0] = 'x'` runs -- so only a key no integer
+        // reads is the error, and only a literal one says so.
+        let refused = match (kind, used) {
+            (BuiltinTy::String, UsedAs::ElementWritten) => key
+                .as_ref()
+                .is_some_and(|key| key.as_str().parse::<i64>().is_err()),
+            _ => refuses(used, kind),
+        };
+        if refused {
+            out.push(ImpossibleUse {
+                range: hir.expr(*base).range(),
+                kind,
+                used,
+                class: None,
             });
         }
     }
@@ -420,6 +507,37 @@ fn refuses(used: UsedAs, kind: BuiltinTy) -> bool {
             kind,
             BuiltinTy::Int
                 | BuiltinTy::Float
+                | BuiltinTy::Bool
+                | BuiltinTy::True
+                | BuiltinTy::False
+                | BuiltinTy::Array
+                | BuiltinTy::Null
+        ),
+        // `true`, an `int` and a `float` hold no elements and cannot be made to: `Cannot use a
+        // scalar value as an array`. A string is asked about its key in `refused_element_write`.
+        UsedAs::ElementWritten => {
+            matches!(kind, BuiltinTy::Int | BuiltinTy::Float | BuiltinTy::True)
+        }
+        UsedAs::AppendedTo => matches!(
+            kind,
+            BuiltinTy::Int | BuiltinTy::Float | BuiltinTy::True | BuiltinTy::String
+        ),
+        // An array or a `Traversable` and nothing else -- a string is no list of characters here.
+        UsedAs::Spread => matches!(
+            kind,
+            BuiltinTy::Int
+                | BuiltinTy::Float
+                | BuiltinTy::String
+                | BuiltinTy::Bool
+                | BuiltinTy::True
+                | BuiltinTy::False
+                | BuiltinTy::Null
+        ),
+        UsedAs::Thrown => matches!(
+            kind,
+            BuiltinTy::Int
+                | BuiltinTy::Float
+                | BuiltinTy::String
                 | BuiltinTy::Bool
                 | BuiltinTy::True
                 | BuiltinTy::False

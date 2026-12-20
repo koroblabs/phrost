@@ -70,7 +70,7 @@ fn a_generator_an_arrow_and_a_wide_type_are_left_alone() {
 <?php
 namespace App;
 
-class Failure {}
+interface Failure {}
 
 class Returns
 {

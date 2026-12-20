@@ -187,8 +187,9 @@ class Service
 
 #[test]
 fn writing_through_an_element_creates_the_array() {
-    // `$fresh['k'] = 1` on a variable holding nothing is how PHP builds an array, and the same is
-    // true where the variable held an int: the write replaces it rather than reading it.
+    // `$fresh['k'] = 1` on a variable holding nothing is how PHP builds an array, so it is no read
+    // of an element. An int is not replaced the same way: PHP 8.6.1 throws `Cannot use a scalar
+    // value as an array`, which is `impossible-use`'s and not this check's.
     check(
         r#"
 //- /app.php
@@ -204,6 +205,8 @@ class Service
     }
 }
 "#,
-        expect![""],
+        expect![[r#"
+            6:9-6:15 error [impossible-use] a value of type int cannot have an element written: PHP throws `Cannot use a scalar value as an array`
+        "#]],
     );
 }

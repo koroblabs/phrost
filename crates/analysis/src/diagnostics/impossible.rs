@@ -40,6 +40,30 @@ impl Check for ImpossibleUse {
                             _ => "this value",
                         }
                     ),
+                    (UsedAs::ElementWritten, _) if found.kind == phrost_model::BuiltinTy::String => {
+                        "a string takes a write only at a position: PHP throws `Cannot access offset of type string on string`".to_owned()
+                    }
+                    (UsedAs::AppendedTo, _) if found.kind == phrost_model::BuiltinTy::String => {
+                        "a string cannot be appended to with `[]`: PHP throws `[] operator not supported for strings`".to_owned()
+                    }
+                    (UsedAs::ElementWritten | UsedAs::AppendedTo, _) => format!(
+                        "a value of type {} cannot have an element written: PHP throws `Cannot use a scalar value as an array`",
+                        found.kind.as_str()
+                    ),
+                    (UsedAs::Spread, Some(class)) => format!(
+                        "an object of {class} cannot be unpacked: it is not a Traversable"
+                    ),
+                    (UsedAs::Spread, None) => format!(
+                        "a value of type {} cannot be unpacked: PHP takes only an array or a Traversable",
+                        found.kind.as_str()
+                    ),
+                    (UsedAs::Thrown, Some(class)) => {
+                        format!("an object of {class} cannot be thrown: it is not a Throwable")
+                    }
+                    (UsedAs::Thrown, None) => format!(
+                        "a value of type {} cannot be thrown: PHP throws only objects",
+                        found.kind.as_str()
+                    ),
                     (UsedAs::Subscripted | UsedAs::AsAString, None) => continue,
                     (UsedAs::Invoked, None) => {
                         format!("a value of type {} is not callable", found.kind.as_str())

@@ -26,6 +26,7 @@ mod a_callback_a_trait_template_describes;
 mod a_callback_handed_another_argument;
 mod a_callback_parameter_where_it_is_declared;
 mod a_callback_that_is_not_a_closure;
+mod a_catch_in_a_loop_and_a_capture_after_the_read;
 mod a_caught_value_reaches_past_the_try;
 mod a_chain_judged_by_what_its_links_left;
 mod a_chain_of_string_tests;

@@ -16,7 +16,8 @@ fn a_throw_no_throws_tag_covers_is_reported_where_it_is_written() {
         r#"
 //- /spl.php
 <?php
-class Exception {}
+interface Throwable {}
+class Exception implements Throwable {}
 class RuntimeException extends Exception {}
 class InvalidArgumentException extends Exception {}
 

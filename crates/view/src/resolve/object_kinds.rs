@@ -28,6 +28,8 @@ const STRINGABLE: &str = "Stringable";
 /// PHP's own marker for an object `[...]` can be read off.
 const ARRAY_ACCESS: &str = "ArrayAccess";
 
+const THROWABLE: &str = "Throwable";
+
 impl IndexView<'_> {
     /// Whether an object of `class` is of `kind`, for the three kinds a class decides.
     ///
@@ -83,6 +85,32 @@ impl IndexView<'_> {
         match header.is_final && !self.declared_by_the_runtime(class) {
             true => Answers::No,
             false => Answers::Maybe,
+        }
+    }
+
+    /// Whether an object of `class` can be thrown: whether it is a `Throwable`.
+    ///
+    /// Settled for a class whatever its finality, which is what sets this apart from the questions
+    /// above: PHP lets nothing written in PHP implement `Throwable` except by extending `Exception`
+    /// or `Error`, and a class has one parent -- so a class whose whole ancestry the index holds and
+    /// that descends from neither has no subclass that ever could. An interface is open, since an
+    /// exception may implement it.
+    pub(crate) fn class_is_throwable(&self, class: &str) -> Answers {
+        let Some(header) = self.class_header(class) else {
+            return Answers::Maybe;
+        };
+        if class.eq_ignore_ascii_case(THROWABLE)
+            || self.descends_from(class, THROWABLE, HIERARCHY_DEPTH)
+        {
+            return Answers::Yes;
+        }
+        match header.kind {
+            phrost_sema::ClassKind::Class | phrost_sema::ClassKind::Enum
+                if self.ancestry_is_known(class, HIERARCHY_DEPTH) =>
+            {
+                Answers::No
+            }
+            _ => Answers::Maybe,
         }
     }
 

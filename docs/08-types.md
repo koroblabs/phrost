@@ -5961,3 +5961,40 @@ Zero findings on all six projects and both applications, which is the expected a
 that throws on its first run -- nothing that has ever executed keeps one. What it is for is the
 buffer being typed, where `$total = $rows + 1` is the slip and the editor is the only place that can
 say so before the test does.
+
+## Writes, unpackings and throws PHP refuses, and the two type bugs the corpora found in them
+
+`impossible-use` learned three more of PHP's `Error`s, from a table run on 8.6.1 rather than from
+any analyser's list: an element written into an `int`, a `float` or `true`
+(`Cannot use a scalar value as an array`; `null` and `false` become arrays, the second with a
+deprecation), `[]` or a non-numeric key written into a string, `...$x` of anything but an array or a
+`Traversable`, and `throw` of a scalar or of an object whose class is no `Throwable`. That last one
+is settled for any class whose ancestry the index holds, final or not, which is unusual among these
+rules and has a reason: PHP refuses `implements Throwable` to anything written in PHP that does not
+extend `Exception` or `Error`, and a class has one parent, so no subclass can ever fix it. An
+interface stays open.
+
+`tests::non_array_subscript::writing_through_an_element_creates_the_array` had pinned the opposite
+for a year -- "the same is true where the variable held an int: the write replaces it" -- with
+`expect![""]`. One run of PHP refutes it. An empty snapshot is the one that can be right for the
+wrong reason, and this one was wrong for a plausible one.
+
+The corpora gave two findings, and **both were phrost's types**, not the code's:
+
+- **A closure capturing a name by reference made every write to it unseen, the ones above the
+  closure included.** Laravel's `hasNested` assigns `$relations = explode('.', $relations)`, unpacks
+  it, and only then builds a closure with `use (&$relations)` -- so `[...$relations]` read as the
+  parameter's `string`. What the closure writes can only have happened once it exists: the rule now
+  holds from the closure's start, or from the start of the outermost loop around it, where an
+  earlier pass's closure may run before the line that makes the next one.
+- **A `catch` inside a loop was invisible to the code after the loop.**
+  `$error = null; while (...) { try { return $ask(); } catch (\Exception $error) {} } throw $error;`
+  read `$error` as the `null` alone, because only a `try` on the statements leading to the read was
+  looked at. A `try` nested in a loop, an `if` or a block before the read now joins too; its body
+  leaving says nothing there, since the construct may not have run, and the value the skipped path
+  held is read where the clauses begin. Symfony's `QuestionHelper::validateAttempts` is that shape,
+  and its `throw $error` is a `?Exception` now -- not reported, since a value that may be null is
+  not certain.
+
+After both fixes, zero findings on all six projects -- as for the arithmetic rule, the expected
+answer for lines that stop on their first run.

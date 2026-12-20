@@ -76,6 +76,8 @@ impl Scope {
                         caught.body_leaves = crate::walk::always_leaves(hir, *body, never);
                     }
                     *found = Some(caught);
+                } else if let Some(nested) = Self::latest_nested(hir, statement, name, never) {
+                    *found = Some(nested);
                 }
                 continue;
             }
@@ -90,6 +92,38 @@ impl Scope {
             }
             return;
         }
+    }
+
+    /// The latest `try` binding `name` anywhere inside a statement the position is past: a loop,
+    /// an `if`, a block. `$error = null; while ($n--) { try { ... } catch (\Exception $error) {} }
+    /// throw $error;` -- the clause is in the loop, and looking only at the statements on the way
+    /// read the name below it as the `null` alone, and `throw` of it as throwing nothing.
+    ///
+    /// Such a `try` may not have run at all, so its body leaving says nothing about the code after
+    /// it, and what the path that skipped it held is read where the clauses begin -- inside the
+    /// construct, which is where the value from before it arrives, joined with what the loop
+    /// carried round.
+    fn latest_nested(
+        hir: &FileHir,
+        statement: &StmtData,
+        name: &str,
+        never: NeverReturns<'_>,
+    ) -> Option<Option<Caught>> {
+        let mut latest = None;
+        for list in Self::lists_of(hir, statement) {
+            for &id in hir.stmt_list(list) {
+                let inner = hir.stmt(id);
+                let caught = match inner {
+                    StmtData::Try { catches, .. } => Self::clauses(hir, *catches, name, never)
+                        .or_else(|| Self::latest_nested(hir, inner, name, never)),
+                    _ => Self::latest_nested(hir, inner, name, never),
+                };
+                if caught.is_some() {
+                    latest = caught;
+                }
+            }
+        }
+        latest
     }
 
     /// The clauses of one `try` that bind `name`: `None` when none does, `Some(None)` when one does

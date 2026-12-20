@@ -1143,7 +1143,7 @@ impl Scope {
         // `use (&$found)` therefore says nothing about what `$found` holds afterwards, and reading
         // the visible assignment alone answered *definitely null* -- 69 reports on one library, on
         // the commonest way a test captures what a callback was handed.
-        if facts.captured_by_reference_in(self.body(), name) {
+        if facts.captured_by_reference_in(self.body(), name, offset) {
             return None;
         }
         for site in facts.writes_that_may_root_at(self.body(), Some(name)) {
