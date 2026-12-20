@@ -13,6 +13,51 @@ use phrost_view::{IndexView, MemberAccessOutcome, MemberKind};
 use super::{Check, Diagnostic, Severity};
 
 pub(crate) const NON_OBJECT_RECEIVER: &str = "non-object-receiver";
+pub(crate) const POSSIBLY_NON_OBJECT_RECEIVER: &str = "possibly-non-object-receiver";
+
+/// A member reached through a union that may be a scalar as well as the class it resolved on.
+///
+/// `$date->format()` on `DateTime|int`. The `null` half of the same question has always been
+/// reported, and `false` beside it; a scalar is the same fatal on a method and the same warning on
+/// a property, and the receiver's declared or inferred type says it can arrive.
+///
+/// Asked for, beside `member-on-part-of-union`, because it is the same level-7 reading of a union:
+/// Laravel's `artisan()` is declared `PendingCommand|int` and is the command on every run a test
+/// makes, which was 315 of 343 findings on its tree.
+pub(super) struct PossiblyNonObjectReceiver;
+
+impl Check for PossiblyNonObjectReceiver {
+    fn asked_for(&self) -> Option<&'static str> {
+        Some(POSSIBLY_NON_OBJECT_RECEIVER)
+    }
+
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for access in view.member_accesses().iter() {
+            let Some(kind) = access.scalar_on else {
+                continue;
+            };
+            out.push(Diagnostic {
+                range: access.range,
+                severity: Severity::Warning,
+                code: POSSIBLY_NON_OBJECT_RECEIVER,
+                message: format!(
+                    "Cannot {} {} on {}, which this may be",
+                    match access.kind {
+                        MemberKind::Method => "call method",
+                        _ => "access property",
+                    },
+                    match access.kind {
+                        MemberKind::Method => format!("{}()", access.name),
+                        _ => format!("${}", access.name),
+                    },
+                    kind.as_str()
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
 
 pub(super) struct NonObjectReceiver;
 

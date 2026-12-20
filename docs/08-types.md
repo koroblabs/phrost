@@ -6233,3 +6233,16 @@ whose body and every clause leave, does not: Symfony's console writes
 `if (null === $this->dispatcher) { try { return $command->run(...); } finally { ... } }`, and the
 dispatcher stayed nullable below it. Together: psl 1215 -> 1158, Symfony 12461 -> 12453, nothing new
 anywhere, and `check --jobs 1` on psl unchanged at 3.1 s.
+
+## A scalar beside the class is the null check's sibling, and asked for like the union one
+
+`$date->format()` on `DateTime|int` -- `createFromFormat(...) ?: strtotime($date)` -- is the same
+fatal as a call through `null`, and only the null and false halves had a reader. The reference
+project shipped exactly that shape. `possibly-non-object-receiver` names the first scalar kind a
+resolved union receiver may be, leaving `null` and `false` to their own checks and staying quiet
+under `?->`, `isset` and a string-named member. Asked for, beside `member-on-part-of-union`, because
+it is the same level-7 reading: on Laravel 315 of 343 findings are `artisan()`, declared
+`PendingCommand|int` and the command on every run a test makes. The directory iterators are a
+precision gap it exposes -- the stubs give `RecursiveDirectoryIterator` elements as
+`RecursiveDirectoryIterator|string|SplFileInfo` whatever flags the constructor was handed, where PHP
+yields `SplFileInfo` unless `CURRENT_AS_PATHNAME` or `CURRENT_AS_SELF` is set.

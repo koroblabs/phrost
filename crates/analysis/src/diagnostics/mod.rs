@@ -281,6 +281,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &placeholders::PlaceholderMismatch,
     &psr4::Psr4,
     &receiver::NonObjectReceiver,
+    &receiver::PossiblyNonObjectReceiver,
     &returns::IncompatibleReturn,
     &returns::MissingReturn,
     &returns::NullableReturn,

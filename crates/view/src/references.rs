@@ -53,6 +53,11 @@ pub struct MemberAccess {
     /// complete, and answering no unknown name through `__call` or `__get` -- which is
     /// [`MemberAccessOutcome::MissingMember`] asked of that operand alone.
     pub missing_on: Option<Name>,
+    /// A kind no object inhabits that a union receiver may also be, beside the class the access
+    /// resolved on: `$date->format()` on `DateTime|int`, where the value came from `createFromFormat()
+    /// ?: strtotime()`. PHP stops on a method call through it, as it does through `null`, and the
+    /// null and false halves have readers of their own -- so neither is named here.
+    pub scalar_on: Option<BuiltinTy>,
 }
 
 /// Whether a sentinel -- a value standing for *not there* -- can arrive at one access.
@@ -598,6 +603,19 @@ impl IndexView<'_> {
             _ => None,
         };
 
+        let scalar_on = match (&outcome, &held) {
+            (MemberAccessOutcome::Resolved { .. }, Some(held))
+                if !in_isset && !site.named && self.may_be_a_union(hir, held) =>
+            {
+                self.alternatives(hir, held).iter().find_map(|one| {
+                    self.kind_of_held(hir, one).filter(|kind| {
+                        has_no_members(kind) && !matches!(kind, BuiltinTy::False | BuiltinTy::Bool)
+                    })
+                })
+            }
+            _ => None,
+        };
+
         MemberAccess {
             range: site.name_range,
             receiver_range: site.receiver_range,
@@ -609,6 +627,7 @@ impl IndexView<'_> {
             named: site.named,
             asked_if_set: in_isset,
             missing_on,
+            scalar_on,
         }
     }
 
