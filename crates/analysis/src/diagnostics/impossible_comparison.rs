@@ -1,9 +1,11 @@
 //! A strict comparison or `match` arm whose literal the subject's listed values leave out. See
 //! [`impossible_comparisons`](phrost_view::IndexView::impossible_comparisons).
 //!
-//! Asked for, not on by default, with its siblings `impossible-type-check` and
-//! `impossible-instanceof`: "never" is the claim every imprecision upstream turns into a false
-//! finding, and whether a project wants them is the project's to say.
+//! On by default, unlike its siblings `impossible-type-check` and `impossible-instanceof`. "Never"
+//! is the claim every imprecision upstream turns into a false finding, which is why it started
+//! asked-for -- and it was switched on once six projects (Symfony, WordPress, Laravel, BookStack,
+//! psl and an application) read zero findings with it, after the flow readers its first run
+//! exposed were fixed. A finding here is a value the flow settled, never two literals side by side.
 
 use phrost_view::IndexView;
 
@@ -15,7 +17,7 @@ pub(super) struct ImpossibleComparison;
 
 impl Check for ImpossibleComparison {
     fn asked_for(&self) -> Option<&'static str> {
-        Some(IMPOSSIBLE_COMPARISON)
+        None
     }
 
     fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {

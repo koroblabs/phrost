@@ -6197,4 +6197,6 @@ cannot intern) drops an operand another one covers, which is the half `count()` 
   each delta read. One more instrument note: the probes that found most of these were
   `phrost coverage --dump` on a ten-line scratch file, bisected a line at a time, and the prose
   trigger was found exactly that way -- dropping one line of a docblock's _description_ changed the
-  answer, which no hypothesis would have predicted.
+  answer, which no hypothesis would have predicted. **The check is on by default since**, on that
+  zero: it costs 0.04 s of a 2.15 s serial `check` over 1 987 files and moves diagnostics p95 from
+  19.9 ms to 20.3 ms.
