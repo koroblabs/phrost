@@ -6008,8 +6008,8 @@ be -- a card saying `PageRevision $entity`, three `deprecated-use` on a method o
 deprecates, and an `incompatible-argument` in a partial that a revision never reaches. A call that
 names the variable now joins as `mixed` when its value cannot be read -- **beside a value that
 could**: where no call was read the answer stays _nothing_, because a template variable is asked of
-several sources in turn (a shared one, a property) and a `mixed` would stop the next from
-answering. BookStack -17, nothing else moved. Twig's two joins (`included`, `rendered`) go through
-the same `joined_with_unknown`; measured over all 2 477 roots of the reference project's own 132
-templates by hovering each, 828 typed before and after and not one answer changed -- no template
-there is rendered by a mix of read and unread calls.
+several sources in turn (a shared one, a property) and a `mixed` would stop the next from answering.
+BookStack -17, nothing else moved. Twig's two joins (`included`, `rendered`) go through the same
+`joined_with_unknown`; measured over all 2 477 roots of the reference project's own 132 templates by
+hovering each, 828 typed before and after and not one answer changed -- no template there is
+rendered by a mix of read and unread calls.

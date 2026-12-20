@@ -619,9 +619,23 @@ const CALLER_SEARCHES: usize = 5;
 
 /// Prints the budget table and decides the verdict.
 fn report(measured: &[&Samples]) -> Result<(), String> {
+    // As wide as the longest name and the longest limit, so a row added with a longer one --
+    // `completion of half a name`, a caller search's `1500.00 ms` -- does not run into its numbers.
+    let label = BUDGETS
+        .iter()
+        .map(|budget| budget.what.len())
+        .max()
+        .unwrap_or(0)
+        + 2;
+    let limit = BUDGETS
+        .iter()
+        .map(|budget| budget.limit_text().len())
+        .max()
+        .unwrap_or(0)
+        + 2;
     println!();
     println!(
-        "{:<20}{:>7}{:>10}{:>10}{:>10}{:>10}{:>10}  verdict",
+        "{:<label$}{:>7}{:>10}{:>10}{:>10}{:>10}{:>limit$}  verdict",
         "request", "n", "p50", "p95", "max", "answered", "budget"
     );
 
@@ -635,7 +649,7 @@ fn report(measured: &[&Samples]) -> Result<(), String> {
 
         let Some(samples) = samples.filter(|_| judged != Judged::NotMeasured) else {
             println!(
-                "{:<20}{:>7}{:>10}{:>10}{:>10}{:>10}{:>10}  {}",
+                "{:<label$}{:>7}{:>10}{:>10}{:>10}{:>10}{:>limit$}  {}",
                 budget.what,
                 "-",
                 "-",
@@ -649,7 +663,7 @@ fn report(measured: &[&Samples]) -> Result<(), String> {
         };
 
         println!(
-            "{:<20}{:>7}{:>10}{:>10}{:>10}{:>9.1}%{:>10}  {}",
+            "{:<label$}{:>7}{:>10}{:>10}{:>10}{:>9.1}%{:>limit$}  {}",
             budget.what,
             samples.len(),
             samples.percentile(50).map_or_else(|| "-".to_owned(), ms),
@@ -662,10 +676,16 @@ fn report(measured: &[&Samples]) -> Result<(), String> {
     }
 
     println!();
+    let named = measured
+        .iter()
+        .map(|samples| samples.what().len())
+        .max()
+        .unwrap_or(0)
+        + 1;
     for samples in measured {
         if let Some(worst) = samples.worst() {
             println!(
-                "worst {:<21}{} at {}",
+                "worst {:<named$}{} at {}",
                 samples.what(),
                 ms(worst.duration),
                 worst.location
