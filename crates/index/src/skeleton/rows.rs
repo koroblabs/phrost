@@ -201,7 +201,14 @@ pub struct ClassSkeleton {
     /// Resolved to references like any supertype, because that is what they are for member lookup:
     /// the tag is the only thing in the source that says so, and goto on an inherited member has to
     /// land in the class that declared it.
-    pub(crate) mixins: Box<[ClassRef]>,
+    ///
+    /// Followed in the same box by `@phpstan-sealed A|B` / `@psalm-inheritors A|B` -- the only
+    /// classes allowed to extend or implement this one -- from [`Self::mixin_count`] on. One box for
+    /// both because both are empty for nearly every class, and a second box was sixteen bytes on
+    /// every row: 0.5 MB of a real checkout's 6.5 MB of classes, for six declarations that write
+    /// the tag. The count fits in the padding the flags leave.
+    pub(crate) related: Box<[ClassRef]>,
+    pub(crate) mixin_count: u16,
 }
 
 /// A call whose string argument names a key a sibling method writes into an array it builds.
@@ -274,7 +281,9 @@ impl ClassSkeleton {
         templates: Vec<TemplateRow>,
         supertype_arguments: Box<[phrost_ty::TypeId]>,
         mixins: Box<[ClassRef]>,
+        inheritors: Box<[ClassRef]>,
     ) -> Self {
+        let (related, mixin_count) = Self::relate(mixins, inheritors);
         Self {
             fqn,
             kind,
@@ -291,8 +300,28 @@ impl ClassSkeleton {
             members,
             templates,
             supertype_arguments,
-            mixins,
+            related,
+            mixin_count,
         }
+    }
+
+    /// The two lists in one box, and where the second starts. A class writing more than
+    /// `u16::MAX` mixins keeps the first that many, which no declaration comes near.
+    pub(crate) fn relate(
+        mixins: Box<[ClassRef]>,
+        inheritors: Box<[ClassRef]>,
+    ) -> (Box<[ClassRef]>, u16) {
+        if inheritors.is_empty() {
+            let mut mixins = mixins.into_vec();
+            mixins.truncate(usize::from(u16::MAX));
+            let count = u16::try_from(mixins.len()).unwrap_or(u16::MAX);
+            return (mixins.into_boxed_slice(), count);
+        }
+        let mut related = mixins.into_vec();
+        related.truncate(usize::from(u16::MAX));
+        let count = u16::try_from(related.len()).unwrap_or(u16::MAX);
+        related.extend(inheritors);
+        (related.into_boxed_slice(), count)
     }
 
     /// The `@template` parameters this class-like declares, in the order written.
@@ -305,7 +334,12 @@ impl ClassSkeleton {
     }
 
     pub fn mixins(&self) -> &[ClassRef] {
-        &self.mixins
+        &self.related[..usize::from(self.mixin_count)]
+    }
+
+    /// The classes its docblock allows to extend or implement it; empty where it allows any.
+    pub fn inheritors(&self) -> &[ClassRef] {
+        &self.related[usize::from(self.mixin_count)..]
     }
 
     /// Whether the declaration is `abstract`, and so allowed to leave a requirement unmet.

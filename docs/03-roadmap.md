@@ -1974,21 +1974,22 @@ four times.
 
 What landed, in the order the evidence arrived:
 
-| code                          | what it is                                                     | measured                                                        |
-| ----------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
-| `discarded-result`            | a `#[\NoDiscard]` result thrown away (PHP 8.5)                 | 0 on five                                                       |
-| `doc-redundant-type`          | `@return T[]\|array`, which says only `array`                  | 17 on the reference project, 7 on the corpora, 4 in Drupal core |
-| `nothing-to-override`         | a `#[\Override]` with nothing above it                         | 0 of 3 541 uses                                                 |
-| `sealed-parent`               | a class extending a `final` one                                | 0 on five                                                       |
-| `redeclared-member`           | a name a class declares twice                                  | 0 on five, 9 on the stubs                                       |
-| `twice-declared`              | a class two of the project's own files declare                 | 0 on five                                                       |
-| `trait-collision`             | two traits giving one class the same method                    | 0 on five                                                       |
-| `refused-declaration`         | seven declarations PHP will not compile                        | 0 on five, 1 on the stubs                                       |
-| `out-of-context`              | `$this`, `self`, `static`, `parent` with nothing to mean       | 0 on five                                                       |
-| `impossible-use`              | a value invoked, cloned or used as a class name that cannot be | 0 on five                                                       |
-| `bad-string-offset`           | `$s['word']`                                                   | 1 on WordPress, 3 in Drupal core, all true                      |
-| `refused-return`              | a `return` or `yield` the declared type refuses                | 0 on five                                                       |
-| a static property's set scope | the half `readonly-write` was missing                          | 0 on five                                                       |
+| code                          | what it is                                                                           | measured                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `discarded-result`            | a `#[\NoDiscard]` result thrown away (PHP 8.5)                                       | 0 on five                                                       |
+| `doc-redundant-type`          | `@return T[]\|array`, which says only `array`                                        | 17 on the reference project, 7 on the corpora, 4 in Drupal core |
+| `nothing-to-override`         | a `#[\Override]` with nothing above it                                               | 0 of 3 541 uses                                                 |
+| `sealed-parent`               | a class extending a `final` one                                                      | 0 on five                                                       |
+| `unlisted-inheritor`          | a class extending one whose `@phpstan-sealed` / `@psalm-inheritors` does not list it | 0 on six                                                        |
+| `redeclared-member`           | a name a class declares twice                                                        | 0 on five, 9 on the stubs                                       |
+| `twice-declared`              | a class two of the project's own files declare                                       | 0 on five                                                       |
+| `trait-collision`             | two traits giving one class the same method                                          | 0 on five                                                       |
+| `refused-declaration`         | seven declarations PHP will not compile                                              | 0 on five, 1 on the stubs                                       |
+| `out-of-context`              | `$this`, `self`, `static`, `parent` with nothing to mean                             | 0 on five                                                       |
+| `impossible-use`              | a value invoked, cloned or used as a class name that cannot be                       | 0 on five                                                       |
+| `bad-string-offset`           | `$s['word']`                                                                         | 1 on WordPress, 3 in Drupal core, all true                      |
+| `refused-return`              | a `return` or `yield` the declared type refuses                                      | 0 on five                                                       |
+| a static property's set scope | the half `readonly-write` was missing                                                | 0 on five                                                       |
 
 Three things worth keeping from how they were built.
 

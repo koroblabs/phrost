@@ -10,6 +10,7 @@ use phrost_view::IndexView;
 use super::{Check, Diagnostic, Severity};
 
 pub(crate) const SEALED_PARENT: &str = "sealed-parent";
+pub(crate) const UNLISTED_INHERITOR: &str = "unlisted-inheritor";
 
 pub(super) struct SealedParent;
 
@@ -21,6 +22,32 @@ impl Check for SealedParent {
                 severity: Severity::Error,
                 code: SEALED_PARENT,
                 message: format!("{} is final and cannot be extended", found.parent),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
+
+/// A class extending or implementing one whose `@phpstan-sealed` or `@psalm-inheritors` does not
+/// name it.
+///
+/// A warning rather than `sealed-parent`'s error: PHP loads the class, and what it breaks is the
+/// docblock's claim -- every `instanceof` guard that reads the list as the whole of what the value
+/// can be. PHPStan and Psalm report the same declaration.
+pub(super) struct UnlistedInheritor;
+
+impl Check for UnlistedInheritor {
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.unlisted_inheritors() {
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: UNLISTED_INHERITOR,
+                message: format!(
+                    "{} is not among the classes {} allows to extend it",
+                    found.class, found.parent
+                ),
                 unnecessary: false,
                 deprecated: false,
             });

@@ -677,6 +677,7 @@ fn write_class(out: &mut Writer<'_>, class: &ClassSkeleton) {
     out.list(class.templates(), members::write_template);
     out.list(class.supertype_arguments(), |out, id| out.u32(id.as_raw()));
     out.list(class.mixins(), members::write_class_ref);
+    out.list(class.inheritors(), members::write_class_ref);
 }
 
 fn read_class(input: &mut Reader<'_>, interner: &mut Interner) -> Option<ClassSkeleton> {
@@ -697,6 +698,9 @@ fn read_class(input: &mut Reader<'_>, interner: &mut Interner) -> Option<ClassSk
         input.list(|input| members::read_template(input, interner))?,
         input
             .list(|input| Some(phrost_ty::TypeId::from_raw(input.u32()?)))?
+            .into_boxed_slice(),
+        input
+            .list(|input| members::read_class_ref(input, interner))?
             .into_boxed_slice(),
         input
             .list(|input| members::read_class_ref(input, interner))?

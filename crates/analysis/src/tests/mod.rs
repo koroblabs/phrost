@@ -142,6 +142,7 @@ mod a_return_that_says_only_array;
 mod a_return_the_declaration_refuses;
 mod a_row_of_a_constant_table;
 mod a_scope_called_on_a_builder;
+mod a_sealed_class_and_what_a_guard_leaves;
 mod a_sentinel_against_a_bound_template;
 mod a_sentinel_written_to_a_typed_property;
 mod a_service_fetched_by_a_class_the_container_builds;

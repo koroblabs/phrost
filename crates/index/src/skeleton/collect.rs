@@ -366,6 +366,13 @@ impl ProjectSkeleton {
                     .filter_map(|&id| mixin_name(hir, id))
                     .map(&mut resolve_one)
                     .collect::<Box<[_]>>();
+                let inheritors = hir
+                    .type_ref_list(class.inheritors)
+                    .iter()
+                    .filter_map(|&id| mixin_name(hir, id))
+                    .map(&mut resolve_one)
+                    .collect::<Box<[_]>>();
+                let (related, mixin_count) = ClassSkeleton::relate(mixins, inheritors);
 
                 let adaptations = hir
                     .adaptation_list(class.trait_adaptations)
@@ -499,7 +506,8 @@ impl ProjectSkeleton {
                         )
                         .map(|&id| lower.lower(id))
                         .collect(),
-                    mixins,
+                    related,
+                    mixin_count,
                 }
             })
             .collect()

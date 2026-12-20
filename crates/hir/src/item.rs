@@ -49,6 +49,10 @@ pub struct ClassData {
     /// Kept as the written type, like the supertype arguments, because `@mixin Collection<Item>` is
     /// written too -- and then it is both a supertype and an argument for one.
     pub mixins: IdSlice<TypeRefId>,
+    /// `@phpstan-sealed A|B` or `@psalm-inheritors A|B` -- the only classes allowed to extend or
+    /// implement this one, each operand of the written union on its own. Empty for a class that
+    /// names none, which is every class PHP itself leaves open.
+    pub inheritors: IdSlice<TypeRefId>,
     /// Named string literals written in the declaration's attributes.
     ///
     /// Kept because some of them are the only thing that identifies the class to a framework:

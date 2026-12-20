@@ -77,4 +77,62 @@ impl IndexView<'_> {
 
         out
     }
+
+    /// Every class-like in the current file that extends or implements one whose docblock lists
+    /// who may, without being on the list.
+    ///
+    /// `@phpstan-sealed A|B` and `@psalm-inheritors A|B` are not PHP's -- the class loads -- but they
+    /// are what the narrowing reads: a guard that rules out `A` leaves `B`, so a third class the
+    /// list does not name is a value every such guard answers wrongly about. Only the class that
+    /// names the sealed one directly: a subclass of `B` *is* a `B`, which is what the list allows.
+    ///
+    /// And only a class or an enum, which is what a value is an instance of. An interface extending
+    /// the sealed one adds no instance the list misses -- whatever implements it implements one of
+    /// the listed too, or PHP refuses it: `interface FormInterface extends Traversable` is how
+    /// Symfony writes four of its interfaces, and the standard library lists `Traversable`'s
+    /// inheritors as `Iterator` and `IteratorAggregate`.
+    pub fn unlisted_inheritors(&self) -> Vec<SealedParent> {
+        let Some(file) = self.current_file() else {
+            return Vec::new();
+        };
+        let Some(skeleton) = self.skeleton.file(file) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+
+        for class in skeleton.classes() {
+            if !matches!(class.kind(), ClassKind::Class | ClassKind::Enum) {
+                continue;
+            }
+            let Some(location) = self.class_location(class.fqn().as_str()) else {
+                continue;
+            };
+            if location.file != file {
+                continue;
+            }
+            for parent in class.extends().iter().chain(class.implements()) {
+                let Some(declared) = self.class_declaration(parent.fqn.as_str()) else {
+                    continue;
+                };
+                let listed = declared.inheritors();
+                if listed.is_empty()
+                    || listed.iter().any(|allowed| {
+                        allowed
+                            .fqn
+                            .as_str()
+                            .eq_ignore_ascii_case(class.fqn().as_str())
+                    })
+                {
+                    continue;
+                }
+                out.push(SealedParent {
+                    range: location.name_range,
+                    class: class.fqn().clone(),
+                    parent: declared.fqn().clone(),
+                });
+            }
+        }
+
+        out
+    }
 }

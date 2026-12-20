@@ -630,19 +630,77 @@ impl IndexView<'_> {
             ),
             _ => false,
         };
+        // A sealed class on its own is the union of what it allows, which is what lets the guard
+        // rule one of them out. Taken apart before the union is read, since one class is no union.
+        let held = match self.union_operands(offset, hir, &held) {
+            Some(_) => held,
+            None => match self
+                .class_of_held(offset, hir, &held)
+                .and_then(|named| self.sealed_remainder(named.as_str(), class))
+            {
+                // A `?Host` keeps its null, which no `instanceof` rules out: written, it is no
+                // union and carries the null in its own spelling.
+                Some(left) => {
+                    let null = self.null_reach_of(hir, &held) != crate::SentinelReach::Impossible;
+                    let mut kept = left.into_iter().map(Held::Class).collect::<Vec<_>>();
+                    if null {
+                        kept.push(Held::Builtin(phrost_model::BuiltinTy::Null));
+                    }
+                    match kept.is_empty() {
+                        true => Held::Builtin(phrost_model::BuiltinTy::Mixed),
+                        false => Self::one_of(kept),
+                    }
+                }
+                None => held,
+            },
+        };
         let narrowed = self.narrowed_union(offset, hir, held, &|operand| {
-            let ruled_out = operand.class.as_ref().is_some_and(|named| {
-                named.as_str().eq_ignore_ascii_case(class)
-                    || self.descends_from(named.as_str(), class, crate::resolve::HIERARCHY_DEPTH)
-            });
-            // An operand naming no class is not an instance of anything, so the guard did not rule
-            // it out.
-            (!ruled_out).then_some(operand.held)
+            let ruled_out = operand
+                .class
+                .as_ref()
+                .is_some_and(|named| self.is_or_descends(named.as_str(), class));
+            if ruled_out {
+                return None;
+            }
+            // A sealed operand keeps what its list allows but the class ruled out.
+            match operand
+                .class
+                .as_ref()
+                .and_then(|named| self.sealed_remainder(named.as_str(), class))
+            {
+                Some(left) if left.is_empty() => None,
+                Some(left) => Some(Self::one_of_classes(&left)),
+                // An operand naming no class is not an instance of anything, so the guard did not
+                // rule it out.
+                None => Some(operand.held),
+            }
         });
         match nullable {
             true => Self::nullable(narrowed),
             false => narrowed,
         }
+    }
+
+    fn is_or_descends(&self, named: &str, class: &str) -> bool {
+        named.eq_ignore_ascii_case(class)
+            || self.descends_from(named, class, crate::resolve::HIERARCHY_DEPTH)
+    }
+
+    /// What a sealed class can still be once a guard ruled `class` out: the classes its
+    /// `@phpstan-sealed` or `@psalm-inheritors` lists, less those that are a `class`.
+    ///
+    /// `None` where it is not sealed, and where the guard ruled none of its list out -- an
+    /// `instanceof Countable` says nothing about which of the listed classes the value is, and
+    /// answering with the list would only respell the type the reader wrote.
+    fn sealed_remainder(&self, sealed: &str, class: &str) -> Option<Vec<Name>> {
+        let listed = self.class_declaration(sealed)?.inheritors();
+        if listed.is_empty() {
+            return None;
+        }
+        let (gone, left): (Vec<_>, Vec<_>) = listed
+            .iter()
+            .partition(|inheritor| self.is_or_descends(inheritor.fqn.as_str(), class));
+        (!gone.is_empty()).then(|| left.into_iter().map(|kept| kept.fqn.clone()).collect())
     }
 
     /// `null`, when that is the only falsy thing the value could have been.

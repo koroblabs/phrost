@@ -452,6 +452,7 @@ pub fn dump_skeleton(
                 ("implements", class.implements()),
                 ("uses", class.uses()),
                 ("mixes in", class.mixins()),
+                ("is sealed to", class.inheritors()),
             ] {
                 for target in targets {
                     let _ = writeln!(

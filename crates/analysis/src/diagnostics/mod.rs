@@ -315,6 +315,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &uninitialized_property::UninitializedProperty,
     &offsets::BadStringOffset,
     &sealed::SealedParent,
+    &sealed::UnlistedInheritor,
     &twice::TwiceDeclared,
     &visibility::InaccessibleMember,
     &service_locator::ServiceLocatorCall,

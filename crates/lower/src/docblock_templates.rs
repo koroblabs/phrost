@@ -73,6 +73,61 @@ impl Lowerer<'_, '_> {
         self.builder.alloc_type_ref_list(&ids)
     }
 
+    /// The classes `@phpstan-sealed` or `@psalm-inheritors` allows to extend this one.
+    ///
+    /// One id per class, the written union taken apart here: every reader asks of one class at a
+    /// time, and a union kept whole would be taken apart again by each. A tag naming no class is
+    /// read as naming none, which leaves the declaration open -- the same as not writing it.
+    pub(crate) fn docblock_inheritors(
+        &mut self,
+        declaration_start: TextSize,
+        aliases: &TypeAliasTable,
+    ) -> IdSlice<phrost_hir::TypeRefId> {
+        let Some(docblock) = self.raw_docblock_before(declaration_start) else {
+            return IdSlice::EMPTY;
+        };
+        if !docblock.text.contains("sealed") && !docblock.text.contains("inheritors") {
+            return IdSlice::EMPTY;
+        }
+
+        let base = docblock.range.start();
+        let text = docblock.text.to_owned();
+        let document = self.document_of(&docblock);
+        let written = document
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                Element::Tag(tag) => match &tag.value {
+                    TagValue::Sealed(value) => Some(value.r#type),
+                    TagValue::Inheritors(value) => Some(value.r#type),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        let mut ids = Vec::new();
+        for ty in written {
+            if let Some(id) = self.lower_doc_type(ty, base, &text, aliases) {
+                self.union_leaves(id, &mut ids);
+            }
+        }
+        self.builder.alloc_type_ref_list(&ids)
+    }
+
+    /// Every operand of a union, however deep: `A|B|C` lowers as `A|(B|C)`, and taking one level
+    /// apart lost every class past the first.
+    fn union_leaves(&self, id: phrost_hir::TypeRefId, out: &mut Vec<phrost_hir::TypeRefId>) {
+        match self.builder.type_ref(id) {
+            phrost_hir::TypeRefData::Union(operands) => {
+                for &operand in self.builder.type_ref_list(*operands) {
+                    self.union_leaves(operand, out);
+                }
+            }
+            _ => out.push(id),
+        }
+    }
+
     /// What the declaration supplies for a supertype's template parameters.
     ///
     /// `@extends Bar<Baz>` and its two siblings. Only the tags that carry arguments: one without

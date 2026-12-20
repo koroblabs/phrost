@@ -27,7 +27,7 @@ impl ClassSource for ProjectSkeleton {
             implements: &class.implements,
             uses: &class.uses,
             adaptations: &class.adaptations,
-            mixins: &class.mixins,
+            mixins: class.mixins(),
             implied_mixins: self.returns.implied_mixins_of(class.fqn.as_str()).0,
             opened: self.returns.opened_methods_of(class.fqn.as_str()),
             tagged_from: self.returns.tag_sources_of(class.fqn.as_str()),

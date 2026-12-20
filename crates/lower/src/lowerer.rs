@@ -529,6 +529,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             self.docblock_supertype_arguments(parts.declaration_start, &aliases);
         let mixins = self.docblock_mixins(parts.declaration_start, &aliases);
         let supertype_arguments = self.with_mixin_arguments(supertype_arguments, mixins);
+        let inheritors = self.docblock_inheritors(parts.declaration_start, &aliases);
         let attribute_literals = self.attribute_literals(parts.attributes, parts.declaration_start);
         let class = self.builder.add_class(ClassData {
             name,
@@ -548,6 +549,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             templates,
             supertype_arguments,
             mixins,
+            inheritors,
             attribute_literals,
             name_range: parts.name_range,
             full_range: parts.full_range,
