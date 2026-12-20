@@ -16,6 +16,42 @@ pub(crate) enum Subject<'a> {
     Expression(&'a ValuePath),
 }
 
+impl Proved {
+    /// An identity a flag wrote down, with its other side read where the flag is tested.
+    ///
+    /// `$same = $parent === $node->parentNode; if ($parent && $same)`: the claim is that the
+    /// property is never what `$parent` cannot be, and what `$parent` cannot be is decided by the
+    /// `$parent &&` beside the flag -- which is after the assignment, where the comparison put the
+    /// question. Moved only for a bare local nothing wrote since the flag: then it holds the value
+    /// it was compared as, and the test beside the flag is about that same value.
+    pub(crate) fn compared_where_tested(
+        self,
+        hir: &FileHir,
+        flags: Flags<'_>,
+        written_end: TextSize,
+        tested_at: TextSize,
+    ) -> Self {
+        match self {
+            Self::SentinelsRefusedBy {
+                of,
+                other,
+                compared_at,
+            } if compared_at < written_end
+                && other.steps.is_empty()
+                && matches!(other.root, PathRoot::Local(_))
+                && !flags.rewritten(hir, Subject::Expression(&other), written_end) =>
+            {
+                Self::SentinelsRefusedBy {
+                    of,
+                    other,
+                    compared_at: tested_at,
+                }
+            }
+            other => other,
+        }
+    }
+}
+
 impl<'a> Subject<'a> {
     /// Whether a memo's key names this subject.
     pub(crate) fn is_key(self, key: &crate::proved_memo::SubjectKey) -> bool {

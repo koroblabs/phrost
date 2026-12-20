@@ -209,6 +209,7 @@ mod an_element_written_in_a_branch;
 mod an_enum_constant_naming_a_case;
 mod an_identity_against_a_literal;
 mod an_identity_with_a_value_that_cannot_be_null;
+mod an_identity_written_down_as_a_flag;
 mod an_immediately_invoked_closure;
 mod an_inherited_parameter_of_a_template;
 mod an_input_a_command_declares;

@@ -479,7 +479,13 @@ pub(crate) fn proved_directly(
             if flags.rewritten(hir, subject, written.end) {
                 return None;
             }
-            proved_about(hir, written.value, subject, positive, flags)
+            let proved = proved_about(hir, written.value, subject, positive, flags)?;
+            Some(proved.compared_where_tested(
+                hir,
+                flags,
+                written.end,
+                hir.expr(condition).range().start(),
+            ))
         }
         // A property tested on its own, beside the subject on the same receiver: its `get` hook
         // may carry a tag about the subject -- `if ($sponsor->sponsored)` above
