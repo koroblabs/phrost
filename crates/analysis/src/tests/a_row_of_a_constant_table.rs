@@ -41,7 +41,7 @@ fn a_row_of_a_table_says_what_it_holds() {
         ],
         expect![[r#"
             a field of a row
-            - code: non-falsy-string $label
+            - code: string $label
             - note: assigned
             a destructured row
             - code: int $total

@@ -356,8 +356,15 @@ fn variable_hover(variable: &phrost_view::VariableInfo) -> HoverInfo {
     //
     // Over lines where it has to be: a shape names every key the value holds, and one out of real
     // code is 250 characters that a popup shows as a paragraph of punctuation.
+    //
+    // Without refinements: what a literal proves -- `non-falsy-string`, `positive-int`, a range --
+    // is what the checks need and not what a person hovering a local is asking. A
+    // `array<non-falsy-string, non-falsy-string>` says `array<string, string>` in four more words.
     let mut blocks = vec![HoverBlock::Code(match &variable.ty {
-        Some(ty) => type_width::over_lines(&format!("{ty} ${}", variable.name), WIDEST_LINE),
+        Some(ty) => {
+            let ty = phrost_view::IndexView::without_refinements(ty.clone());
+            type_width::over_lines(&format!("{ty} ${}", variable.name), WIDEST_LINE)
+        }
         None => format!("${}", variable.name),
     })];
 

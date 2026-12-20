@@ -121,7 +121,7 @@ fn the_empty_array_is_read_beside_what_can_fill_it() {
             - code: array $f
             - note: assigned
             a slot emptied and then written through in a branch is an array
-            - code: array{name: non-falsy-string, extra: array} $g
+            - code: array{name: string, extra: array} $g
             - note: assigned
         "#]],
     );

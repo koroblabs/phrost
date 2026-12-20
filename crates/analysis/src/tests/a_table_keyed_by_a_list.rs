@@ -105,7 +105,7 @@ fn a_table_built_from_a_list_is_keyed_by_what_the_list_holds() {
             - code: array<int, string> $byWeight
             - note: assigned
             a literal list of names keys the result
-            - code: array<non-falsy-string, int> $sizes
+            - code: array<string, int> $sizes
             - note: assigned
             the keys alone are still a list
             - code: string[] $names

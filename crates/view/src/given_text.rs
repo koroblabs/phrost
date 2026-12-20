@@ -83,7 +83,11 @@ impl IndexView<'_> {
 
     /// `text` with every refinement written as the plain type it refines, and an operand that then
     /// repeats a sibling written once.
-    pub(crate) fn without_refinements(given: String) -> String {
+    ///
+    /// Public for the variable hover, which shows a type to a person rather than to a check: a
+    /// local holding `'Full taxes'` is a `non-falsy-string` to the narrowing that needs it, and a
+    /// `string` to whoever hovers it.
+    pub fn without_refinements(given: String) -> String {
         let mut plain = String::with_capacity(given.len());
         let mut rest = given.as_str();
         while !rest.is_empty() {

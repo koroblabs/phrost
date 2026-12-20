@@ -58,13 +58,13 @@ fn a_merge_of_records_is_a_record() {
         ],
         expect![[r#"
             a later string key overwrites an earlier one
-            - code: array{kind: non-falsy-string, size: non-falsy-string, shown: true} $a
+            - code: array{kind: string, size: string, shown: true} $a
             - note: assigned
             integer keys are renumbered in order
             - code: array{0: int, 1: int, x: int, 2: int} $b
             - note: assigned
             rows naming the same keys merge as one
-            - code: array{name: non-falsy-string, unit: non-falsy-string, long: bool} $c
+            - code: array{name: string, unit: string, long: bool} $c
             - note: assigned
             one argument that is not a record keeps the declaration
             - code: array $d

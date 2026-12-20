@@ -145,7 +145,7 @@ fn a_literal_binds_the_template_and_is_not_empty() {
             - code: Person $b
             - note: assigned
             its keys too, by PHP's rule for which key is an int
-            - code: non-falsy-string $c
+            - code: string $c
             - note: assigned
             a spread may be empty, and the null stays
             - code: ?Person $d

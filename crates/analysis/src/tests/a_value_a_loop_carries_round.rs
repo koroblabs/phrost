@@ -132,13 +132,13 @@ class Reader
         ],
         expect![[r#"
             a value that reads itself
-            - code: non-empty-string $read
+            - code: string $read
             - note: assigned
             the loop's own target
             - code: string $taken
             - note: assigned
             an element write below
-            - code: non-falsy-string $slot
+            - code: string $slot
             - note: assigned
         "#]],
     );

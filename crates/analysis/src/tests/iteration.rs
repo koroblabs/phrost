@@ -450,7 +450,7 @@ class Keys
             - code: int $index
             - note: loop variable
             a shape's field name
-            - code: non-falsy-string $field
+            - code: string $field
             - note: loop variable
             a bare array's key
             - code: $unknown

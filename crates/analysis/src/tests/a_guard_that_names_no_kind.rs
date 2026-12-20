@@ -51,7 +51,7 @@ class Menu
         ],
         expect![[r#"
             under is_numeric
-            - code: non-empty-string|int $numeric
+            - code: string|int $numeric
             - note: narrowed by a guard
             under is_scalar
             - code: string|int|false $scalar
