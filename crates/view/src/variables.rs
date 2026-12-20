@@ -707,6 +707,22 @@ impl IndexView<'_> {
                     seen.push(one.clone());
                     true
                 });
+                // A `?` on one operand of several is the degenerate `int|?Img`, which is not a type
+                // PHP can parse: the null belongs to the union. It arrives from an interned `?Img`
+                // a join put beside a written `int`, which the constructor cannot see into for the
+                // reason `Held::nullable` gives -- so it is opened here, where the question is
+                // about the text, and the null written once, last, as PHPStan writes it.
+                if rendered.len() > 1 && rendered.iter().any(|one| one.starts_with('?')) {
+                    let mut opened: Vec<String> = Vec::with_capacity(rendered.len() + 1);
+                    for one in rendered {
+                        let one = one.strip_prefix('?').map(str::to_owned).unwrap_or(one);
+                        if one != "null" && !opened.contains(&one) {
+                            opened.push(one);
+                        }
+                    }
+                    opened.push("null".to_owned());
+                    rendered = opened;
+                }
                 Some(rendered.join("|"))
             }
             Held::AllOf(operands) => Some(
