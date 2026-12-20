@@ -1176,7 +1176,9 @@ What is left after the refusals and the four above. Small, and none of it is blo
 - ~~**Property hooks as scopes** (PHP 8.4).~~ **Mostly not a gap, measured 2026-09-11.** This said
   "goto and rename inside a hook body find nothing"; goto on a call written inside a `get` hook
   answers, and so does completion, and a hooked property is navigable from a use of it. Rename
-  inside a hook body was not re-checked. Originally recorded as:
+  inside a hook body checked 2026-12-20 and pinned (`rename_inside_a_property_hook`): a hook's
+  parameter and locals are its own, a `$value` of the same name in a method is left alone, and a
+  member reached from the hook renames everywhere. Originally recorded as:
   `set(Item $value) => $this->x = $value` is function-like and is not modelled as a scope.
 
 The rest of the 8.x surface is covered and was checked rather than assumed: backed enums, `readonly`

@@ -349,6 +349,7 @@ mod rename_a_property_a_tag_documents;
 mod rename_a_tabled_property;
 mod rename_alias;
 mod rename_family;
+mod rename_inside_a_property_hook;
 mod rename_promoted;
 mod rename_refusals;
 mod self_in_a_class_attribute;
