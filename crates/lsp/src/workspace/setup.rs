@@ -122,7 +122,9 @@ impl Workspace {
                 ));
             }
         }
+        let mut bundled: Vec<&'static str> = Vec::new();
         for provider in providers {
+            bundled.extend(provider.bundled_stubs());
             self.install(
                 provider,
                 layout.root(),
@@ -132,6 +134,8 @@ impl Workspace {
                 &mut excluded_paths,
             );
         }
+        // Every run, including one naming none: a root read again is set up from the start.
+        self.stubs.take_bundled(&bundled);
         // After the loop, because a framework's exclusions and the project's are one list to the
         // reader -- and the project's `include` outranks both.
         self.path_rules = phrost_project::paths::PathRules::new(

@@ -109,6 +109,11 @@ const ALLOWED: &[Allowed] = &[
               id names",
     },
     Allowed {
+        file: "crates/framework/src/providers/phpstan/mod.rs",
+        why: "one probe for the installed package, which is what says the functions inside its phar \
+              exist -- read once, when the root is fixed",
+    },
+    Allowed {
         file: "crates/framework/src/providers/mockery/mod.rs",
         why: "one probe for the installed package, which is what says the interfaces it names exist \
               for anything to be typed as -- read once, when the root is fixed",

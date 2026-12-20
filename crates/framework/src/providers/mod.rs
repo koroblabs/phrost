@@ -7,6 +7,7 @@ pub mod drupal;
 pub mod laravel;
 pub mod mockery;
 pub mod pest;
+pub mod phpstan;
 pub mod phpunit;
 pub mod symfony;
 pub mod twig;

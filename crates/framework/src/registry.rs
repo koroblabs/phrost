@@ -51,6 +51,15 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Stubs phrost carries for this framework, indexed only where it is installed.
+    ///
+    /// For declarations that exist in no file a walk of the checkout can read -- PHPStan's
+    /// `assertType` is inside `phpstan.phar` -- and that would be wrong anywhere else. Named by the
+    /// stub's file name without `.php`; a name phrost carries no stub for is ignored.
+    fn bundled_stubs(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// File extensions this framework reads its *own* answers out of, beyond PHP.
     ///
     /// The counterpart of [`Self::file_extensions`]: that one says which files hold code, this one
@@ -674,6 +683,7 @@ static PROVIDERS: &[&dyn FrameworkProvider] = &[
     &providers::laravel::Laravel,
     &providers::mockery::Mockery,
     &providers::pest::Pest,
+    &providers::phpstan::PhpStan,
     &providers::phpunit::PhpUnit,
     &providers::symfony::Symfony,
     &providers::twig::Twig,

@@ -36,7 +36,11 @@ mod tests;
 #[derive(Clone, Debug, Default)]
 pub struct StubSet {
     root: Option<PathBuf>,
+    /// What is indexed: the prelude, and whichever bundled stubs the project was given.
     files: Vec<PathBuf>,
+    prelude: usize,
+    /// Every bundled stub, written beside the prelude and indexed only when asked for.
+    bundled: Vec<(&'static str, PathBuf)>,
 }
 
 impl StubSet {
@@ -53,10 +57,14 @@ impl StubSet {
         let root = cache_root.join(Self::digest());
         let stamp = root.join(".complete");
 
+        let bundled_root = root.join("bundled");
         if !stamp.exists() {
-            fs::create_dir_all(&root)?;
+            fs::create_dir_all(&bundled_root)?;
             for (name, contents) in PRELUDE {
                 fs::write(root.join(name), contents)?;
+            }
+            for (name, contents) in BUNDLED {
+                fs::write(bundled_root.join(name), contents)?;
             }
             // Written last, so an interrupted extraction leaves the directory unstamped and the
             // next run redoes it rather than trusting half a standard library.
@@ -65,8 +73,32 @@ impl StubSet {
 
         Ok(Self {
             files: PRELUDE.iter().map(|(name, _)| root.join(name)).collect(),
+            prelude: PRELUDE.len(),
+            bundled: BUNDLED
+                .iter()
+                .map(|(name, _)| {
+                    let key = name.strip_suffix(".php").unwrap_or(name);
+                    (key, bundled_root.join(name))
+                })
+                .collect(),
             root: Some(root),
         })
+    }
+
+    /// Indexes the bundled stubs named, and stops indexing any other.
+    ///
+    /// For declarations that exist only in some projects and that no walk of the checkout can
+    /// read: PHPStan's `assertType` lives inside `phpstan.phar`. Indexed everywhere, a call to it
+    /// in a project without PHPStan would resolve to something that is not there; so whoever knows
+    /// what the project has installed names the ones it gets. Replaces rather than adds, because a
+    /// project is set up again from the start when its root is read again.
+    pub fn take_bundled(&mut self, names: &[&str]) {
+        self.files.truncate(self.prelude);
+        for (name, path) in &self.bundled {
+            if names.contains(name) {
+                self.files.push(path.clone());
+            }
+        }
     }
 
     /// The same, under this machine's cache directory.
@@ -98,7 +130,7 @@ impl StubSet {
     /// knows even when no existing file changed.
     fn digest() -> String {
         let mut hasher = blake3::Hasher::new();
-        for (name, contents) in PRELUDE {
+        for (name, contents) in PRELUDE.iter().chain(BUNDLED) {
             hasher.update(name.as_bytes());
             hasher.update(contents.as_bytes());
         }
