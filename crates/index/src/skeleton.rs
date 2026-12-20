@@ -1264,8 +1264,33 @@ impl ProjectSkeleton {
                     .map(move |class| (*file, class))
             })
             .collect::<Vec<_>>();
+        self.sort_classes(&mut found);
+        found
+    }
 
-        found.sort_by_key(|(file, class)| {
+    /// Every class composing the trait `fqn`, best first: what [`Self::implementers_of`] answers for
+    /// a trait, read off the trait map instead of a pass over every class in the project -- only a
+    /// `use` can name a trait, and the map already holds every file that writes one.
+    pub fn composers_of(&self, fqn: &str) -> Vec<(FileId, &ClassSkeleton)> {
+        let mut found = self
+            .files_using_trait(fqn)
+            .iter()
+            .filter_map(|file| Some((*file, self.files.get(file)?)))
+            .flat_map(|(file, entry)| {
+                entry
+                    .classes()
+                    .iter()
+                    .filter(|class| class.inherits_from(fqn))
+                    .map(move |class| (file, class))
+            })
+            .collect::<Vec<_>>();
+        self.sort_classes(&mut found);
+        found
+    }
+
+    /// By origin, then path, then name, like every other list of declarers here.
+    fn sort_classes(&self, found: &mut [(FileId, &ClassSkeleton)]) {
+        found.sort_by_cached_key(|(file, class)| {
             let entry = self.files.get(file);
             (
                 entry.map_or(u8::MAX, |entry| precedence(entry.origin, &entry.path)),
@@ -1273,7 +1298,6 @@ impl ProjectSkeleton {
                 class.fqn().as_str().to_owned(),
             )
         });
-        found
     }
 
     /// The files that declare a class composing the trait `fqn`, by any spelling of its name.

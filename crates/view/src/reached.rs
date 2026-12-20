@@ -58,7 +58,7 @@ impl IndexView<'_> {
                         .entry(class.as_str().to_ascii_lowercase())
                         .or_insert_with(|| {
                             self.skeleton
-                                .implementers_of(class.as_str())
+                                .composers_of(class.as_str())
                                 .into_iter()
                                 .map(|(_, user)| user.fqn().as_str().to_owned())
                                 .collect()
