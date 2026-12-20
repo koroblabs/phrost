@@ -6200,3 +6200,19 @@ cannot intern) drops an operand another one covers, which is the half `count()` 
   answer, which no hypothesis would have predicted. **The check is on by default since**, on that
   zero: it costs 0.04 s of a 2.15 s serial `check` over 1 987 files and moves diagnostics p95 from
   19.9 ms to 20.3 ms.
+
+## A `@var` that takes a null off is an assertion, and the one that shipped a `TypeError` is asked for
+
+The assignment judgement stays quiet about `/** @var T $x */ $x = <?T>` on purpose: taking the null
+off is why the tag is usually written, and reporting it measured 30 of 35 findings on the reference
+project. That position is right as a default and it is also how the project shipped a `TypeError` --
+a grade looked up by score, annotated as the grade class, and handed to a static constructor taking
+that class, on a score no grade covered. PHPStan was silent too: the annotation is a subtype of the
+call's `?BaseGrade`, which is all it checks an inline `@var` against.
+
+So the question is a separate, opt-in check, `doc-var-omits-null`, rather than a change to the
+judgement: whether every such assertion is one the project would rather see as a guard. Measured on
+the reference project: 27 sites, none with a guard after the assignment, and two of them the exact
+shape of the shipped bug -- the same lookup, a call on the result on the next line. Kept out of it:
+a value that is null on every run (a placeholder annotated as what fills it later), a `mixed` value,
+and an annotation that admits the null itself.

@@ -312,6 +312,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &doc_contradictions::DocContradictsHint,
     &doc_contradictions::DocContradictsValue,
     &doc_contradictions::DocParamOmitsNull,
+    &doc_contradictions::DocVarOmitsNull,
     &uninitialized_property::UninitializedProperty,
     &offsets::BadStringOffset,
     &sealed::SealedParent,

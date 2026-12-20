@@ -13,6 +13,34 @@ use super::{Check, Diagnostic, Severity};
 pub(crate) const DOC_CONTRADICTS_HINT: &str = "doc-contradicts-hint";
 pub(crate) const DOC_PARAM_OMITS_NULL: &str = "doc-param-omits-null";
 pub(crate) const DOC_CONTRADICTS_VALUE: &str = "doc-contradicts-value";
+pub(crate) const DOC_VAR_OMITS_NULL: &str = "doc-var-omits-null";
+
+/// A local's `@var` that takes a null off its value. Asked for: see
+/// [`annotated_nulls`](phrost_view::annotated_nulls) for why it is not on by default, and for the
+/// production `TypeError` it is there to catch.
+pub(super) struct DocVarOmitsNull;
+
+impl Check for DocVarOmitsNull {
+    fn asked_for(&self) -> Option<&'static str> {
+        Some(DOC_VAR_OMITS_NULL)
+    }
+
+    fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+        for found in view.annotated_nulls() {
+            out.push(Diagnostic {
+                range: found.range,
+                severity: Severity::Warning,
+                code: DOC_VAR_OMITS_NULL,
+                message: format!(
+                    "@var {} ${} leaves out the null this may be: {}",
+                    found.annotation, found.variable, found.given
+                ),
+                unnecessary: false,
+                deprecated: false,
+            });
+        }
+    }
+}
 
 pub(super) struct DocContradictsHint;
 
