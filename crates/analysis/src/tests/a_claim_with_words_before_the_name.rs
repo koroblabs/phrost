@@ -129,6 +129,7 @@ fn offers(
             at: phrost_model::TextRange::empty(position.offset),
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let offered = code_actions(&request);
         match offered.iter().any(|action| action.title == title) {

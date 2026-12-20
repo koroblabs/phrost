@@ -69,6 +69,7 @@ impl DefaultTheRead {
                 preferred: true,
                 kind: ActionKind::QuickFix,
                 fixes: Some(POSSIBLY_NULL_SUBSCRIPT),
+                elsewhere: Vec::new(),
             });
         }
     }
@@ -107,6 +108,7 @@ impl DefaultTheRead {
                 preferred: true,
                 kind: ActionKind::QuickFix,
                 fixes: Some(code),
+                elsewhere: Vec::new(),
             });
         }
     }

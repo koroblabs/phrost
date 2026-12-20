@@ -27,6 +27,7 @@ fn check(fixture: &str, marker: &str, expect: Expect) {
             at: phrost_model::TextRange::empty(position.offset),
             only: &[ActionKind::Refactor],
             asked: Default::default(),
+            other_files: None,
         };
         let Some(action) = code_actions(&request)
             .into_iter()

@@ -42,7 +42,10 @@ mod tests;
 pub use phrost_view::{MemberKind, OccurrenceKind};
 
 pub use self::{
-    actions::{ActionKind, ActionRequest, CodeAction, DocStyle, TextEdit, code_actions},
+    actions::{
+        ActionKind, ActionRequest, CodeAction, DocStyle, FileEdits, OtherFiles, TextEdit,
+        code_actions,
+    },
     calls::{
         CallSubject, IncomingCall, OutgoingCall, call_hierarchy_head, callable_declaration,
         incoming_calls, outgoing_calls, subject_of,

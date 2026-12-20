@@ -26,6 +26,7 @@ fn check(fixture: &str, expect: Expect) {
             at: selected,
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let Some(action) = code_actions(&request)
             .into_iter()

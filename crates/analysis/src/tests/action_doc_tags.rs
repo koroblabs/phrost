@@ -32,6 +32,7 @@ fn check(fixture: &str, marker: &str, style: Option<&str>, title: &str, expect: 
             at,
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let Some(action) = code_actions(&request)
             .into_iter()
@@ -481,6 +482,7 @@ fn offered(fixture: &str, marker: &str, style: Option<&str>) -> String {
             at: phrost_model::TextRange::empty(position.offset),
             only: &[crate::ActionKind::QuickFix],
             asked: Default::default(),
+            other_files: None,
         };
         let mut out = String::new();
         for action in code_actions(&request) {

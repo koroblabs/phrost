@@ -127,6 +127,11 @@ impl<'a, 'v> SubjectSites<'a, 'v> {
         self.request.asked
     }
 
+    /// Where another file's text comes from -- see [`ActionRequest::other_files`].
+    pub(super) fn other_files(&self) -> Option<super::OtherFiles<'v>> {
+        self.request.other_files
+    }
+
     /// Whether the range holds anything of this sort, and so whether the offer has to run.
     pub(super) fn holds(&self, subject: ActionSubject) -> bool {
         match subject {

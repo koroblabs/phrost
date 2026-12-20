@@ -62,6 +62,7 @@ impl Offer for NullsafeCall {
                 // `SentinelReach::Possible` is what the warning-level check reports; the certain case
                 // has nothing for `?->` to help with and was skipped above.
                 fixes: Some(POSSIBLY_NULL_RECEIVER),
+                elsewhere: Vec::new(),
             });
         }
     }

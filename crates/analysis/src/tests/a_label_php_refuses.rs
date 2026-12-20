@@ -92,6 +92,7 @@ function go(): void
             at: phrost_model::TextRange::empty(position.offset),
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         crate::code_actions(&request)
             .into_iter()

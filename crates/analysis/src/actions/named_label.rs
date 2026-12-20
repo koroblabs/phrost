@@ -46,6 +46,7 @@ impl Offer for CorrectNamedLabel {
                 preferred: true,
                 kind: ActionKind::QuickFix,
                 fixes: Some(UNKNOWN_NAMED_PARAMETER),
+                elsewhere: Vec::new(),
             });
         }
     }

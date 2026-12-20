@@ -52,6 +52,7 @@ fn check(fixture: &str, markers: &[&str], expect: Expect) {
                 at: TextRange::empty(position.offset),
                 only: &[],
                 asked: Default::default(),
+                other_files: None,
             };
             let sites = SubjectSites::of(&request);
             let held = EVERY_SUBJECT

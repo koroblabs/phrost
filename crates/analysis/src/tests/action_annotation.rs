@@ -44,6 +44,7 @@ fn check_with(fixture: &str, state: impl FnOnce(&mut World), expect: Expect) {
             at: phrost_model::TextRange::empty(position.offset),
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let offered: Vec<_> = code_actions(&request)
             .into_iter()

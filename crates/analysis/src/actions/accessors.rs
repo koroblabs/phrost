@@ -97,6 +97,7 @@ impl Offer for GenerateAccessors {
                 preferred: false,
                 kind: ActionKind::Refactor,
                 fixes: None,
+                elsewhere: Vec::new(),
             });
         }
     }

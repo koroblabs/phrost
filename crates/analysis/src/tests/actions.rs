@@ -29,6 +29,7 @@ pub(super) fn check(fixture: &str, marker: &str, expect: Expect) {
             at,
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let offered = code_actions(&request);
         if offered.is_empty() {

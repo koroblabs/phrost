@@ -7,7 +7,7 @@
 //! feature does not work.
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
-use phrost_analysis::{ActionKind, ActionRequest, code_actions};
+use phrost_analysis::{ActionKind, ActionRequest, OtherFiles, code_actions};
 
 use crate::{convert, server::Backend};
 
@@ -31,17 +31,21 @@ impl Backend {
 
         let view = workspace.view(file);
         let only = requested_kinds(params.context.only.as_deref());
+        // Another file's text, for an offer whose edit lands there: the editor's buffer where the
+        // file is open, the disk where it is not -- the same text its ranges are converted with.
+        let read = |other| workspace.text_for_positions(other).map(|(text, _)| text);
         let request = ActionRequest {
             view: &view,
             at: selection,
             only: &only,
             asked: workspace.asked_for(),
+            other_files: Some(OtherFiles(&read)),
         };
         let uri = params.text_document.uri;
         let offered = code_actions(&request)
             .into_iter()
-            .map(|action| {
-                let edits = action
+            .filter_map(|action| {
+                let edits: Vec<TextEdit> = action
                     .edits
                     .into_iter()
                     .map(|edit| TextEdit {
@@ -49,7 +53,26 @@ impl Backend {
                         new_text: edit.text,
                     })
                     .collect();
-                CodeActionOrCommand::CodeAction(CodeAction {
+                let mut changes = std::collections::HashMap::new();
+                if !edits.is_empty() {
+                    changes.insert(uri.clone(), edits);
+                }
+                // Each other file converted against its own text. One that cannot be read or named
+                // drops the whole action: half an edit is a change nobody asked for.
+                for elsewhere in action.elsewhere {
+                    let (other_text, other_lines) = workspace.text_for_positions(elsewhere.file)?;
+                    let other_uri = Uri::from_file_path(workspace.path_of(elsewhere.file))?;
+                    let converted = elsewhere
+                        .edits
+                        .into_iter()
+                        .map(|edit| TextEdit {
+                            range: convert::range_of(&other_text, &other_lines, edit.range),
+                            new_text: edit.text,
+                        })
+                        .collect();
+                    changes.insert(other_uri, converted);
+                }
+                Some(CodeActionOrCommand::CodeAction(CodeAction {
                     title: action.title,
                     kind: Some(lsp_kind(action.kind)),
                     // Still not attached to the diagnostics the client sent. What is on offer is
@@ -58,12 +81,12 @@ impl Backend {
                     // action repairs travels on the action itself instead.
                     diagnostics: None,
                     edit: Some(WorkspaceEdit {
-                        changes: Some([(uri.clone(), edits)].into_iter().collect()),
+                        changes: Some(changes),
                         ..WorkspaceEdit::default()
                     }),
                     is_preferred: Some(action.preferred),
                     ..CodeAction::default()
-                })
+                }))
             })
             .collect::<Vec<_>>();
 

@@ -57,6 +57,7 @@ impl Offer for RenameMisspeltTag {
                 preferred: true,
                 kind: ActionKind::QuickFix,
                 fixes: Some(DOC_MISSPELT_TAG),
+                elsewhere: Vec::new(),
             });
         }
     }

@@ -56,6 +56,7 @@ fn check(fixture: &str, expect: Expect) {
             at: found[0].range,
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         match code_actions(&request)
             .into_iter()

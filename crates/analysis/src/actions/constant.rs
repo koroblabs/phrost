@@ -60,6 +60,7 @@ impl Offer for ExtractConstant {
             preferred: false,
             kind: ActionKind::Refactor,
             fixes: None,
+            elsewhere: Vec::new(),
         });
     }
 }

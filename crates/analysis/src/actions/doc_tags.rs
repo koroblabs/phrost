@@ -188,6 +188,7 @@ impl AddMissingDocTag {
                 preferred: total == 1,
                 kind: ActionKind::QuickFix,
                 fixes: Some(DOC_MISSING_TAGS),
+                elsewhere: Vec::new(),
             });
         }
 
@@ -205,6 +206,7 @@ impl AddMissingDocTag {
                 preferred: total == 1,
                 kind: ActionKind::QuickFix,
                 fixes: Some(DOC_MISSING_TAGS),
+                elsewhere: Vec::new(),
             });
         }
 
@@ -233,6 +235,7 @@ impl AddMissingDocTag {
                 preferred: total == 1,
                 kind: ActionKind::QuickFix,
                 fixes: Some(DOC_MISSING_THROWS),
+                elsewhere: Vec::new(),
             });
         }
 
@@ -274,6 +277,7 @@ impl AddMissingDocTag {
                         true => DOC_MISSING_THROWS,
                         false => DOC_MISSING_TAGS,
                     }),
+                    elsewhere: Vec::new(),
                 });
             }
         }

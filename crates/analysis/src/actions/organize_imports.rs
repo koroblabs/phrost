@@ -59,6 +59,7 @@ impl Offer for OrganizeImports {
             preferred: false,
             kind: ActionKind::OrganizeImports,
             fixes: None,
+            elsewhere: Vec::new(),
         });
     }
 }

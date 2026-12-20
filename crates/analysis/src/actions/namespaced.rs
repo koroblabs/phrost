@@ -49,6 +49,7 @@ impl Offer for FixNamespace {
             preferred: true,
             kind: ActionKind::QuickFix,
             fixes: Some(PSR4_MISMATCH),
+            elsewhere: Vec::new(),
         });
     }
 }

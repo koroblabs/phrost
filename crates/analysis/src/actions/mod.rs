@@ -97,6 +97,22 @@ pub struct ActionRequest<'a> {
     /// menu; applied on save it is an edit nobody wanted, and a docblock rewritten in every file a
     /// person touches.
     pub asked: crate::AskedFor<'a>,
+    /// The text of another file, for an offer whose edit lands outside the one asked about.
+    ///
+    /// `None` where nothing can supply it -- an offer that needs it then offers nothing rather than
+    /// guessing at what the file holds. The caller decides where the text comes from: an editor's
+    /// buffer when the file is open, and the disk when it is not.
+    pub other_files: Option<OtherFiles<'a>>,
+}
+
+/// A source of other files' text: see [`ActionRequest::other_files`].
+#[derive(Clone, Copy)]
+pub struct OtherFiles<'a>(pub &'a dyn Fn(phrost_model::FileId) -> Option<std::sync::Arc<str>>);
+
+impl std::fmt::Debug for OtherFiles<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OtherFiles")
+    }
 }
 
 impl ActionRequest<'_> {
@@ -127,6 +143,18 @@ pub struct CodeAction {
     /// on the squiggle rather than only in a menu -- and taking it from the check's own constant is
     /// what keeps the two from drifting apart, which a string written out in both places would not.
     pub fixes: Option<&'static str>,
+    /// Edits in files other than the one asked about, applied with [`Self::edits`] as one change.
+    ///
+    /// Empty for nearly every offer. Kept apart from `edits` so that whatever reads those -- the
+    /// whole-file fix, a test applying them to the buffer -- never applies one to the wrong text.
+    pub elsewhere: Vec<FileEdits>,
+}
+
+/// The edits one action makes in one other file.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FileEdits {
+    pub file: phrost_model::FileId,
+    pub edits: Vec<TextEdit>,
 }
 
 /// A replacement of one range with one string. An empty range is an insertion.

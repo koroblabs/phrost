@@ -60,6 +60,7 @@ impl Offer for InheritDocblock {
             preferred: false,
             kind: ActionKind::QuickFix,
             fixes: Some(DOC_MISSING_TAGS),
+            elsewhere: Vec::new(),
         });
     }
 }

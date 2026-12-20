@@ -537,11 +537,12 @@ pub struct IncompatibleArgument {
     /// half it means. `None` when every operand fails, or the value is not a union, or no single
     /// operand is refused on its own.
     pub refused_part: Option<String>,
-    /// Where the callee is declared, in this file, when what refuses the value is its `@param`
-    /// alone: the native hint -- or the absence of one -- takes what was passed, so widening the
-    /// tag is an edit that makes the contract say what the code already does. `None` when the
-    /// callee is elsewhere, has no `@param` narrower than its hint, or the hint refuses it too.
-    pub widen_tag_of: Option<TextRange>,
+    /// Where the callee is declared, when what refuses the value is its `@param` alone: the native
+    /// hint -- or the absence of one -- takes what was passed, so widening the tag is an edit that
+    /// makes the contract say what the code already does. `None` when the callee is not the
+    /// project's own code, has no docblock, has no `@param` narrower than its hint, or the hint
+    /// refuses the value too.
+    pub widen_tag_of: Option<crate::SymbolLocation>,
 }
 
 impl IndexView<'_> {
@@ -788,7 +789,7 @@ impl IndexView<'_> {
 }
 
 impl IndexView<'_> {
-    /// See [`IncompatibleArgument::widen_tag_of`]: the callee's name in this file, when only its
+    /// See [`IncompatibleArgument::widen_tag_of`]: where the callee is declared, when only its
     /// `@param` refuses `judged`.
     #[allow(clippy::too_many_arguments)]
     fn tag_alone_refuses(
@@ -800,7 +801,7 @@ impl IndexView<'_> {
         value: phrost_hir::ExprId,
         judged: &crate::resolve::Held,
         templates: Option<&crate::hints::CalleeTemplates>,
-    ) -> Option<TextRange> {
+    ) -> Option<crate::SymbolLocation> {
         let Parameter::Declared(row) = param else {
             return None;
         };
@@ -817,7 +818,13 @@ impl IndexView<'_> {
         let location = self
             .cursor_target(call.callee_range.start())
             .and_then(|target| self.declaration_of(call.callee_range.start(), &target))?;
-        (Some(location.file) == self.current_file()).then_some(location.name_range)
+        // Somebody else's code is not this project's to rewrite, and a declaration with no
+        // docblock has no tag to widen.
+        let own = self
+            .skeleton
+            .file(location.file)
+            .is_some_and(|file| matches!(file.origin(), phrost_model::SourceOrigin::User));
+        (own && location.docblock_range.is_some()).then_some(location)
     }
 
     /// The operands of `judged` that `refused` turns away, as one value, when it is a union and

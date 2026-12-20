@@ -152,6 +152,7 @@ fn action(
             at: phrost_model::TextRange::empty(position.offset),
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let offered = code_actions(&request);
         let Some(action) = offered.iter().find(|action| action.title == title) else {

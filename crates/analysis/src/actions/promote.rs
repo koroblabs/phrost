@@ -53,6 +53,7 @@ impl Offer for PromoteParameter {
             preferred: false,
             kind: ActionKind::Refactor,
             fixes: None,
+            elsewhere: Vec::new(),
         });
     }
 }

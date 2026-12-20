@@ -36,6 +36,7 @@ fn check(fixture: &str, expect: Expect) {
             at: selected,
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let Some(action) = code_actions(&request)
             .into_iter()
@@ -335,6 +336,7 @@ fn check_each(fixture: &str, markers: &[&str], expect: Expect) {
                 at: TextRange::empty(position.offset),
                 only: &[],
                 asked: Default::default(),
+                other_files: None,
             };
             code_actions(&request)
                 .into_iter()

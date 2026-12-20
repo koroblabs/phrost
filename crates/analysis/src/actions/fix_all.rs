@@ -43,6 +43,7 @@ impl Offer for FixAll {
             at: TextRange::new(TextSize::from(0), end),
             only: &[ActionKind::QuickFix],
             asked: sites.asked(),
+            other_files: None,
         };
         let everywhere = SubjectSites::of(&request);
         let mut fixes = Vec::new();
@@ -95,6 +96,7 @@ impl Offer for FixAll {
             preferred: false,
             kind: ActionKind::FixAll,
             fixes: None,
+            elsewhere: Vec::new(),
         });
     }
 }

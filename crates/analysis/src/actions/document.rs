@@ -55,6 +55,7 @@ impl Offer for WriteDocblock {
             preferred: !inherits_a_docblock(view, at, found),
             kind: ActionKind::QuickFix,
             fixes: Some(DOC_MISSING_TAGS),
+            elsewhere: Vec::new(),
         });
     }
 }

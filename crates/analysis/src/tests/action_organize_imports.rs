@@ -26,6 +26,7 @@ fn check(fixture: &str, expect: Expect) {
             at: TextRange::empty(phrost_model::TextSize::from(0)),
             only: &[ActionKind::OrganizeImports],
             asked: Default::default(),
+            other_files: None,
         };
         let Some(action) = code_actions(&request).into_iter().next() else {
             return "- (nothing on offer)\n".to_owned();

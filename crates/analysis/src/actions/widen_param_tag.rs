@@ -12,13 +12,20 @@
 //!
 //! A quick fix and never preferred: it changes a contract other callers read, and whether the
 //! contract or the caller is the wrong one is a person's call. For the same reason it is not
-//! [`Offer::unattended`]. The callee has to be in the file being edited -- an action's edits are
-//! all in one file.
+//! [`Offer::unattended`].
+//!
+//! The callee may be declared in another file of the project, and usually is. Its docblock is
+//! found by the range the index keeps for it and read from that file's text, which the request
+//! supplies ([`super::ActionRequest::other_files`]) -- and the text there has to still be a
+//! docblock, or nothing is offered: an index a moment behind an edit must not aim a rewrite at
+//! whatever now stands at those bytes.
 
 use phrost_model::{TextRange, TextSize};
 use phrost_view::Docblock;
 
-use super::{ActionKind, ActionSubject, CodeAction, Offer, SubjectSites, TextEdit, concerns};
+use super::{
+    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, SubjectSites, TextEdit, concerns,
+};
 use crate::diagnostics::arguments::INCOMPATIBLE_ARGUMENT;
 
 pub(super) struct WidenParamTag;
@@ -42,32 +49,66 @@ impl Offer for WidenParamTag {
         if found.is_empty() {
             return;
         }
-        let declarations = view.documented_declarations();
         for argument in found {
-            let Some(declaration) = declarations
-                .iter()
-                .find(|declaration| Some(declaration.name_range) == argument.widen_tag_of)
+            let Some(callee) = &argument.widen_tag_of else {
+                continue;
+            };
+            let Some(docblock) = Self::docblock_of(sites, callee) else {
+                continue;
+            };
+            let Some(tag) = WrittenParam::in_docblock(&docblock, argument.parameter.as_str())
             else {
-                continue;
-            };
-            let Some(docblock) = &declaration.docblock else {
-                continue;
-            };
-            let Some(tag) = WrittenParam::in_docblock(docblock, argument.parameter.as_str()) else {
                 continue;
             };
             let refused = argument.refused_part.as_deref().unwrap_or(&argument.given);
             let Some(widened) = Widened::of(&tag.text, refused) else {
                 continue;
             };
+            let edit = TextEdit::replace(tag.range(&docblock), widened.clone());
+            let here = Some(callee.file) == view.current_file_id();
             out.push(CodeAction {
                 title: format!("Let @param ${} take {widened}", argument.parameter),
-                edits: vec![TextEdit::replace(tag.range(docblock), widened)],
+                edits: match here {
+                    true => vec![edit.clone()],
+                    false => Vec::new(),
+                },
                 preferred: false,
                 kind: ActionKind::QuickFix,
                 fixes: Some(INCOMPATIBLE_ARGUMENT),
+                elsewhere: match here {
+                    true => Vec::new(),
+                    false => vec![FileEdits {
+                        file: callee.file,
+                        edits: vec![edit],
+                    }],
+                },
             });
         }
+    }
+}
+
+impl WidenParamTag {
+    /// The callee's docblock as its file holds it now, or `None` when that text cannot be had or
+    /// is no longer a docblock.
+    fn docblock_of(
+        sites: &SubjectSites<'_, '_>,
+        callee: &phrost_view::SymbolLocation,
+    ) -> Option<Docblock> {
+        let range = callee.docblock_range?;
+        let view = sites.view();
+        let text: String = match Some(callee.file) == view.current_file_id() {
+            true => view.text_in(range)?.to_owned(),
+            false => {
+                let whole = (sites.other_files()?.0)(callee.file)?;
+                whole
+                    .get(usize::from(range.start())..usize::from(range.end()))?
+                    .to_owned()
+            }
+        };
+        (text.starts_with("/**") && text.ends_with("*/")).then(|| Docblock {
+            text: text.into(),
+            range,
+        })
     }
 }
 

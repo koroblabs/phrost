@@ -164,6 +164,7 @@ fn the_fix_leaves_one_well_formed_docblock() {
             at: phrost_model::TextRange::empty(position.offset),
             only: &[],
             asked: Default::default(),
+            other_files: None,
         };
         let action = crate::code_actions(&request)
             .into_iter()

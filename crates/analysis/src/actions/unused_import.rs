@@ -39,6 +39,7 @@ impl Offer for RemoveUnusedImport {
                 preferred: false,
                 kind: ActionKind::Refactor,
                 fixes: None,
+                elsewhere: Vec::new(),
             });
         }
     }
