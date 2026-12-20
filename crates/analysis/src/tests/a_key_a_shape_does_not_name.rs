@@ -155,7 +155,7 @@ function run(): void
 }
 "#,
         expect![[r#"
-            8:10-8:30 error [incompatible-argument] $pair takes list{0: string, 1: string}, and this is array{1: non-falsy-string, 0: non-falsy-string}
+            8:10-8:30 error [incompatible-argument] $pair takes list{0: string, 1: string}, and this is array{1: string, 0: string}
         "#]],
     );
 }

@@ -99,6 +99,10 @@ impl IndexView<'_> {
         for (value, declared) in self.judged_returns() {
             out.extend(self.rejected_return(hir, value, declared));
         }
+        for found in &mut out {
+            found.returned =
+                Self::given_against(&found.declared, std::mem::take(&mut found.returned));
+        }
         out.sort_by_key(|found| found.range.start());
         out
     }
@@ -122,6 +126,10 @@ impl IndexView<'_> {
         let mut out = Vec::new();
         for (value, declared) in self.judged_returns() {
             out.extend(self.null_return(hir, value, declared));
+        }
+        for found in &mut out {
+            found.returned =
+                Self::given_against(&found.declared, std::mem::take(&mut found.returned));
         }
         out.sort_by_key(|found| found.range.start());
         out

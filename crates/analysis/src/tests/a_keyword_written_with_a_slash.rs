@@ -32,7 +32,7 @@ function go(): void
 }
 "#,
         expect![[r#"
-            13:13-13:16 error [incompatible-argument] $value takes int, and this is non-falsy-string
+            13:13-13:16 error [incompatible-argument] $value takes int, and this is string
         "#]],
     );
 }

@@ -474,7 +474,7 @@ impl IndexView<'_> {
     /// A rendered type's operands at its outermost `|`, or the text whole where an `&`, a `?` or a
     /// callable's `:` stands outside every bracket -- `A&B|C`, `?A|B` and `Closure(): A|B` say
     /// something different taken apart.
-    fn top_level_operands(text: &str) -> Vec<String> {
+    pub(crate) fn top_level_operands(text: &str) -> Vec<String> {
         let mut depth = 0_i32;
         let mut cuts = Vec::new();
         for (at, byte) in text.bytes().enumerate() {

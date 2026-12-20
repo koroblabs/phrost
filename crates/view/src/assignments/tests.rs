@@ -73,7 +73,7 @@ function bump(Counter $counter): void
 }
 "#,
         expect![[r#"
-            11:23-11:28 Counter::$count takes int, and this is non-falsy-string
+            11:23-11:28 Counter::$count takes int, and this is string
         "#]],
     );
 }
@@ -109,7 +109,7 @@ class Invoice extends Base
 }
 "#,
         expect![[r#"
-            10:24-10:33 App\Invoice::$total takes int, and this is non-falsy-string
+            10:24-10:33 App\Invoice::$total takes int, and this is string
         "#]],
     );
 }
@@ -374,7 +374,7 @@ class Order
 }
 "#,
         expect![[r#"
-            10:27-10:33 Order::$quantity takes int, and this is non-falsy-string
+            10:27-10:33 Order::$quantity takes int, and this is string
         "#]],
     );
 }
@@ -443,7 +443,7 @@ function open(): void
 }
 "#,
         expect![[r#"
-            9:13-9:18 $file takes File, and this is non-falsy-string
+            9:13-9:18 $file takes File, and this is string
         "#]],
     );
 }
@@ -487,7 +487,7 @@ function open(): void
 }
 "#,
         expect![[r#"
-            6:14-6:20 $count takes int, and this is non-falsy-string
+            6:14-6:20 $count takes int, and this is string
         "#]],
     );
 }

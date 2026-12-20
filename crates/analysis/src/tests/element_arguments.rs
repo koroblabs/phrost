@@ -99,8 +99,8 @@ class Needs
         expect![[r#"
             40:18-40:26 error [incompatible-argument] $rows takes \Row[], and this is string[]
             41:19-41:24 error [incompatible-argument] $names takes string[], and this is int[]
-            42:18-42:23 error [incompatible-argument] $rows takes \Row[], and this is array{0: non-falsy-string}
-            43:19-43:27 error [incompatible-argument] $names takes string[], and this is array{0: int, 1: non-falsy-string}
+            42:18-42:23 error [incompatible-argument] $rows takes \Row[], and this is array{0: string}
+            43:19-43:27 error [incompatible-argument] $names takes string[], and this is array{0: int, 1: string}
             48:18-48:23 error [incompatible-argument] $like takes \RowLike[], and this is Row[]
             53:18-53:31 error [incompatible-argument] $rows takes \Row[], and this is array{0: int, 1: mixed}
         "#]],

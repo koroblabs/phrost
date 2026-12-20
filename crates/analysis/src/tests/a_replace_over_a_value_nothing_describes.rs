@@ -48,7 +48,7 @@ function run(array $export, string $key, string $known): void
 }
 "#,
         expect![[r#"
-            19:16-19:20 error [incompatible-argument] $string takes string, and this is non-falsy-string|array<int|string, string>
+            19:16-19:20 error [incompatible-argument] $string takes string, and this is string|array<int|string, string>
         "#]],
     );
 }

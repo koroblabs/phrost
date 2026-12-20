@@ -72,7 +72,7 @@ class Rows
 "#,
         expect![[r#"
             8:16-8:27 warning [doc-undefined-type] Undefined type NoSuchClass in a docblock
-            17:25-17:31 error [incompatible-argument] $row takes \App\Real, and this is non-falsy-string
+            17:25-17:31 error [incompatible-argument] $row takes \App\Real, and this is string
         "#]],
     );
 }

@@ -69,6 +69,7 @@ mod flow;
 mod function_references;
 mod generic_fit;
 mod generics;
+mod given_text;
 mod hints;
 mod implementers;
 mod imports;

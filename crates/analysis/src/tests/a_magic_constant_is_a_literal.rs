@@ -52,7 +52,7 @@ function run(Takes $takes): void
 }
 "#,
         expect![[r#"
-            10:18-10:28 error [incompatible-argument] $value takes array, and this is non-falsy-string
+            10:18-10:28 error [incompatible-argument] $value takes array, and this is string
             11:18-11:23 error [incompatible-argument] $value takes array, and this is int
             12:18-12:24 error [incompatible-argument] $value takes array, and this is string
             13:18-13:28 error [incompatible-argument] $value takes array, and this is string

@@ -74,7 +74,7 @@ function go(): void
 }
 "#,
         expect![[r#"
-            48:10-48:22 error [incompatible-argument] $box takes \App\Box<int>, and this is Box<non-falsy-string>
+            48:10-48:22 error [incompatible-argument] $box takes \App\Box<int>, and this is Box<string>
             49:13-49:26 error [incompatible-argument] $box takes \App\Box<string>, and this is IntBox
             52:13-52:32 error [incompatible-argument] $box takes \App\Box<\App\Animal>, and this is Box<Rock>
             53:10-53:29 error [incompatible-argument] $box takes \App\Box<\App\Pet>, and this is Box<Rock>

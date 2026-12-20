@@ -213,7 +213,9 @@ impl IndexView<'_> {
                     .unwrap_or_else(|| "a value of another type".to_owned()),
             });
         }
-
+        for found in &mut out {
+            found.given = Self::given_against(&found.declared, std::mem::take(&mut found.given));
+        }
         out
     }
 

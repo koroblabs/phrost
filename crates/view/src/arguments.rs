@@ -701,7 +701,9 @@ impl IndexView<'_> {
                 });
             }
         }
-
+        for found in &mut out {
+            found.given = Self::given_against(&found.declared, std::mem::take(&mut found.given));
+        }
         out
     }
 }

@@ -78,7 +78,7 @@ class Caller
 }
 "#,
         expect![[r#"
-            16:30-16:41 error [incompatible-argument] $mode takes string, and this is array<int, non-falsy-string>
+            16:30-16:41 error [incompatible-argument] $mode takes string, and this is array<int, string>
         "#]],
     );
 }

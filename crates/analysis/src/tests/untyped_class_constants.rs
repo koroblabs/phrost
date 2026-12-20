@@ -50,7 +50,7 @@ class Caller
 "#,
         expect![[r#"
             21:28-21:52 error [incompatible-argument] $text takes string, and this is int
-            22:27-22:47 error [incompatible-argument] $items takes array, and this is non-falsy-string
+            22:27-22:47 error [incompatible-argument] $items takes array, and this is string
         "#]],
     );
 }

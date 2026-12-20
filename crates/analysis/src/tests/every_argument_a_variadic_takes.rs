@@ -40,7 +40,7 @@ function gather($parts, ?array $extra): array
 }
 "#,
         expect![[r#"
-            18:18-18:23 error [incompatible-argument] $counts takes int, and this is non-falsy-string
+            18:18-18:23 error [incompatible-argument] $counts takes int, and this is string
             19:19-19:25 warning [possibly-false-argument] $arrays takes array, and this may be false
             20:23-20:29 warning [possibly-null-argument] $arrays takes array, and this may be null
             21:34-21:40 warning [possibly-false-argument] $arrays takes array, and this may be false

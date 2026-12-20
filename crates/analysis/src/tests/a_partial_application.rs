@@ -50,8 +50,8 @@ class Repo
 "#,
         expect![[r#"
             19:17-19:18 error [incompatible-argument] $mode takes string, and this is int
-            23:17-23:20 error [incompatible-argument] $id takes int, and this is non-falsy-string
-            27:17-27:20 error [incompatible-argument] $sizes takes int, and this is non-falsy-string
+            23:17-23:20 error [incompatible-argument] $id takes int, and this is string
+            27:17-27:20 error [incompatible-argument] $sizes takes int, and this is string
         "#]],
     );
 }
@@ -88,7 +88,7 @@ function run(): void
 }
 "#,
         expect![[r#"
-            17:13-17:16 error [incompatible-argument] $sizes takes int, and this is non-falsy-string
+            17:13-17:16 error [incompatible-argument] $sizes takes int, and this is string
         "#]],
     );
 }
