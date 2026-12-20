@@ -52,7 +52,7 @@ fn check(file_name: &str, yaml: &str, expect: Expect) {
     let rendered = with_open_scopes(&world, world.any_file(), |open| {
         let view = IndexView::new(world.skeleton(), open);
         let mut out = String::new();
-        for found in config_diagnostics(&view, file_name, yaml) {
+        for found in config_diagnostics(&view, std::path::Path::new(file_name), yaml) {
             let at = &yaml[usize::from(found.range.start())..usize::from(found.range.end())];
             out.push_str(&format!("{:?} `{at}` {}\n", found.severity, found.message));
         }

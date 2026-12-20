@@ -91,3 +91,34 @@ async fn a_buffer_opened_while_indexing_is_checked_when_it_ends() {
             .collect::<Vec<_>>(),
     );
 }
+
+/// `lint.off` reaches a configuration buffer: a code the project switched off is not reported there
+/// either.
+#[tokio::test]
+async fn a_code_switched_off_is_not_reported_in_a_configuration_buffer() {
+    let fixture = format!("{WIRED}//- /phrost.toml\n[lint]\noff = [\"unknown-catalog-key\"]\n");
+    let mut server = Fixture::started(&fixture, "web/modules/mine/src/Repo.php").await;
+    let uri = server.uri(SERVICES);
+    server
+        .notify(
+            "textDocument/didOpen",
+            json!({ "textDocument": {
+                "uri": uri, "languageId": "yaml", "version": 1, "text": MISSPELT,
+            }}),
+        )
+        .await;
+    server.settle().await;
+
+    let published = server.diagnostics_published();
+    expect![[r#"
+        [
+            "mine.services.yml: none",
+        ]
+    "#]]
+    .assert_debug_eq(
+        &published
+            .iter()
+            .filter(|line| line.starts_with("mine.services.yml"))
+            .collect::<Vec<_>>(),
+    );
+}

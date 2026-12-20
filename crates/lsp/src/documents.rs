@@ -350,14 +350,15 @@ fn config_findings(
     path: &Path,
     text: &std::sync::Arc<str>,
 ) -> Vec<Diagnostic> {
-    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-        return Vec::new();
-    };
     let lines = phrost_model::LineIndex::new(text);
     let view = workspace.project_view();
 
-    phrost_analysis::config_diagnostics(&view, name, text)
+    // `lint.off` governs a template's or a configuration file's findings as it does a PHP file's:
+    // a code the project switched off is off wherever it would be reported.
+    let off = workspace.asked_for().off;
+    phrost_analysis::config_diagnostics(&view, path, text)
         .into_iter()
+        .filter(|found| !off.iter().any(|code| code == found.code))
         .map(|found| Diagnostic {
             range: convert::range_of(text, &lines, found.range),
             severity: Some(match found.severity {

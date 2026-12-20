@@ -5,10 +5,12 @@
 //! framework filled -- which template a name loads, which call or array renders a template and what
 //! it hands it.
 
+mod attributes;
 mod callables;
 mod names;
 mod variables;
 
+pub use attributes::TwigMissingAttribute;
 pub use callables::{TwigCallable, TwigCallableKind};
 pub use variables::{TwigCandidate, TwigCandidateKind, TwigOrigin, TwigSymbol, TwigSymbolKind};
 

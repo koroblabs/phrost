@@ -1551,6 +1551,21 @@ which is a macro written as a call; a name a `from` binds is left alone wherever
 is imported. The filters of an `{% apply %}` tag are read too (two templates on the checkout write
 one), and with them their arguments' variables, which hover and goto answer for now.
 
+And an attribute read off a typed object that nothing on it answers: Twig's `getAttribute` tries the
+property, then the method of that name, then its `get`, `is` and `has` getters, and with none of
+them it throws under `strict_variables` and renders an empty string without -- Drupal's default, so
+the template is wrong and nobody is told. `undefined-attribute`, a warning for that reason, and only
+where the index accounts for every name the object could answer: a class rather than an interface, a
+hierarchy that resolved whole, no `__get`, `__isset` or `__call` (every Drupal entity has them), no
+`ArrayAccess`, which Twig asks first. **The first cut reported four calls to `getSettlementFee()` on
+the abstract `Application`**, which is what the renderer's property says it holds and which a
+subclass declares -- the object handed over is the subclass. A name some subtype declares is left
+alone, asked last as `undefined-method` asks it. What was left on the reference checkout's 1 463
+templates is four `{{ institution.getEmail }}` in generated loan notes, on a class whose nearest
+method is `getEmailDisclaimer()`: four empty lines in a signed document. A finding there is also
+switchable now, which it was not -- `lint.off` never reached a configuration buffer or a template,
+so `unknown-catalog-key` in YAML could be switched off by nobody.
+
 - **`array $tags = null` is two rules, and which one depends on whether the parameter promotes.** On
   an ordinary parameter the default makes the type nullable -- deprecated since 8.4, and the file
   loads; on a promoted one the default is the _property's_, a property is never implicitly nullable,

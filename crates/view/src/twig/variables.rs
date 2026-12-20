@@ -229,7 +229,7 @@ const DEPTH: u8 = 16;
 const LEVELS: u8 = 4;
 
 /// One template, read, with what renders it.
-struct Typed<'v, 'a> {
+pub(super) struct Typed<'v, 'a> {
     view: &'v IndexView<'a>,
     path: &'v Path,
     text: &'v str,
@@ -261,7 +261,7 @@ struct Reached {
 }
 
 impl<'v, 'a> Typed<'v, 'a> {
-    fn of(view: &'v IndexView<'a>, path: &'v Path, text: &'v str) -> Self {
+    pub(super) fn of(view: &'v IndexView<'a>, path: &'v Path, text: &'v str) -> Self {
         Self::at_level(view, path, text, 0)
     }
 
@@ -303,7 +303,7 @@ impl<'v, 'a> Typed<'v, 'a> {
     }
 
     /// Whether the receiver of step `at` is `loop` as a `for` binds it, which no PHP type is.
-    fn loop_root(&self, chain: usize, at: usize) -> bool {
+    pub(super) fn loop_root(&self, chain: usize, at: usize) -> bool {
         let chain = &self.reading.chains[chain];
         at == 0
             && self
@@ -585,7 +585,15 @@ impl<'v, 'a> Typed<'v, 'a> {
     }
 
     /// What a chain holds after its first `steps` steps.
-    fn chain_held(&self, chain: usize, steps: usize) -> Option<Held> {
+    pub(super) fn reading(&self) -> &Reading {
+        &self.reading
+    }
+
+    pub(super) fn hir(&self) -> &FileHir {
+        &self.hir
+    }
+
+    pub(super) fn chain_held(&self, chain: usize, steps: usize) -> Option<Held> {
         let found = self.reading.chains.get(chain)?;
         let on_loop = steps > 0 && self.loop_root(chain, 0);
         let mut held = match on_loop {

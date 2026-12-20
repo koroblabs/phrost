@@ -65,6 +65,7 @@ pub(crate) mod subscripts;
 pub(crate) mod syntax;
 pub(crate) mod template;
 pub(crate) mod twice;
+mod twig_attributes;
 pub(crate) mod unbound;
 pub(crate) mod unimplemented;
 mod uninitialized_property;
@@ -395,7 +396,25 @@ pub fn diagnostics_asked_for(view: &IndexView<'_>, asked: AskedFor<'_>) -> Vec<D
 /// Nothing else yet. A class a `class:` names is checkable too -- 280 of 280 resolve on one real
 /// project, so the report would be right and silent -- and is held back until a checkout that has a
 /// module configured and not installed has been measured.
-pub fn config_diagnostics(view: &IndexView<'_>, file_name: &str, text: &str) -> Vec<Diagnostic> {
+pub fn config_diagnostics(
+    view: &IndexView<'_>,
+    path: &std::path::Path,
+    text: &str,
+) -> Vec<Diagnostic> {
+    let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+        return Vec::new();
+    };
+    let mut found = config_catalog_diagnostics(view, file_name, text);
+    found.extend(twig_attributes::missing_attributes(view, path, text));
+    found.sort_by_key(|diagnostic| diagnostic.range.start());
+    found
+}
+
+fn config_catalog_diagnostics(
+    view: &IndexView<'_>,
+    file_name: &str,
+    text: &str,
+) -> Vec<Diagnostic> {
     view.config_problems(file_name, text)
         .into_iter()
         .filter_map(|problem| {

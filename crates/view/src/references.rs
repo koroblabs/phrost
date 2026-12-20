@@ -968,7 +968,7 @@ impl IndexView<'_> {
     /// Direct subtypes, which is what the class table answers in one pass -- the table is scanned,
     /// not indexed by supertype. The hole that leaves is a declaration two levels down under a
     /// subtype that inherits quietly, and there the report stands, which is where it stood before.
-    fn a_subtype_declares(&self, class: &str, kind: MemberKind, name: &str) -> bool {
+    pub(crate) fn a_subtype_declares(&self, class: &str, kind: MemberKind, name: &str) -> bool {
         self.implementers_of(class, SUBTYPES_ASKED)
             .into_iter()
             .any(|found| self.declares_member(found.location.fqn.as_str(), kind, name))

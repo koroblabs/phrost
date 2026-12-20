@@ -31,6 +31,15 @@ class Node
     public static function create(): self { return new self(); }
 }
 
+//- /src/SignedNode.php
+<?php
+namespace App;
+
+class SignedNode extends Node
+{
+    public function getSignature(): string { return ''; }
+}
+
 //- /src/User.php
 <?php
 namespace App;
@@ -491,4 +500,36 @@ fn a_part_sees_what_the_template_including_it_hands_over() {
         row: Node|array{name: non-falsy-string, count: int} (handed over by templates/pdf--cert.html.twig at 45..48)
         data: array{name: non-falsy-string, count: int} (rendered in src/Certificate.php)
     "#]].assert_eq(&rendered);
+}
+
+/// An attribute nothing on the object answers -- no property, no method, no `get`/`is`/`has` getter
+/// -- is said, once per chain; one a subclass declares is not, since what renders a template often
+/// names the base and hands over the subclass; and an array's key is not a member at all.
+#[test]
+fn an_attribute_nothing_on_the_object_answers_is_missing() {
+    let world = world();
+    let text = "{{ node.title }}{{ node.label }}{{ node.published }}{{ node.titel.x }}\
+                {{ node.owner.name }}{{ node.owner().nmae() }}{{ node.signature }}\
+                {{ node.secret }}{{ data.whatever }}{% for n in nodes %}{{ n.lable }}{% endfor %}";
+    let template = world.root().join(TEMPLATE);
+    let rendered = with_template_open(&world, &template, |open| {
+        let view = IndexView::new(world.skeleton(), open);
+        view.twig_missing_attributes(&template, text)
+            .into_iter()
+            .map(|missing| {
+                format!(
+                    "{} on {}{}\n",
+                    &text[missing.range.clone()],
+                    missing.class,
+                    if missing.called { ", called" } else { "" }
+                )
+            })
+            .collect()
+    });
+    expect![[r#"
+        titel on App\Node
+        nmae on App\User, called
+        lable on App\Node
+    "#]]
+    .assert_eq(&rendered);
 }
