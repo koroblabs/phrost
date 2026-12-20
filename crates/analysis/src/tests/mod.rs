@@ -222,6 +222,7 @@ mod an_argument_written_back;
 mod an_array_converted_to_a_string;
 mod an_array_literal_handed_to_a_template;
 mod an_array_or_an_object_in_arithmetic;
+mod an_assertion_past_a_destructuring_write;
 mod an_assertion_written_as_a_statement;
 mod an_element_written_into_a_typed_parameter;
 mod an_empty_array_written_out;

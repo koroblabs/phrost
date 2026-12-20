@@ -125,7 +125,18 @@ impl<'a> Subject<'a> {
     /// Whether assigning to `target` replaces what this subject names: the subject itself, or a
     /// value it is reached through -- `$h = $other` replaces `$h->source` as surely as writing the
     /// field does. A write *below* the subject, `$item->name = ''`, leaves it the same value.
+    ///
+    /// A destructuring target replaces whatever any of its leaves does: `[, $events] = $next` writes
+    /// `$events` exactly as `$events = $next[1]` would. Read only as a path, the pattern named
+    /// nothing, so an assertion about `$events[0]` made before it survived and outranked the one
+    /// made after -- a value reported as the class the *previous* response held.
     pub(crate) fn replaced_by(self, hir: &FileHir, target: ExprId) -> bool {
+        if let ExprData::ArrayLiteral { elements, .. } = hir.expr(target) {
+            return hir.expr_list(*elements).iter().any(|&element| {
+                matches!(hir.expr(element), ExprData::ArrayElement { value, .. }
+                    if self.replaced_by(hir, *value))
+            });
+        }
         match self {
             Self::Local(_) => self.is(hir, target),
             Self::Expression(path) => {
