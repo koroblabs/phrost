@@ -289,8 +289,13 @@ pub(crate) enum Proved {
     LooselyEqualTo { of: ValuePath, literal: ExprId },
     /// `$x === Status::Draft` that held, and `$order?->status === Status::Draft` about `$order`:
     /// whichever sentinel `other` cannot be, `of` is not -- see
-    /// [`PathRoot::SentinelsRefusedBy`](crate::PathRoot::SentinelsRefusedBy).
-    SentinelsRefusedBy { of: ValuePath, other: ValuePath },
+    /// [`PathRoot::SentinelsRefusedBy`](crate::PathRoot::SentinelsRefusedBy). `compared_at` is
+    /// where the identity was written, which is where `other` is read.
+    SentinelsRefusedBy {
+        of: ValuePath,
+        other: ValuePath,
+        compared_at: TextSize,
+    },
     /// `if ($x->isSomething())`, where the method's docblock says what that proves.
     Asserted {
         receiver: ValuePath,
@@ -362,7 +367,7 @@ impl Proved {
                 swap(of);
                 swap(container);
             }
-            Self::SentinelsRefusedBy { of, other } => {
+            Self::SentinelsRefusedBy { of, other, .. } => {
                 swap(of);
                 swap(other);
             }
@@ -616,7 +621,13 @@ impl Proved {
             Self::ElementOf { container, .. } => Self::ElementOf { of, container },
             Self::NotIdenticalTo { literal, .. } => Self::NotIdenticalTo { of, literal },
             Self::LooselyEqualTo { literal, .. } => Self::LooselyEqualTo { of, literal },
-            Self::SentinelsRefusedBy { other, .. } => Self::SentinelsRefusedBy { of, other },
+            Self::SentinelsRefusedBy {
+                other, compared_at, ..
+            } => Self::SentinelsRefusedBy {
+                of,
+                other,
+                compared_at,
+            },
             Self::MemberKind {
                 property,
                 kind,
@@ -767,10 +778,15 @@ impl Proved {
                 at,
                 literal,
             },
-            Self::SentinelsRefusedBy { of, other } => PathRoot::SentinelsRefusedBy {
+            Self::SentinelsRefusedBy {
+                of,
+                other,
+                compared_at,
+            } => PathRoot::SentinelsRefusedBy {
                 of: Box::new(of),
                 at,
                 other: Box::new(other),
+                other_at: compared_at,
             },
             Self::MemberKind {
                 of,

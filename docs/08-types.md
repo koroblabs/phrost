@@ -6013,3 +6013,27 @@ BookStack -17, nothing else moved. Twig's two joins (`included`, `rendered`) go 
 `joined_with_unknown`; measured over all 2 477 roots of the reference project's own 132 templates by
 hovering each, 828 typed before and after and not one answer changed -- no template there is
 rendered by a mix of read and unread calls.
+
+- **A method call's identity carried its literal arguments and nothing else, so `get(A::X)` was
+  `get(A::Y)` -- and a new rule is what showed it.** Reading `$a === $b` as "whichever sentinel `$b`
+  cannot hold, `$a` does not" took four findings off PSL that were real:
+  `if ($minutes !== $calendar->get(FIELD_MINUTE)) { throw ...($calendar->get(FIELD_MINUTE)); }` sat
+  below an `if ($seconds !== $calendar->get(FIELD_SECOND)) { throw; }`, and the two calls compared
+  equal, so the identity proved about one answered for the other. The rule was right; the step was
+  the second constructor of a rule `PathRoot::FunctionReturn` had already learned
+  (`every_argument_written`, after `current(current($x))`). A method is guarded too often to stop
+  being a slot, so `PathStep::MethodReturn` now carries `ArgumentsKey`: a hash of what every other
+  argument is _written as_ -- a variable by name, a constant by the class as written -- and an
+  argument nothing names makes its call unique. Not by `ValuePath`, which holds the occurrence of a
+  class name and would tell two `A::X` apart. The fix also exposed a third thing: WordPress's
+  untyped `_set_node()` (a body with no `return`) was not a command to `call_mutates`, which reads
+  only a declared `void`/`self`/`static`, so after
+  `if (!$this->_get_node($id)) { $this->_set_node(..); $c = $this->_get_node($id); }` the re-read
+  was the guard's null and `$c->parent` an _error_. The old identity had hidden that by mixing every
+  `_get_node(...)` in the method together. Inferring `void` into the type slot was tried and
+  refused: every reader then _answered_ `void` -- for an empty fixture body, a constructor, a
+  `__call`, a method whose `@return` named a template -- so it is a flag, `returns_no_value`, read
+  through `MemberRow::is_a_command` and nowhere else. Corpora: -12 from the coalesce and member-test
+  rules, then -5/+2 from these, the two added being calls with different arguments
+  (`normalize(new Email())`, `first(fn ...)`) that the old identity had merged with a sibling
+  already reported.

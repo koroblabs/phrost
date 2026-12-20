@@ -699,6 +699,7 @@ impl IndexView<'_> {
                         // argument therefore does not match, which loses a narrowing rather than
                         // inventing one.
                         arguments: Box::default(),
+                        others: phrost_body::ArgumentsKey::default(),
                         // And for the same reason the list itself is empty: this scanner reads
                         // characters, so there is no call expression to point at.
                         call: phrost_body::CallSource::unread(),

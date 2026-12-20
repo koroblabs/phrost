@@ -175,15 +175,16 @@ pub(crate) fn proved_by_comparison(
         });
     }
 
-    // `$status === Status::Draft`. The same claim as the arm above when the constant is
-    // never null, which is the declaration's to say -- so it is named and left to the
-    // reader. Only the branch the identity holds on, for the same reason.
-    if let Some(holds_when) = identity_against_a_constant(hir, operator, other_side) {
+    // `$status === Status::Draft`, `$parent === $node->parentNode`. The same claim as the arm
+    // above when the other side is never null, which is the declarations' to say -- so it is
+    // named and left to the reader. Only the branch the identity holds on, for the same reason.
+    if let Some(holds_when) = identity_against_a_declared_value(hir, operator, other_side) {
         return (positive == holds_when)
             .then(|| {
                 Some(Proved::SentinelsRefusedBy {
                     of: path_of(hir, value)?,
                     other: path_of(hir, other_side)?,
+                    compared_at: hir.expr(left).range().start(),
                 })
             })
             .flatten();
@@ -225,17 +226,19 @@ pub(crate) fn through_a_nullsafe_chain(
             refused: Refused::NullOnly,
         });
     }
-    // `$order?->status === Status::Draft`: non-null when the constant is, which the reader knows.
-    let (reached, constant) = reached_identical_to_a_constant(hir, condition, positive)?;
+    // `$order?->status === Status::Draft`: non-null when the constant is, which the reader knows --
+    // and the same of any value the declarations settle, `$order?->owner === $user`.
+    let (reached, constant) = reached_identical_to_a_declared_value(hir, condition, positive)?;
     Some(Proved::SentinelsRefusedBy {
         of: nullsafe_receiver(hir, reached, subject)?,
         other: path_of(hir, constant)?,
+        compared_at: hir.expr(condition).range().start(),
     })
 }
 
-/// The operand of a strict identity with a class constant, and the constant, on the branch where
-/// the identity holds. See [`identity_against_a_constant`].
-fn reached_identical_to_a_constant(
+/// The operand of a strict identity reached through `?->`, and the value it is compared with, on the
+/// branch where the identity holds. See [`identity_against_a_declared_value`].
+fn reached_identical_to_a_declared_value(
     hir: &FileHir,
     condition: ExprId,
     positive: bool,
@@ -249,10 +252,13 @@ fn reached_identical_to_a_constant(
     else {
         return None;
     };
+    // The side reached through `?->` is the one asked about; the other is the value. Both may be
+    // values the declarations settle -- `$a?->b === $c` -- so which is which is told by the arrow.
     [(*left, *right), (*right, *left)]
         .into_iter()
+        .filter(|(reached, _)| reached_through_a_nullsafe_arrow(hir, *reached))
         .find_map(|(reached, constant)| {
-            (identity_against_a_constant(hir, *operator, constant)? == positive)
+            (identity_against_a_declared_value(hir, *operator, constant)? == positive)
                 .then_some((reached, constant))
         })
 }
@@ -414,6 +420,26 @@ impl Fallback {
             }
             _ => false,
         }
+    }
+}
+
+/// Whether an expression is read through a `?->` anywhere along its chain of receivers.
+fn reached_through_a_nullsafe_arrow(hir: &FileHir, expression: ExprId) -> bool {
+    let mut current = expression;
+    loop {
+        let (receiver, nullsafe) = match hir.expr(current) {
+            ExprData::PropertyAccess {
+                receiver, nullsafe, ..
+            }
+            | ExprData::MethodCall {
+                receiver, nullsafe, ..
+            } => (*receiver, *nullsafe),
+            _ => return false,
+        };
+        if nullsafe {
+            return true;
+        }
+        current = receiver;
     }
 }
 

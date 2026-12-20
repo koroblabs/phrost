@@ -486,6 +486,12 @@ pub fn dump_skeleton(
                 if member.doc_ty_refused {
                     notes.push("return names its own template".to_owned());
                 }
+                // Printed where the reader reads it -- a method that declares nothing -- so the
+                // `incremental == from-scratch` dimension sees the flag without every typed
+                // `void` in every fixture saying it twice.
+                if member.returns_no_value && member.is_a_command(|_| false) {
+                    notes.push("returns no value".to_owned());
+                }
                 // `docblock_range` is deliberately not here. It is the one of the six that adds a
                 // note to *every* documented member, and a stale one shows up in `name_range` and
                 // `full_range` beside it -- both rendered -- because all three come off the same

@@ -664,14 +664,18 @@ pub(crate) fn identity_against_a_non_null(
     never_null.then_some(holds_when)
 }
 
-/// Whether a comparison is a strict identity against a class constant, and which branch it then
-/// holds on -- the half of [`identity_against_a_non_null`] this layer cannot settle.
+/// Whether a comparison is a strict identity against a value the declarations settle, and which
+/// branch it then holds on -- the half of [`identity_against_a_non_null`] this layer cannot settle.
 ///
-/// An enum case is never null and `const NONE = null` always is, and both are spelled `X::Y`. What
-/// the constant holds is read where the declarations are, through
-/// [`Proved::SentinelsRefusedBy`]. A global constant is not here: `PHP_EOL` and `null` are the two
-/// commonest, and neither is a guard anybody writes.
-pub(crate) fn identity_against_a_constant(
+/// An enum case is never null and `const NONE = null` always is, and both are spelled `X::Y`. A
+/// variable, a property, an element and a call are the same question asked of something else:
+/// `$parent === $node->parentNode` holds only where the two are one value, so whichever sentinel
+/// one side cannot hold the other does not hold either -- and a `?DOMNode` compared with the
+/// `DOMElement` a lookup found is not null where they matched. What each side holds is read where
+/// the declarations are, through [`Proved::SentinelsRefusedBy`], so a side nothing describes proves
+/// nothing. A global constant is not here: `PHP_EOL` and `null` are the two commonest, and neither
+/// is a guard anybody writes.
+pub(crate) fn identity_against_a_declared_value(
     hir: &FileHir,
     operator: phrost_hir::body::CompareOp,
     other_side: ExprId,
@@ -687,6 +691,13 @@ pub(crate) fn identity_against_a_constant(
         ExprData::ClassConstAccess {
             name: Some(name), ..
         } if !name.as_str().eq_ignore_ascii_case("class") => Some(holds_when),
+        ExprData::Variable { .. }
+        | ExprData::PropertyAccess { .. }
+        | ExprData::StaticPropertyAccess { .. }
+        | ExprData::Index { .. }
+        | ExprData::MethodCall { .. }
+        | ExprData::StaticCall { .. }
+        | ExprData::FunctionCall { .. } => Some(holds_when),
         _ => None,
     }
 }

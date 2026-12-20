@@ -69,7 +69,7 @@ fn a_call_declares_the_extension_point_it_dispatches() {
               dispatches [event] on_cache_cleared_done by A\Hub::announce on A\Registry::hub @ 8:48-8:63
               dispatches [event] on_index_rebuilt_done by A\Hub::announce on A\Registry::hub @ 8:65-8:80
               A\Reports is class
-              A\Reports::method __construct(private Hub $hub)  public  @ 4:21-4:32 (full 4:5-4:53)
+              A\Reports::method __construct(private Hub $hub)  public returns no value  @ 4:21-4:32 (full 4:5-4:53)
               A\Reports::property Hub $hub  private  @ 4:45-4:49 (full 4:33-4:49)
               A\Reports::method run(): void  public  @ 6:21-6:24 (full 6:5-9:6)
             catalog
@@ -127,7 +127,7 @@ class Reports {
               class A\Reports @ 3:7-3:14
               dispatches [event] on_settled_done by A\Hub::announce on A\Reports::hub @ 9:43-9:52
               A\Reports is class
-              A\Reports::method __construct(private Hub $hub, private string $kind)  public  @ 4:21-4:32 (full 4:5-4:75)
+              A\Reports::method __construct(private Hub $hub, private string $kind)  public returns no value  @ 4:21-4:32 (full 4:5-4:75)
               A\Reports::property Hub $hub  private  @ 4:45-4:49 (full 4:33-4:49)
               A\Reports::property string $kind  private  @ 4:66-4:71 (full 4:51-4:71)
               A\Reports::method run(): void  public  @ 6:21-6:24 (full 6:5-10:6)
@@ -219,7 +219,7 @@ class Vendored {
               A\Hub is interface
               A\Hub::method publish(string $name): void  public  @ 4:21-4:28 (full 4:5-4:49)
               A\Vendored is class
-              A\Vendored::method __construct(private Hub $hub)  public  @ 7:21-7:32 (full 7:5-7:53)
+              A\Vendored::method __construct(private Hub $hub)  public returns no value  @ 7:21-7:32 (full 7:5-7:53)
               A\Vendored::property Hub $hub  private  @ 7:45-7:49 (full 7:33-7:49)
               A\Vendored::method run(): void  public  @ 8:21-8:24 (full 8:5-10:6)
             catalog
@@ -269,7 +269,7 @@ class Reports {
               class A\Reports @ 3:7-3:14
               dispatches [event] on_reports_renamed by A\Hub::publish on A\Reports::hub @ 7:29-7:46
               A\Reports is class
-              A\Reports::method __construct(private Hub $hub)  public  @ 4:21-4:32 (full 4:5-4:53)
+              A\Reports::method __construct(private Hub $hub)  public returns no value  @ 4:21-4:32 (full 4:5-4:53)
               A\Reports::property Hub $hub  private  @ 4:45-4:49 (full 4:33-4:49)
               A\Reports::method run(): void  public  @ 6:21-6:24 (full 6:5-8:6)
             catalog

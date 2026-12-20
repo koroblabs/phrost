@@ -231,6 +231,16 @@ pub struct MemberData {
     /// retained, and from the parameter table alone such a declaration is indistinguishable from
     /// one that really takes what it names. See `phrost_lower::own_arguments`.
     pub reads_own_arguments: bool,
+    /// Whether a concrete body hands nothing back: no `return` with a value anywhere in it, and no
+    /// `yield`.
+    ///
+    /// The other half of what a declared `void` says, for the untyped method that wrote no type:
+    /// `_set_node($args) { $this->nodes[$args['id']] = (object) $args; }` is a command as surely as
+    /// one declared `: void`, and whether a call changes what its receiver's other methods answer
+    /// is decided by exactly that. A flag rather than an inferred `void` in the type slot, because
+    /// a type is read by every reader -- an empty fixture body, a constructor, a `__call` would all
+    /// start to *answer* `void` -- and this is wanted by one.
+    pub returns_no_value: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

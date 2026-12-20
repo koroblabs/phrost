@@ -189,6 +189,7 @@ impl Lowerer<'_, '_> {
             throws: lspkit_arena::IdSlice::EMPTY,
             // A tag has no body, so nothing states that it takes more than it names.
             reads_own_arguments: false,
+            returns_no_value: false,
             name,
             kind: MemberKind::Method,
             owner: class,
@@ -360,6 +361,7 @@ impl Lowerer<'_, '_> {
             throws: lspkit_arena::IdSlice::EMPTY,
             // A tag has no body, so nothing states that it takes more than it names.
             reads_own_arguments: false,
+            returns_no_value: false,
             name,
             kind: MemberKind::Property,
             owner: class,

@@ -57,6 +57,10 @@ pub struct MemberRow {
     /// hold one: a closed file's statements are never retained, so nothing above can look. Read by
     /// `IndexView::callee_takes_more_than_it_names` and nothing else.
     pub reads_own_arguments: bool,
+    /// Whether the body hands nothing back -- see `phrost_hir::MemberData::returns_no_value`. Read
+    /// by the one question a declared `void` also answers: whether a call is a command -- through
+    /// [`Self::is_a_command`], which knows when a declaration said otherwise.
+    pub returns_no_value: bool,
     /// Parameters, for a method. Empty for every other kind.
     pub params: Box<[ParamRow]>,
     /// Range of the name alone — the goto target, kept for every file including vendor so that
@@ -414,6 +418,22 @@ impl lspkit_memsize::MemSize for MemberRow {
 }
 
 impl MemberRow {
+    /// Whether a call to this method is a command, by its declaration alone: written `void`,
+    /// `self` or `static` -- the second two being what a fluent setter declares -- by the caller's
+    /// `acts`, or declaring nothing at all over a body that hands nothing back.
+    ///
+    /// "Nothing at all" includes a docblock that wrote a return and had it refused, and a contract:
+    /// both say something comes back, whatever the body here does.
+    pub fn is_a_command(&self, acts: impl Fn(TypeId) -> bool) -> bool {
+        self.ty.is_some_and(&acts)
+            || self.doc_ty.is_some_and(&acts)
+            || (self.ty.is_none()
+                && self.doc_ty.is_none()
+                && !self.doc_ty_refused
+                && self.contract.is_none()
+                && self.returns_no_value)
+    }
+
     /// The type this member holds, from whichever declaration said so.
     ///
     /// Native first: it is what the runtime enforces, and a docblock that disagrees with one is a

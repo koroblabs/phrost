@@ -270,6 +270,7 @@ impl Decl<'_> {
             doc_ty_from_body: false,
             doc_ty_refused: false,
             reads_own_arguments: false,
+            returns_no_value: false,
             name,
             kind,
             visibility,

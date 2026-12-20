@@ -44,6 +44,13 @@ use crate::lowerer::Lowerer;
 
 impl<'p> Lowerer<'_, 'p> {
     /// What the `return` statements of `block` agree on, or `None` when they say nothing this reads.
+    /// Whether no `return` in the body hands back a value. See `MemberData::returns_no_value`.
+    pub(crate) fn returns_no_value(block: &Block<'p>) -> bool {
+        let mut returned = Vec::new();
+        collect_returns(block.statements.as_slice(), &mut returned);
+        returned.iter().all(Option::is_none)
+    }
+
     pub(crate) fn returned_from_body(
         &mut self,
         block: &Block<'p>,

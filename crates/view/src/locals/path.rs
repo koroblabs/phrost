@@ -735,11 +735,16 @@ impl IndexView<'_> {
             // A strict identity with a constant that held: the subject is none of the sentinels the
             // constant cannot be. A constant nothing here can read leaves the subject as it was,
             // which is the answer for `const NONE = null` too.
-            PathRoot::SentinelsRefusedBy { of, at, other } => {
+            PathRoot::SentinelsRefusedBy {
+                of,
+                at,
+                other,
+                other_at,
+            } => {
                 let budget = budget.checked_sub(1)?;
                 let held = self.resolve_path(*at, hir, of, budget)?;
                 let refused = self
-                    .resolve_path(*at, hir, other, budget)
+                    .resolve_path(*other_at, hir, other, budget)
                     .and_then(|other| {
                         match (
                             self.proves_absent(hir, &other, BuiltinTy::Null),

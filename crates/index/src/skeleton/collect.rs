@@ -417,6 +417,7 @@ impl ProjectSkeleton {
                             // hundreds of thousands of.
                             name: lower.interner.name(data.name.as_str()),
                             reads_own_arguments: data.reads_own_arguments,
+                            returns_no_value: data.returns_no_value,
                             kind: match data.kind {
                                 phrost_hir::MemberKind::Method => MemberKind::Method,
                                 phrost_hir::MemberKind::Property => MemberKind::Property,

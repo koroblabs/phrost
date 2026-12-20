@@ -95,6 +95,7 @@ pub(super) fn write_member(out: &mut Writer<'_>, row: &MemberRow) {
     out.bool(row.doc_ty_refused);
     // Last, and read last below -- §8's rule about a codec's field order.
     out.bool(row.reads_own_arguments);
+    out.bool(row.returns_no_value);
 }
 
 pub(super) fn read_member(input: &mut Reader<'_>, interner: &mut Interner) -> Option<MemberRow> {
@@ -120,6 +121,7 @@ pub(super) fn read_member(input: &mut Reader<'_>, interner: &mut Interner) -> Op
         doc_ty_from_body: input.bool()?,
         doc_ty_refused: input.bool()?,
         reads_own_arguments: input.bool()?,
+        returns_no_value: input.bool()?,
     })
 }
 

@@ -616,7 +616,7 @@ class Factory
           App\Rule is class
           App\Factory is class
           App\Factory::property class-string<Rule> $current  public  @ 9:12-9:20 (full 9:5-9:21)
-          App\Factory::method make(class-string<Rule> $class)  public  @ 12:21-12:25 (full 12:5-12:36)
+          App\Factory::method make(class-string<Rule> $class)  public returns no value  @ 12:21-12:25 (full 12:5-12:36)
         catalog
           [class] app\factory -> src/Factory.php (App\Factory)
           [class] app\rule -> src/Factory.php (App\Rule)
@@ -756,7 +756,7 @@ class Base
           class App\Connection @ 9:7-9:17
           class App\Base @ 17:7-17:11
           App\Select is class
-          App\Select::method fields(string $table, array $columns = ['id'], ?int $limit = null)  public  @ 6:21-6:27 (full 6:5-6:90)
+          App\Select::method fields(string $table, array $columns = ['id'], ?int $limit = null)  public returns no value  @ 6:21-6:27 (full 6:5-6:90)
           App\Connection is class
           App\Connection::method select(string $table): Select  public  @ 14:21-14:27 (full 14:5-14:45)
           App\Base is class
@@ -978,6 +978,8 @@ class Helpers
     expect![[r#"
         App\Helpers::kernel returns App\Doubles->stub(App\Kernel\HttpKernelInterface::class)
         App\Helpers::mailer returns App\Doubles->service('mailer')
+        App\Doubles::method stub(string $class)  public static returns no value  @ 8:28-8:32 (full 8:5-8:50)
+        App\Doubles::method service(string $id)  public static returns no value  @ 9:28-9:35 (full 9:5-9:50)
     "#]]
     .assert_eq(&chains);
 

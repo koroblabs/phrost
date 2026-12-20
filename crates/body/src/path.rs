@@ -660,8 +660,13 @@ pub enum PathRoot {
     SentinelsRefusedBy {
         of: Box<ValuePath>,
         at: phrost_model::TextSize,
-        /// What the identity held against, read at `at` like `of`.
+        /// What the identity held against.
         other: Box<ValuePath>,
+        /// Where `other` is read: the identity's own position, which for `$p && $p === $n->parent`
+        /// is past the `$p &&` that ruled `$p`'s null out -- where `at`, the start of the whole
+        /// condition, is before it. A guard does not reach its own position, so reading there
+        /// cannot come back round to this one.
+        other_at: phrost_model::TextSize,
     },
     /// A guard ruled the empty string out and nothing else: `$x !== ''`, and the else of
     /// `$x === ''`. Every string the value may be holds something there -- a null stays a null,
@@ -1071,6 +1076,8 @@ pub enum PathStep {
     MethodReturn {
         name: Name,
         arguments: Box<[phrost_hir::body::LiteralArgument]>,
+        /// What every other argument was written as -- see [`ArgumentsKey`].
+        others: ArgumentsKey,
         call: CallSource,
     },
     /// `$handler()` -- what invoking the value gives back.
@@ -1359,6 +1366,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                 inner.steps.push(PathStep::MethodReturn {
                     name: name.clone(),
                     arguments: Box::new([]),
+                    others: ArgumentsKey::default(),
                     call: CallSource::of(current),
                 });
                 ValuePath::of(PathRoot::Callable(Box::new(inner)))
@@ -1398,6 +1406,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
             ExprData::MethodCall {
                 receiver,
                 name: Some(name),
+                args,
                 literal_arguments,
                 nullsafe,
                 ..
@@ -1406,6 +1415,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                 steps.push(PathStep::MethodReturn {
                     name: name.clone(),
                     arguments: literal_arguments.clone(),
+                    others: ArgumentsKey::of(hir, current, *args, literal_arguments),
                     call: CallSource::of(current),
                 });
                 current = *receiver;
@@ -1422,12 +1432,14 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
             ExprData::StaticCall {
                 class,
                 name: Some(name),
+                args,
                 literal_arguments,
                 ..
             } => {
                 steps.push(PathStep::MethodReturn {
                     name: name.clone(),
                     arguments: literal_arguments.clone(),
+                    others: ArgumentsKey::of(hir, current, *args, literal_arguments),
                     call: CallSource::of(current),
                 });
                 ValuePath::of(class_path_root(*class))
@@ -1658,6 +1670,178 @@ fn builtin_of(kind: phrost_hir::body::LiteralKind) -> phrost_model::BuiltinTy {
         LiteralKind::True => BuiltinTy::True,
         LiteralKind::False => BuiltinTy::False,
         LiteralKind::Null => BuiltinTy::Null,
+    }
+}
+
+/// The arguments of a method call that are not literals, as part of what makes two calls one value.
+///
+/// A step carries its literal arguments by value, and for a long time carried nothing else -- so
+/// `$calendar->get(Field::MINUTE)` and `$calendar->get(Field::SECOND)` compared equal, and so did
+/// `$repo->find($id)` and `$repo->find($id + 1)`. A guard written about one narrowed the other:
+/// after `if ($calendar->get(Field::SECOND) === false) { throw ...; }` the minute read as a
+/// number it may not be. [`PathRoot::FunctionReturn`] learned the same lesson and answers it by
+/// refusing to be a slot; a method call is guarded too often for that -- `if ($form->get($name))
+/// { $form->get($name)->... }` is ordinary code -- so here the arguments are told apart instead.
+///
+/// Each argument a fixed literal does not account for is hashed by what it is written as, with its
+/// position, name and spread: `find($id)` twice is one key, `get(A::X)` and `get(A::Y)` are two. A
+/// variable by its name, a property or element by its receiver and name or literal key, a class
+/// constant or static property by the class as written, a number or keyword by its value. An
+/// argument that is anything else -- `$id + 1`, a call, a cast, a string whose text the tree does not
+/// keep -- hashes its own expression instead, so the call it is in equals no other occurrence and no
+/// guard written elsewhere reaches it, which loses a narrowing rather than inventing one. Zero for a
+/// call whose arguments are all literals, which is every key the text scanner can read.
+///
+/// By what is written and not by [`ValuePath`], because a path holds the occurrence of a class name
+/// it was read from and so would tell two `A::X` apart. A hash and not the arguments themselves
+/// because a step is cloned and compared on every lookup, and one word does.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct ArgumentsKey(u64);
+
+impl ArgumentsKey {
+    fn of(
+        hir: &FileHir,
+        call: phrost_hir::ExprId,
+        args: lspkit_arena::IdSlice<phrost_hir::ExprId>,
+        literals: &[phrost_hir::body::LiteralArgument],
+    ) -> Self {
+        use std::hash::{Hash, Hasher};
+
+        let mut hasher = None::<std::hash::DefaultHasher>;
+        for (position, &argument) in hir.expr_list(args).iter().enumerate() {
+            let fixed = literals.iter().any(|literal| {
+                usize::from(literal.position) == position && literal.is_fixed_where_it_is_written()
+            });
+            if fixed {
+                continue;
+            }
+            let hasher = hasher.get_or_insert_with(std::hash::DefaultHasher::new);
+            position.hash(hasher);
+            let value = match hir.expr(argument) {
+                ExprData::Argument {
+                    name,
+                    spread,
+                    value,
+                    ..
+                } => {
+                    name.hash(hasher);
+                    spread.hash(hasher);
+                    *value
+                }
+                _ => argument,
+            };
+            if !Self::written(hir, value, hasher) {
+                // Unique to this call: nothing says what was passed, so no other occurrence can be
+                // shown to have passed the same.
+                (call, value).hash(hasher);
+            }
+        }
+        Self(hasher.map_or(0, |hasher| hasher.finish().max(1)))
+    }
+
+    /// Hashes what `expr` is written as, and whether it could: `false` for a shape two occurrences
+    /// of which may differ, or whose text the tree does not keep.
+    fn written(
+        hir: &FileHir,
+        expr: phrost_hir::ExprId,
+        hasher: &mut impl std::hash::Hasher,
+    ) -> bool {
+        use std::hash::Hash;
+
+        match hir.expr(expr) {
+            ExprData::Variable { name, .. } => {
+                0u8.hash(hasher);
+                name.hash(hasher);
+                true
+            }
+            ExprData::PropertyAccess {
+                receiver,
+                name: Some(name),
+                ..
+            } => {
+                1u8.hash(hasher);
+                name.hash(hasher);
+                Self::written(hir, *receiver, hasher)
+            }
+            ExprData::StaticPropertyAccess {
+                class,
+                name: Some(name),
+                ..
+            } => {
+                2u8.hash(hasher);
+                name.hash(hasher);
+                Self::class_written(hir, class, hasher)
+            }
+            ExprData::ClassConstAccess {
+                class,
+                name: Some(name),
+                ..
+            } => {
+                3u8.hash(hasher);
+                name.hash(hasher);
+                Self::class_written(hir, class, hasher)
+            }
+            ExprData::Index {
+                base,
+                key: Some(key),
+                ..
+            } => {
+                4u8.hash(hasher);
+                key.hash(hasher);
+                Self::written(hir, *base, hasher)
+            }
+            ExprData::Literal {
+                kind:
+                    kind @ (phrost_hir::body::LiteralKind::True
+                    | phrost_hir::body::LiteralKind::False
+                    | phrost_hir::body::LiteralKind::Null),
+                ..
+            } => {
+                5u8.hash(hasher);
+                kind.as_str().hash(hasher);
+                true
+            }
+            ExprData::Literal {
+                kind: phrost_hir::body::LiteralKind::Int,
+                int: Some(int),
+                ..
+            } => {
+                6u8.hash(hasher);
+                int.hash(hasher);
+                true
+            }
+            ExprData::ConstantAccess { name, .. } => {
+                7u8.hash(hasher);
+                hir.name_ref(*name).path.hash(hasher);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn class_written(
+        hir: &FileHir,
+        class: &ClassTarget,
+        hasher: &mut impl std::hash::Hasher,
+    ) -> bool {
+        use std::hash::Hash;
+
+        match class {
+            ClassTarget::Named(name) => {
+                0u8.hash(hasher);
+                hir.name_ref(*name).path.hash(hasher);
+                true
+            }
+            ClassTarget::Relative { relative, .. } => {
+                1u8.hash(hasher);
+                relative.hash(hasher);
+                true
+            }
+            ClassTarget::Expr(value) => {
+                2u8.hash(hasher);
+                Self::written(hir, *value, hasher)
+            }
+        }
     }
 }
 

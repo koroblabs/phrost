@@ -270,6 +270,12 @@ impl<'p> Lowerer<'_, 'p> {
             MethodBody::Concrete(block) => self.reads_own_arguments(block),
             MethodBody::Abstract(_) => false,
         };
+        let returns_no_value = match &method.body {
+            MethodBody::Concrete(block) => {
+                matches!(yielding, Yielding::No) && Self::returns_no_value(block)
+            }
+            MethodBody::Abstract(_) => false,
+        };
         // An abstract declaration has no body to say how its `&` is used, and an implementation's
         // body says nothing about the others.
         if let MethodBody::Concrete(block) = &method.body {
@@ -286,6 +292,7 @@ impl<'p> Lowerer<'_, 'p> {
             name,
             kind: MemberKind::Method,
             reads_own_arguments,
+            returns_no_value,
             owner: class,
             visibility: visibility_of(&method.modifiers),
             set_visibility: set_visibility_of(&method.modifiers),
@@ -358,6 +365,7 @@ impl<'p> Lowerer<'_, 'p> {
                 kind: MemberKind::Property,
                 // A property is not called, so nothing can pass it too many arguments.
                 reads_own_arguments: false,
+                returns_no_value: false,
                 owner: class,
                 visibility: promotion.visibility,
                 set_visibility: promotion.set_visibility,
@@ -469,6 +477,7 @@ impl<'p> Lowerer<'_, 'p> {
                 kind: MemberKind::Property,
                 // Not called, so nothing can pass it too many arguments.
                 reads_own_arguments: false,
+                returns_no_value: false,
                 owner: class,
                 visibility,
                 set_visibility,
@@ -772,6 +781,7 @@ impl<'p> Lowerer<'_, 'p> {
                 kind: MemberKind::ClassConstant,
                 // Not called, so nothing can pass it too many arguments.
                 reads_own_arguments: false,
+                returns_no_value: false,
                 owner: class,
                 visibility,
                 set_visibility: None,
@@ -819,6 +829,7 @@ impl<'p> Lowerer<'_, 'p> {
             kind: MemberKind::EnumCase,
             // Not called, so nothing can pass it too many arguments.
             reads_own_arguments: false,
+            returns_no_value: false,
             owner: class,
             // Cases are always publicly readable; PHP has no visibility syntax for them.
             visibility: Visibility::Public,

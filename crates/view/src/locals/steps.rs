@@ -422,6 +422,7 @@ impl IndexView<'_> {
                     name,
                     arguments,
                     call,
+                    ..
                 } => {
                     // Which class of this value owns this name, through the one place that
                     // answers it. This had two rungs of that ladder -- a single class, and an

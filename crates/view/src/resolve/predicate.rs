@@ -751,7 +751,7 @@ impl IndexView<'_> {
                     )
             )
         };
-        member.row.ty.is_some_and(acts) || member.row.doc_ty.is_some_and(acts)
+        member.row.is_a_command(acts)
     }
 }
 

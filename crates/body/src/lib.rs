@@ -103,8 +103,8 @@ pub use self::{
         locals_never_read,
     },
     path::{
-        CallSource, ElementKey, MemberSite, OperandSite, Otherwise, PathRoot, PathStep, Refused,
-        SiteKind, Unless, ValuePath, WriteSite, local_path, value_path_of,
+        ArgumentsKey, CallSource, ElementKey, MemberSite, OperandSite, Otherwise, PathRoot,
+        PathStep, Refused, SiteKind, Unless, ValuePath, WriteSite, local_path, value_path_of,
     },
     proved_memo::{Asserts, NoAssertions, ProvedMemo},
     relative::relative_class_at,
