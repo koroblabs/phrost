@@ -51,6 +51,11 @@ pub enum RenderKind {
     /// A call beginning at `data` whose named arguments are the variables: a component tag, as a
     /// template reader writes one.
     Named,
+    /// The registry's declaration of the template's variables: an array literal beginning at `data`
+    /// whose keys are the variables and whose values their defaults. It says a variable exists and
+    /// where, and nothing about what it holds -- a default of `''` is a placeholder for markup, an
+    /// object, anything -- so a reader of values skips it.
+    Declared,
     /// Element writes on the local an assignment beginning at `data` writes the template's name
     /// into: `$build['#theme'] = 'x'; $build['#data'] = ...;`, each key's value the last whole write
     /// of it in the same body.
@@ -69,6 +74,9 @@ pub struct RenderArrayRule {
     /// How a template's file name says the name it renders by: the suffix taken off, and the
     /// character the file writes for the one the name has.
     pub file_name: Option<(Box<str>, char, char)>,
+    /// Where a registry declares the templates' variables: what the declaring function's name ends
+    /// in, and the key of a template's entry listing them. See [`RenderKind::Declared`].
+    pub declared_in: Option<(Box<str>, Box<str>)>,
 }
 
 impl RenderArrayRule {
@@ -98,7 +106,12 @@ impl ProjectSkeleton {
             return Box::default();
         }
         let mut found = Vec::new();
+        let registries = Self::declaring_functions(returns, hir);
         for (_, expr) in hir.expressions() {
+            if let Some(site) = Self::declared_site(hir, &registries, expr) {
+                found.push(site);
+                continue;
+            }
             if let Some(site) = Self::render_array_site(returns, scope, text, hir, expr) {
                 found.push(site);
                 continue;
@@ -328,6 +341,88 @@ impl ProjectSkeleton {
     }
 
     /// The class whose body `offset` is in, innermost first.
+    /// The functions in `hir` a render-array rule names as its registry, each with the key its
+    /// entries list variables under.
+    fn declaring_functions<'r>(
+        returns: &'r ReturnContracts,
+        hir: &FileHir,
+    ) -> Vec<(phrost_model::TextRange, &'r str)> {
+        returns
+            .render_arrays()
+            .iter()
+            .filter_map(|rule| rule.declared_in.as_ref())
+            .flat_map(|(suffix, key)| {
+                hir.functions().filter_map(move |(_, function)| {
+                    let name = function.name.as_str();
+                    (name.len() > suffix.len()
+                        && name
+                            .get(name.len() - suffix.len()..)
+                            .is_some_and(|end| end.eq_ignore_ascii_case(suffix)))
+                    .then_some((function.full_range, &**key))
+                })
+            })
+            .collect()
+    }
+
+    /// One template's entry in a registry: `'mail_notice' => ['variables' => ['url' => '', ...]]`
+    /// inside a declaring function, as the template's name and the array of its variables.
+    fn declared_site(
+        hir: &FileHir,
+        registries: &[(phrost_model::TextRange, &str)],
+        expr: &ExprData,
+    ) -> Option<RenderSite> {
+        let ExprData::ArrayElement {
+            kind: ArrayElementKind::LiteralKey { name: template, .. },
+            value,
+            range,
+        } = expr
+        else {
+            return None;
+        };
+        let key = registries
+            .iter()
+            .find(|(body, _)| body.contains_range(*range))?
+            .1;
+        let ExprData::ArrayLiteral { elements, .. } = hir.expr(*value) else {
+            return None;
+        };
+        let (data, variables) =
+            hir.expr_list(*elements)
+                .iter()
+                .find_map(|&element| match hir.expr(element) {
+                    ExprData::ArrayElement {
+                        kind: ArrayElementKind::LiteralKey { name, .. },
+                        value,
+                        ..
+                    } if name.as_str() == key => match hir.expr(*value) {
+                        ExprData::ArrayLiteral { elements, range } => {
+                            Some((range.start(), *elements))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                })?;
+        let keys = hir
+            .expr_list(variables)
+            .iter()
+            .filter_map(|&element| match hir.expr(element) {
+                ExprData::ArrayElement {
+                    kind: ArrayElementKind::LiteralKey { name, .. },
+                    ..
+                } => Some(name.as_str().into()),
+                _ => None,
+            })
+            .collect::<Box<[Box<str>]>>();
+        (!keys.is_empty()).then(|| RenderSite {
+            template: template.as_str().into(),
+            data,
+            keys,
+            kind: RenderKind::Declared,
+            class: None,
+            inherits: false,
+        })
+    }
+
     fn enclosing_class(scope: &FileScope, hir: &FileHir, offset: TextSize) -> Option<Name> {
         hir.classes()
             .filter(|(_, class)| class.body_range.contains_inclusive(offset))

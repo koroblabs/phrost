@@ -282,6 +282,7 @@ pub(crate) fn configured(root: &str) -> ProjectSkeleton {
             prefix: "#".into(),
             own: ["#template".into(), "#cache".into()].into(),
             file_name: None,
+            declared_in: Some(("_registry".into(), "variables".into())),
         });
     skeleton
         .returns_mut()

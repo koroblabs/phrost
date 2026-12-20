@@ -118,6 +118,7 @@ pub fn dump_skeleton(
                     crate::RenderKind::Shared => " (shared)",
                     crate::RenderKind::Named => " (named)",
                     crate::RenderKind::Writes => " (writes)",
+                    crate::RenderKind::Declared => " (declared)",
                 },
                 site.class
                     .as_ref()

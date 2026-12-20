@@ -679,6 +679,9 @@ impl Workspace {
                     file_name: array
                         .file_name
                         .map(|named| (named.suffix.into(), named.written, named.named)),
+                    declared_in: array
+                        .declared_in
+                        .map(|declared| (declared.function_suffix.into(), declared.key.into())),
                 });
         }
         // The array arguments a derived key reads the entries of. Into the same set the

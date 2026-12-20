@@ -273,7 +273,15 @@ impl<'v, 'a> Typed<'v, 'a> {
             .render_arrays_of(path)
             .into_iter()
             .filter(|(file, ..)| view.open.contains(*file))
-            .map(|(file, site, rule)| (file, site, rule.prefix.clone()))
+            // A registry's declaration names the variables as the template reads them, with none
+            // of the prefix a render array writes.
+            .map(|(file, site, rule)| {
+                let prefix = match site.kind {
+                    phrost_index::RenderKind::Declared => Box::default(),
+                    _ => rule.prefix.clone(),
+                };
+                (file, site, prefix)
+            })
             .collect();
         Self {
             view,
@@ -442,7 +450,15 @@ impl<'v, 'a> Typed<'v, 'a> {
         if self.reading.is_isolated(at) {
             return TwigOrigin::Unbound;
         }
-        for (file, site, prefix) in &self.sites {
+        // A site handing the value over first, and the registry's declaration only where none does:
+        // the value is what a reader following the variable is after.
+        let declared = |site: &&RenderSite| site.kind == phrost_index::RenderKind::Declared;
+        let ordered = self
+            .sites
+            .iter()
+            .filter(|(_, site, _)| !declared(site))
+            .chain(self.sites.iter().filter(|(_, site, _)| declared(site)));
+        for (file, site, prefix) in ordered {
             let key = format!("{prefix}{name}");
             if site.keys.iter().any(|known| **known == *key) {
                 let view = IndexView::in_file(self.view.skeleton, self.view.open, *file);
@@ -466,7 +482,10 @@ impl<'v, 'a> Typed<'v, 'a> {
         let mut unknown = false;
         for (file, site, prefix) in &self.sites {
             let key = format!("{prefix}{name}");
-            if !site.keys.iter().any(|known| **known == *key) {
+            // A declaration says the variable exists, not what it holds.
+            if site.kind == phrost_index::RenderKind::Declared
+                || !site.keys.iter().any(|known| **known == *key)
+            {
                 continue;
             }
             let view = IndexView::in_file(self.view.skeleton, self.view.open, *file);

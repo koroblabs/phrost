@@ -89,3 +89,46 @@ class Notice
         "#]],
     );
 }
+
+/// A registry's entry declaring a template's variables, inside a function its name marks as the
+/// registry -- and the same shape anywhere else, which is any other array.
+#[test]
+fn a_registry_entry_declares_the_variables_of_the_template_it_names() {
+    check_index(
+        r#"
+//- /src/registry.php
+<?php
+function shop_registry(array $existing): array
+{
+    $items = [
+        'receipt' => ['variables' => ['order' => NULL, 'total' => 0], 'path' => 'templates'],
+        'form_panel' => ['render element' => 'form'],
+        'empty' => ['variables' => []],
+    ];
+    return $items;
+}
+
+function shop_settings(): array
+{
+    return ['receipt' => ['variables' => ['stray' => '']]];
+}
+"#,
+        expect![[r#"
+            state ready
+            file src/registry.php [User]
+              renders receipt at 107 with order, total (declared)
+              function shop_registry @ 2:10-2:23
+              function shop_settings @ 12:10-12:23
+              function shop_registry(array $existing): array
+              function shop_settings(): array
+            catalog
+              [function] shop_registry -> src/registry.php (shop_registry)
+              [function] shop_settings -> src/registry.php (shop_settings)
+            namespaces
+            declared keys
+              [signal] registry -> (names nothing)
+              [signal] settings -> (names nothing)
+            dispatched keys
+        "#]],
+    );
+}

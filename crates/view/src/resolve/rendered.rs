@@ -351,7 +351,9 @@ impl IndexView<'_> {
     ) -> Option<TextRange> {
         let hir = self.current()?.hir();
         match site.kind {
-            phrost_index::RenderKind::Array => Some(self.rendered_element(site.data, name)?.0),
+            phrost_index::RenderKind::Array | phrost_index::RenderKind::Declared => {
+                Some(self.rendered_element(site.data, name)?.0)
+            }
             phrost_index::RenderKind::Writes => Some(self.written_element(site.data, name)?.0),
             phrost_index::RenderKind::Named => Some(Self::named_argument(hir, site.data, name)?.0),
             // The string naming the local, or the variable's name in a call sharing one.
@@ -426,6 +428,8 @@ impl IndexView<'_> {
             phrost_index::RenderKind::Compact => return self.local_value(site.data, name, budget),
             phrost_index::RenderKind::Shared => *Self::arguments_at(hir, site.data)?.get(1)?,
             phrost_index::RenderKind::Array => self.rendered_element(site.data, name)?.1,
+            // A default, which is not what the variable holds -- see the kind.
+            phrost_index::RenderKind::Declared => return None,
             phrost_index::RenderKind::Writes => self.written_element(site.data, name)?.1,
             phrost_index::RenderKind::Named => Self::named_argument(hir, site.data, name)?.1,
         };

@@ -31,7 +31,7 @@
 //! is what makes the length gate do the work here.
 
 use super::templates;
-use crate::rule::{ArrayKeyBinding, PlaceEntry, RenderArray, TemplateFileName};
+use crate::rule::{ArrayKeyBinding, DeclaredVariables, PlaceEntry, RenderArray, TemplateFileName};
 
 /// A name this provider chose. Nothing below the seam knows what it means.
 pub(super) const THEMES: &str = "theme";
@@ -80,6 +80,12 @@ pub(super) static RENDER_ARRAYS: &[RenderArray] = &[RenderArray {
         suffix: SUFFIX,
         written: '-',
         named: '_',
+    }),
+    // `hook_theme()` in a module's or a theme's procedural file. Drupal 11's `#[Hook('theme')]`
+    // method is the same registry and is not read yet: the reference checkout writes none.
+    declared_in: Some(DeclaredVariables {
+        function_suffix: "_theme",
+        key: "variables",
     }),
 }];
 

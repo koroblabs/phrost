@@ -672,6 +672,25 @@ pub struct RenderArray {
     /// `templates/` directories cannot see one that is elsewhere -- 607 template reads on one
     /// project are in files a hook keeps under `src/`.
     pub file_name: Option<TemplateFileName>,
+    /// Where the registry the arrays render from declares each template's variables, when it does.
+    pub declared_in: Option<DeclaredVariables>,
+}
+
+/// A registry declaring the variables of the templates a [`RenderArray`] renders: an array a function
+/// returns, keyed by the template's name, whose entry lists the variables under one key with their
+/// defaults.
+///
+/// Drupal's `hook_theme()`: `'mail_notice' => ['variables' => ['firstName' => '', 'url' => '']]`
+/// says the `mail_notice` template has those two variables whether or not a render array hands them
+/// over -- the registry fills in the default where it does not. The declaration says that a variable
+/// exists and where; what it holds is the render arrays', since a default of `''` or `[]` is a
+/// placeholder far more often than it is the type.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DeclaredVariables {
+    /// What the declaring function's name ends in: `_theme`, for `mymodule_theme()`.
+    pub function_suffix: &'static str,
+    /// The key of a template's entry that lists its variables: `variables`.
+    pub key: &'static str,
 }
 
 /// A template file's name read as the name a render array renders it by: `item-list.html.twig` is

@@ -82,6 +82,25 @@ class Notice
     }
 }
 
+//- /src/registry.php
+<?php
+// The registry a render array renders from, declaring each template's variables with a default:
+// `node` is also handed over, `footnote` only declared. Outside the function the same shape is
+// any other array.
+function app_theme(array $existing): array
+{
+    return [
+        'pdf__cert' => [
+            'variables' => ['node' => NULL, 'footnote' => ''],
+        ],
+    ];
+}
+
+function app_settings(): array
+{
+    return ['pdf__cert' => ['variables' => ['stray' => '']]];
+}
+
 //- /src/Letter.php
 <?php
 namespace App;
@@ -124,6 +143,7 @@ fn world() -> World {
             prefix: "#".into(),
             own: ["#theme".into(), "#cache".into()].into(),
             file_name: Some((".html.twig".into(), '-', '_')),
+            declared_in: Some(("_theme".into(), "variables".into())),
         });
         contracts.add_twig_loader(phrost_index::TwigLoader {
             templates: "template".into(),
@@ -372,6 +392,7 @@ fn a_variable_being_written_is_offered_every_one_in_reach() {
             Variable nodes array<int, Node>
             Variable data array{name: non-falsy-string, count: int}
             Variable signer User
+            Variable footnote ?
             Variable attributes User
         "#]],
     );
@@ -532,4 +553,19 @@ fn an_attribute_nothing_on_the_object_answers_is_missing() {
         lable on App\Node
     "#]]
     .assert_eq(&rendered);
+}
+
+/// The registry's declaration says a variable exists and where: one only it names is found there and
+/// typed by nothing, since a default of `''` is a placeholder; one a render array also hands over is
+/// typed and found where the array is. The same shape outside a declaring function is no declaration.
+#[test]
+fn a_variable_the_registry_declares_is_found_where_it_does() {
+    check(
+        "{{ foot¦note }}{{ no¦de }}{{ str¦ay }}",
+        expect![[r#"
+            7 variable footnote: ? (handed over at 9:45-9:55)
+            19 variable node: Node (handed over at 11:13-11:20)
+            30 variable stray: ? (unbound)
+        "#]],
+    );
 }

@@ -1519,6 +1519,18 @@ so a held template is read once and the watcher refreshes it. 1 741 roots and 74
 (from 1 634 and 672), 400 roots left unbound of 3 113; hover p95 0.83 ms, the slowest 9 ms on a part
 four includes deep.
 
+Measured before any check of undefined variables was considered, and the measurement is the reason
+there is none: of the reference project's 132 own templates, 79 read **783** variables nothing
+binds. 527 of them are one name, `loan`, in the sections a page includes by a name it computes from
+a class constant -- which a `[[twig.context]]` statement in the project's `phrost.toml` turns into
+the page's variables, leaving 119. Most of those were declared where Drupal declares a template's
+variables at all, the `'variables'` entry of `hook_theme()`, which the index now reads as a
+declaration (`RenderKind::Declared`) -- a variable exists and is found there, and holds what the
+render arrays hand over, never the default, which is `''` or `[]` for markup and objects alike. 38
+are left: a view's `data`, a form's `form` (`'render element'`, not read), a preprocess hook's
+writes. Every one of the 783 renders something, so a report of "undefined" there would be wrong
+every time.
+
 ## A Twig filter is declared by a construction in a dependency's body
 
 `new TwigFilter('t', 't')` in an extension's `getFilters()` is the only statement anywhere that the
