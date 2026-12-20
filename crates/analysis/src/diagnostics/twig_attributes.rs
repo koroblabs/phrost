@@ -16,7 +16,12 @@ pub(super) fn missing_attributes(
     path: &std::path::Path,
     text: &str,
 ) -> Vec<Diagnostic> {
-    view.twig_missing_attributes(path, text)
+    worded(view.twig_missing_attributes(path, text))
+}
+
+/// Each attribute nothing answers, as the warning that says so.
+pub(super) fn worded(missing: Vec<phrost_view::twig::TwigMissingAttribute>) -> Vec<Diagnostic> {
+    missing
         .into_iter()
         .filter_map(|missing| {
             let class = phrost_view::display_class_name(missing.class.as_str());

@@ -35,7 +35,15 @@ impl IndexView<'_> {
         if self.skeleton.returns().twig_loaders().is_empty() {
             return Vec::new();
         }
-        let typed = Typed::of(self, path, text);
+        self.twig_missing_attributes_in(&Typed::of(self, path, text), text)
+    }
+
+    /// Every attribute a template already read reads off an object with nothing by that name.
+    pub(super) fn twig_missing_attributes_in(
+        &self,
+        typed: &Typed<'_, '_>,
+        text: &str,
+    ) -> Vec<TwigMissingAttribute> {
         let zero = TextSize::from(0);
         let mut out = Vec::new();
         for (index, chain) in typed.reading().chains.iter().enumerate() {

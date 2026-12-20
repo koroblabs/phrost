@@ -65,7 +65,9 @@ pub use self::{
     open::{OpenFile, OpenSet},
     owners::{Declarer, OwnerCatalog},
     reached::{Reached, Reaches},
-    renders::{RenderArrayRule, RenderKind, RenderSite, SHARED, enclosing_body, written_key},
+    renders::{
+        RenderArrayRule, RenderKind, RenderSite, SHARED, TwigInline, enclosing_body, written_key,
+    },
     returned_paths::{ReturnedKey, ReturnedRow},
     returns::{
         AccessorRule, ArgumentBinding, ArgumentClass, ChainedBranch, ChainedOperandRule,

@@ -132,3 +132,48 @@ function shop_settings(): array
         "#]],
     );
 }
+
+/// Writes into the property a project said holds an inline template's variables, inside a class:
+/// a whole array, an added one and one element. Not a local of that name, not another object's
+/// property, and nothing outside a class.
+#[test]
+fn a_write_into_an_inline_templates_variables_hands_them_over() {
+    check_index(
+        r#"
+//- /src/Notice.php
+<?php
+namespace App;
+
+class Notice
+{
+    protected array $variables = [];
+
+    public function __construct(object $order)
+    {
+        $this->variables = ['number' => $order->number, 'total' => 0];
+        $this->variables += ['extra' => 1];
+        $this->variables['company'] = 'Acme';
+        $variables['local'] = 1;
+        $order->variables['other'] = 2;
+    }
+}
+"#,
+        expect![[r#"
+            state ready
+            file src/Notice.php [User]
+              renders <inline variables> at 155 with number, total in App\Notice
+              renders <inline variables> at 227 with extra in App\Notice
+              renders <inline variables> at 251 with company (element) in App\Notice
+              class App\Notice @ 4:7-4:13
+              App\Notice is class
+              App\Notice::property array $variables  protected  @ 6:21-6:31 (full 6:5-6:37)
+              App\Notice::method __construct(object $order)  public returns no value  @ 8:21-8:32 (full 8:5-15:6)
+            catalog
+              [class] app\notice -> src/Notice.php (App\Notice)
+            namespaces
+              app -> App x1
+            declared keys
+            dispatched keys
+        "#]],
+    );
+}

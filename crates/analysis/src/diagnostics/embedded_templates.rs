@@ -13,26 +13,20 @@ pub(super) struct EmbeddedTemplates;
 
 impl Check for EmbeddedTemplates {
     fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
-        for text in view.embedded_twigs() {
-            for problem in view.twig_problems(&text) {
-                let Some(mut found) = catalog::reported(&problem.used) else {
-                    continue;
-                };
-                let (Ok(start), Ok(end)) = (
-                    phrost_model::TextSize::try_from(problem.range.start),
-                    phrost_model::TextSize::try_from(problem.range.end),
-                ) else {
-                    continue;
-                };
-                found.range = phrost_model::TextRange::new(start, end);
-                out.push(found);
-            }
-            // A template inside a file has no path of its own to be rendered by.
-            out.extend(twig_attributes::missing_attributes(
-                view,
-                std::path::Path::new(""),
-                &text,
-            ));
+        let (problems, missing) = view.embedded_twig_problems();
+        for problem in problems {
+            let Some(mut found) = catalog::reported(&problem.used) else {
+                continue;
+            };
+            let (Ok(start), Ok(end)) = (
+                phrost_model::TextSize::try_from(problem.range.start),
+                phrost_model::TextSize::try_from(problem.range.end),
+            ) else {
+                continue;
+            };
+            found.range = phrost_model::TextRange::new(start, end);
+            out.push(found);
         }
+        out.extend(twig_attributes::worded(missing));
     }
 }

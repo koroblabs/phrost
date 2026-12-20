@@ -56,6 +56,9 @@ pub enum RenderKind {
     /// where, and nothing about what it holds -- a default of `''` is a placeholder for markup, an
     /// object, anything -- so a reader of values skips it.
     Declared,
+    /// One element write into a property holding a template's variables, beginning at `data`:
+    /// `$this->variables['company'] = $name;`, whose key is the variable and whose value it holds.
+    Element,
     /// Element writes on the local an assignment beginning at `data` writes the template's name
     /// into: `$build['#theme'] = 'x'; $build['#data'] = ...;`, each key's value the last whole write
     /// of it in the same body.
@@ -91,6 +94,26 @@ impl RenderArrayRule {
 /// The name a site handing every template its variables is filed under.
 pub const SHARED: &str = "*";
 
+/// A template a class keeps in a property, rendered with the keys of another property as its
+/// variables -- as the project stated it, since the call connecting the two is a base class's.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TwigInline {
+    /// The class, fully qualified without the leading separator; every class below it is covered.
+    pub class: Box<str>,
+    /// The property holding the template.
+    pub template: Box<str>,
+    /// The property whose keys are the template's variables.
+    pub variables: Box<str>,
+}
+
+impl TwigInline {
+    /// The name the writes into a class's variables are filed under: no template is called this,
+    /// since no loader names one with a `<` in it.
+    pub fn filed_as(&self) -> String {
+        format!("<inline {}>", self.variables)
+    }
+}
+
 impl ProjectSkeleton {
     /// Every call in `hir` that renders a template a framework's rule names, with a literal name
     /// and a literal array of variables -- or with none, inside a class, which may be what the
@@ -102,13 +125,20 @@ impl ProjectSkeleton {
         hir: &FileHir,
     ) -> Box<[RenderSite]> {
         let rules = returns.rendered_templates();
-        if rules.is_empty() && returns.render_arrays().is_empty() {
+        if rules.is_empty()
+            && returns.render_arrays().is_empty()
+            && returns.twig_inlines().is_empty()
+        {
             return Box::default();
         }
         let mut found = Vec::new();
         let registries = Self::declaring_functions(returns, hir);
         for (_, expr) in hir.expressions() {
             if let Some(site) = Self::declared_site(hir, &registries, expr) {
+                found.push(site);
+                continue;
+            }
+            if let Some(site) = Self::inline_variables_site(returns, scope, hir, expr) {
                 found.push(site);
                 continue;
             }
@@ -419,6 +449,96 @@ impl ProjectSkeleton {
             keys,
             kind: RenderKind::Declared,
             class: None,
+            inherits: false,
+        })
+    }
+
+    /// A write into the property a project said holds an inline template's variables, inside a
+    /// class: `$this->variables = [...]` and `+= [...]` hand over the literal's keys, and
+    /// `$this->variables['key'] = ...` the one key. Which class's template it reaches is the view's
+    /// to say, from the class the write is in.
+    fn inline_variables_site(
+        returns: &ReturnContracts,
+        scope: &FileScope,
+        hir: &FileHir,
+        expr: &ExprData,
+    ) -> Option<RenderSite> {
+        let inlines = returns.twig_inlines();
+        if inlines.is_empty() {
+            return None;
+        }
+        let (target, value, range) = match expr {
+            ExprData::Assign {
+                operator: phrost_hir::body::AssignOp::Plain,
+                target,
+                value,
+                range,
+                ..
+            } => (*target, *value, *range),
+            ExprData::CompoundAssign {
+                target,
+                value: Some(value),
+                arithmetic: Some(phrost_hir::body::ArithmeticOp::Add),
+                range,
+                ..
+            } => (*target, *value, *range),
+            _ => return None,
+        };
+        // The property written, and the key when one element of it is.
+        let (property, key) = match hir.expr(target) {
+            ExprData::Index {
+                base,
+                key: Some(key),
+                ..
+            } if matches!(expr, ExprData::Assign { .. }) => (*base, Some(key)),
+            _ => (target, None),
+        };
+        let ExprData::PropertyAccess {
+            receiver,
+            name: Some(name),
+            ..
+        } = hir.expr(property)
+        else {
+            return None;
+        };
+        if !matches!(hir.expr(*receiver), ExprData::Variable { name, .. } if name.as_str() == "this")
+        {
+            return None;
+        }
+        let inline = inlines
+            .iter()
+            .find(|inline| *inline.variables == *name.as_str())?;
+        let class = Self::enclosing_class(scope, hir, range.start())?;
+        let (data, keys, kind) = match key {
+            Some(key) => (
+                range.start(),
+                Box::new([Box::from(key.as_str())]) as Box<[Box<str>]>,
+                RenderKind::Element,
+            ),
+            None => {
+                let ExprData::ArrayLiteral { elements, range } = hir.expr(value) else {
+                    return None;
+                };
+                let keys = hir
+                    .expr_list(*elements)
+                    .iter()
+                    .filter_map(|&element| match hir.expr(element) {
+                        ExprData::ArrayElement {
+                            kind: ArrayElementKind::LiteralKey { name, .. },
+                            ..
+                        } => Some(name.as_str().into()),
+                        _ => None,
+                    })
+                    .collect::<Box<[Box<str>]>>();
+                (range.start(), keys, RenderKind::Array)
+            }
+        };
+        (!keys.is_empty()).then(|| RenderSite {
+            template: inline.filed_as().into(),
+            data,
+            keys,
+            kind,
+            class: Some(class),
             inherits: false,
         })
     }

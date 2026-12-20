@@ -254,6 +254,14 @@ impl Workspace {
                 .returns_mut()
                 .add_twig_context(&context.templates, &context.from);
         }
+        // Which property of which classes holds a `<<<TWIG` template, and which holds its variables.
+        for inline in config.twig.inline.into_iter().flatten() {
+            self.skeleton.returns_mut().add_twig_inline(
+                &inline.class,
+                &inline.template,
+                &inline.variables,
+            );
+        }
         for argument in config.catalog.argument.into_iter().flatten() {
             self.skeleton.returns_mut().bind_argument(
                 &argument.class,

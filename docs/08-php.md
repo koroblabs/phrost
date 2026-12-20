@@ -1548,6 +1548,20 @@ the probe correctly, because Twig found the same filter in the larger text; only
 lines each template keeps told the two apart. Over the 55 real ones: no finding, and a misspelt
 filter put in one by hand reported at its line.
 
+What its variables are, the heredoc cannot say: the reference project's base class renders
+`['#type' => 'inline_template', '#template' => $this->template, '#context' => $this->variables]`
+through a method, and the keys of `variables` are written in the base constructor and in a dozen
+subclasses' own (`$this->variables['company'] = ...`). So the project states the two properties
+once, `[[twig.inline]] class / template / variables`, and every write into the second inside a class
+is filed as a render site -- a whole array, `+=` an array, one element (`RenderKind::Element`) --
+with the class it is in; a template sees the writes of its own class and every class above it, not a
+sibling's. The files holding those writes are lowered beside an open buffer **and beside a closed
+one read for a project-wide pass**, which the first cut forgot: the open file then warned about an
+attribute the closed one could not type, `open == closed` broken by a feature that only added
+answers. Measured on that project with the statement in place: every variable of the 55 templates
+typed from the base constructor (`loanNumber: int`, `applicationUrl: Url`), goto landing on the key,
+and no finding until one was written by hand (`applicationUrl.toStrin`).
+
 ## A Twig filter is declared by a construction in a dependency's body
 
 `new TwigFilter('t', 't')` in an extension's `getFilters()` is the only statement anywhere that the

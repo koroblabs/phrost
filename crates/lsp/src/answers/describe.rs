@@ -27,19 +27,16 @@ impl Backend {
 
         // A template written in a `<<<TWIG` heredoc, read as one.
         let view = workspace.view(file);
-        if let Some(template) = view.embedded_twig_at(offset) {
-            let path = workspace.path_of(file);
-            return Ok(view
-                .twig_symbol_at(path, &template, usize::from(offset))
-                .and_then(|found| {
-                    Some(Hover {
-                        contents: HoverContents::Markup(MarkupContent {
-                            kind: MarkupKind::Markdown,
-                            value: super::twig::describe(&workspace, &view, &found),
-                        }),
-                        range: Some(super::twig::span_of(&text, &index, &found)?),
-                    })
-                }));
+        if view.embedded_twig_at(offset).is_some() {
+            return Ok(view.embedded_twig_symbol_at(offset).and_then(|found| {
+                Some(Hover {
+                    contents: HoverContents::Markup(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: super::twig::describe(&workspace, &view, &found),
+                    }),
+                    range: Some(super::twig::span_of(&text, &index, &found)?),
+                })
+            }));
         }
 
         Ok(hover(&view, offset).map(|info| Hover {
@@ -73,14 +70,10 @@ impl Backend {
         let offset = convert::offset_of(&text, &index, position.position);
         // What a template written in a `<<<TWIG` heredoc can read where the cursor is.
         let view = workspace.view(file);
-        if let Some(template) = view.embedded_twig_at(offset) {
-            let path = workspace.path_of(file);
-            let Some((replaced, items)) = view.twig_completions(
-                path,
-                &template,
-                usize::from(offset),
-                super::configuration::CONFIGURED_KEYS,
-            ) else {
+        if view.embedded_twig_at(offset).is_some() {
+            let Some((replaced, items)) =
+                view.embedded_twig_completions(offset, super::configuration::CONFIGURED_KEYS)
+            else {
                 return Ok(None);
             };
             let replace = convert::range_of(

@@ -35,6 +35,13 @@
 //! [[twig.context]]
 //! templates = "@mine/sections/**"
 //! from = "@mine/page.html.twig"
+//!
+//! # A `<<<TWIG` heredoc a class keeps in a property, and the property whose keys are its
+//! # variables -- written to by the class and every class above it.
+//! [[twig.inline]]
+//! class = 'App\Mail\Notice'
+//! template = "template"
+//! variables = "variables"
 //! ```
 //!
 //! Paths are relative to the project root and matched by prefix, so naming a directory covers
@@ -130,6 +137,27 @@ pub struct ProjectConfig {
 pub struct TwigConfig {
     /// Templates included by a name the page computes, and the page whose variables they see.
     pub context: Option<Vec<TwigContext>>,
+    /// Classes keeping a template in a property, and where its variables are written.
+    pub inline: Option<Vec<TwigInline>>,
+}
+
+/// A template a class keeps in a property as a `<<<TWIG` heredoc, rendered with what another
+/// property holds.
+///
+/// `protected string $template = <<<TWIG ... TWIG;` rendered as
+/// `['#type' => 'inline_template', '#template' => $this->template, '#context' => $this->variables]`:
+/// the heredoc says it is Twig, and nothing in it says that `variables` is where its variables come
+/// from -- the call that connects the two is in a base class, through a method.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct TwigInline {
+    /// The class, fully qualified; every class below it is covered.
+    pub class: String,
+    /// The property holding the template.
+    pub template: String,
+    /// The property whose keys are the template's variables: `$this->variables = [...]`,
+    /// `$this->variables += [...]` and `$this->variables['key'] = ...` in the class and above it.
+    pub variables: String,
 }
 
 /// Templates whose variables are another template's.
@@ -354,6 +382,7 @@ impl ProjectConfig {
             },
             twig: TwigConfig {
                 context: over.twig.context.or(self.twig.context),
+                inline: over.twig.inline.or(self.twig.inline),
             },
         }
     }
@@ -433,6 +462,25 @@ mod tests {
         let (config, _) =
             ProjectConfig::resolve(fixture.root(), Some(&json!({ "twig": { "context": [] } })));
         assert_eq!(config.twig.context, Some(Vec::new()));
+    }
+
+    /// The shape a project writes to say which property of which classes keeps a `<<<TWIG`
+    /// template, and which holds its variables.
+    #[test]
+    fn a_twig_inline_names_the_class_and_its_two_properties() {
+        let fixture = MaterializedFixture::parse(
+            "//- /phrost.toml\n[[twig.inline]]\nclass = 'App\\Mail\\Notice'\ntemplate = \"template\"\nvariables = \"variables\"\n",
+        );
+        let (config, reasons) = ProjectConfig::resolve(fixture.root(), None);
+        assert_eq!(reasons, Vec::<String>::new());
+        assert_eq!(
+            config.twig.inline,
+            Some(vec![TwigInline {
+                class: "App\\Mail\\Notice".to_owned(),
+                template: "template".to_owned(),
+                variables: "variables".to_owned(),
+            }])
+        );
     }
 
     #[test]

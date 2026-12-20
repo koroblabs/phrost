@@ -248,6 +248,8 @@ pub struct ReturnContracts {
     twig_loaders: Vec<crate::configuration::TwigLoader>,
     /// Templates whose variables are another's, as a project stated it: `(templates, from)`.
     twig_contexts: Vec<(Box<str>, Box<str>)>,
+    /// Templates classes keep in a property, as a project stated them.
+    twig_inlines: Vec<crate::renders::TwigInline>,
     /// Classes whose construction in a kept method declares a key, with the catalog it is of.
     constructed_entries: Vec<(Box<str>, Box<str>)>,
     /// The methods those constructions are read from.

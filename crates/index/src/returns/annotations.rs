@@ -134,6 +134,24 @@ impl ReturnContracts {
         }
     }
 
+    /// Records that a class below `class` keeps a Twig template in the property `template`, rendered
+    /// with the keys of the property `variables` as its variables.
+    pub fn add_twig_inline(&mut self, class: &str, template: &str, variables: &str) {
+        let inline = crate::renders::TwigInline {
+            class: class.trim_start_matches('\\').into(),
+            template: template.into(),
+            variables: variables.into(),
+        };
+        if !self.twig_inlines.contains(&inline) {
+            self.twig_inlines.push(inline);
+        }
+    }
+
+    /// Every such statement.
+    pub fn twig_inlines(&self) -> &[crate::renders::TwigInline] {
+        &self.twig_inlines
+    }
+
     /// Every such statement, as `(templates, from)`.
     pub fn twig_contexts(&self) -> &[(Box<str>, Box<str>)] {
         &self.twig_contexts

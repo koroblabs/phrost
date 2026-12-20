@@ -91,6 +91,25 @@ impl Workspace {
             .filter(|&file| self.is_template(self.vfs.path(file)))
             .flat_map(|file| self.renderers_through(file))
             .collect();
+        // And for a PHP buffer keeping a template in a `<<<TWIG` heredoc, the files whose writes
+        // hand it its variables -- the class's and the ones above it, as the project's
+        // `[[twig.inline]]` says. Nothing at all where the project said nothing.
+        if !self.skeleton.returns().twig_inlines().is_empty() {
+            let open_php: Vec<FileId> = self
+                .vfs
+                .files()
+                .filter(|&file| self.vfs.open_document(file).is_some())
+                .filter(|&file| !self.is_template(self.vfs.path(file)))
+                .collect();
+            for file in open_php {
+                needed.extend(
+                    self.view(file)
+                        .embedded_twig_writers()
+                        .into_iter()
+                        .filter(|&writer| writer != file),
+                );
+            }
+        }
         // And for a template held as text -- a Twig buffer, which has no `FileId` of its own -- the
         // templates including it, held as text beside it, and what renders each: its variables
         // are read out of the arrays rendering it and out of what the templates including it hand
@@ -202,7 +221,7 @@ impl Workspace {
 
     /// The editor's buffer when it has one, or the file on disk -- a template read as PHP, as
     /// every reader of one does.
-    fn renderer_text(&self, file: FileId) -> Option<Arc<str>> {
+    pub(super) fn renderer_text(&self, file: FileId) -> Option<Arc<str>> {
         if let Some(document) = self.vfs.open_document(file) {
             return Some(document.source().shared_text());
         }

@@ -164,6 +164,7 @@ impl ReturnContracts {
             config_references,
             twig_loaders,
             twig_contexts,
+            twig_inlines,
             constructed_entries,
             construction_methods,
             twig_callables,
@@ -186,7 +187,7 @@ impl ReturnContracts {
             tables: _,
             kinds: _,
         } = self;
-        let rules: [&dyn fmt::Debug; 52] = [
+        let rules: [&dyn fmt::Debug; 53] = [
             unproduced,
             from_argument,
             from_function_argument,
@@ -234,6 +235,7 @@ impl ReturnContracts {
             config_references,
             twig_loaders,
             twig_contexts,
+            twig_inlines,
             constructed_entries,
             construction_methods,
             twig_callables,

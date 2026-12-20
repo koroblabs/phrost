@@ -252,6 +252,20 @@ impl Workspace {
             None => text,
         };
         scratch.open(file, text);
+        // And a `<<<TWIG` template the file keeps, with the files whose writes hand it its
+        // variables -- what an open buffer gets beside it, so a closed file says the same.
+        if !self.skeleton.returns().twig_inlines().is_empty() {
+            let writers =
+                IndexView::in_file(&self.skeleton, &scratch, file).embedded_twig_writers();
+            for writer in writers {
+                if writer != file
+                    && !scratch.contains(writer)
+                    && let Some(text) = self.renderer_text(writer)
+                {
+                    scratch.open(writer, text);
+                }
+            }
+        }
         question(&IndexView::in_file(&self.skeleton, &scratch, file))
     }
 

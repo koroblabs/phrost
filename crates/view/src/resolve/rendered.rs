@@ -342,6 +342,28 @@ impl IndexView<'_> {
             .map(|(_, key, value)| (key, value))
     }
 
+    /// The element write beginning at `data` when it writes key `name`: where the key is written,
+    /// and the value. `$this->variables['company'] = $name;`.
+    fn element_write(&self, data: TextSize, name: &str) -> Option<(TextRange, ExprId)> {
+        let hir = self.current()?.hir();
+        hir.expressions().find_map(|(_, expr)| match expr {
+            ExprData::Assign {
+                target,
+                value,
+                range,
+                ..
+            } if range.start() == data => match hir.expr(*target) {
+                ExprData::Index {
+                    index: Some(index),
+                    key: Some(key),
+                    ..
+                } if key.as_str() == name => Some((hir.expr(*index).range(), *value)),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
     /// Where the call names `name` in this view's file: the array's key, or the string `compact()`
     /// was handed.
     pub(crate) fn rendered_key(
@@ -355,6 +377,7 @@ impl IndexView<'_> {
                 Some(self.rendered_element(site.data, name)?.0)
             }
             phrost_index::RenderKind::Writes => Some(self.written_element(site.data, name)?.0),
+            phrost_index::RenderKind::Element => Some(self.element_write(site.data, name)?.0),
             phrost_index::RenderKind::Named => Some(Self::named_argument(hir, site.data, name)?.0),
             // The string naming the local, or the variable's name in a call sharing one.
             phrost_index::RenderKind::Compact | phrost_index::RenderKind::Shared => {
@@ -431,6 +454,7 @@ impl IndexView<'_> {
             // A default, which is not what the variable holds -- see the kind.
             phrost_index::RenderKind::Declared => return None,
             phrost_index::RenderKind::Writes => self.written_element(site.data, name)?.1,
+            phrost_index::RenderKind::Element => self.element_write(site.data, name)?.1,
             phrost_index::RenderKind::Named => Self::named_argument(hir, site.data, name)?.1,
         };
         let at = hir.expr(value).range().start();

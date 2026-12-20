@@ -287,6 +287,10 @@ pub(crate) fn configured(root: &str) -> ProjectSkeleton {
     skeleton
         .returns_mut()
         .bind_shared_template_data("App\\Shared", "share", Some("shared"));
+    // And a property a project said holds an inline template's variables.
+    skeleton
+        .returns_mut()
+        .add_twig_inline("App\\Notice", "template", "variables");
     // And a call naming the class a callee's bound closures run as, for the same reason.
     skeleton
         .returns_mut()

@@ -99,7 +99,16 @@ pub enum TwigCandidateKind {
 impl IndexView<'_> {
     /// What the name at `offset` in the template at `path` is.
     pub fn twig_symbol_at(&self, path: &Path, text: &str, offset: usize) -> Option<TwigSymbol> {
-        let typed = Typed::of(self, path, text);
+        self.twig_symbol_in(&Typed::of(self, path, text), offset)
+    }
+
+    /// What the name at `offset` in a template already read is.
+    pub(super) fn twig_symbol_in(
+        &self,
+        typed: &Typed<'_, '_>,
+        offset: usize,
+    ) -> Option<TwigSymbol> {
+        let text = typed.text;
         if let Some(called) = typed.reading.called_at(offset) {
             let kind = super::TwigCallableKind::of(called.kind);
             // `same as` is one test with two words, however they are spaced.
@@ -168,7 +177,16 @@ impl IndexView<'_> {
         offset: usize,
         limit: usize,
     ) -> Option<(Range<usize>, Vec<TwigCandidate>)> {
-        let typed = Typed::of(self, path, text);
+        self.twig_completions_in(&Typed::of(self, path, text), offset, limit)
+    }
+
+    /// What could be written at `offset` in a template already read.
+    pub(super) fn twig_completions_in(
+        &self,
+        typed: &Typed<'_, '_>,
+        offset: usize,
+        limit: usize,
+    ) -> Option<(Range<usize>, Vec<TwigCandidate>)> {
         // A filter being written: every filter an extension declares.
         if let Some(called) = typed.reading.called_at(offset)
             && called.kind == phrost_twig::CalledKind::Filter
@@ -604,6 +622,14 @@ impl<'v, 'a> Typed<'v, 'a> {
     }
 
     /// What a chain holds after its first `steps` steps.
+    /// The same template, with its variables handed over by `sites` rather than by what renders the
+    /// file it was read from: a template a class keeps in a property, whose variables are that
+    /// class's writes.
+    pub(super) fn with_sites(mut self, sites: Vec<(FileId, &'a RenderSite, Box<str>)>) -> Self {
+        self.sites = sites;
+        self
+    }
+
     pub(super) fn reading(&self) -> &Reading {
         &self.reading
     }

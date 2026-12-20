@@ -102,9 +102,9 @@ impl Backend {
 
         // Inside a `<<<TWIG` heredoc the text is a template, and only a template's reading of it
         // means anything -- the PHP tree sees one string.
-        if let Some(template) = view.embedded_twig_at(offset) {
+        if view.embedded_twig_at(offset).is_some() {
             let path = workspace.path_of(file);
-            let Some(found) = view.twig_symbol_at(path, &template, usize::from(offset)) else {
+            let Some(found) = view.embedded_twig_symbol_at(offset) else {
                 return Ok(None);
             };
             let clicked = super::twig::span_of(&text, &index, &found);
