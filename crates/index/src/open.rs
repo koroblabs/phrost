@@ -42,7 +42,7 @@ impl OpenFile {
         let text: Arc<str> = text.into();
         // With bodies: this is the one file the user is looking at, and everything about a local
         // variable, a call site, or a member access site is inside one.
-        let lowered = phrost_lower::lower_text_with_bodies(interner, file, &text, attributes);
+        let lowered = phrost_lower::lower_buffer(interner, file, &text, attributes);
         let scope = FileScope::build(interner, &lowered.hir);
 
         Self {

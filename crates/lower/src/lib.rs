@@ -122,11 +122,37 @@ pub fn lower_file(
 
 /// The same, plus every function-like's statement body.
 ///
-/// For open buffers only. Bodies are an order of magnitude larger than the declarations they belong
-/// to, and no cross-file question reads one: where a class is declared and what members it has are
-/// the same answers whether or not anybody looked inside a method. Indexing the project with this
-/// would multiply the work by the size of the code for facts nothing consults.
+/// For project code and open buffers, never for vendor or stubs. Bodies are an order of magnitude
+/// larger than the declarations they belong to, and most cross-file questions never read one; the
+/// project's own files are lowered with them anyway because a class declared inside a body -- `new
+/// class { ... }` -- exists nowhere else. The bodies are dropped with the HIR once the file is
+/// claimed.
+///
+/// The errors are what the parser could not read and nothing more, as for [`lower_text`]: project
+/// code is indexed through here, and nobody is shown an indexed file's errors. A buffer somebody
+/// reads goes through [`lower_buffer`], which works out the rest.
 pub fn lower_text_with_bodies(
+    interner: &mut Interner,
+    file: FileId,
+    text: &str,
+    attributes: &KeyedAttributes,
+) -> LoweredFile {
+    let session = ParseSession::new();
+    let parsed = session.parse(text);
+    LoweredFile {
+        hir: lowerer::Lowerer::new(interner, file, &parsed, attributes)
+            .with_bodies()
+            .run(),
+        errors: parsed.parse_errors(),
+    }
+}
+
+/// [`lower_text_with_bodies`] for a buffer somebody has open, with every error the file has --
+/// what PHP refuses of a tree that parsed as well as what did not parse.
+///
+/// Its own entry point because the refusals are a walk of the whole tree, and indexing 1 987 user
+/// files with bodies paid for it on every one of them to throw the answer away.
+pub fn lower_buffer(
     interner: &mut Interner,
     file: FileId,
     text: &str,
