@@ -127,7 +127,10 @@ pub(crate) enum NamePlace {
     /// names a trait and resolves relatively. Writing the qualified path an import wants produces
     /// `Ed\\Ed\\Timestamps` inside `namespace Ed`.
     UseTrait,
-    /// A type position, an operand. A name and nothing else.
+    /// After `instanceof`, where a class-like name stands and no value -- `null` there is a fatal
+    /// error, so the words that fill [`Self::Anywhere`] are not offered.
+    Instanceof,
+    /// An operand, where an expression goes: a name, or one of the words that are values.
     Anywhere,
 }
 
@@ -158,6 +161,9 @@ impl NamePlace {
         }
         if ends_with_keyword(trimmed, "new") {
             return Self::New;
+        }
+        if ends_with_keyword(trimmed, "instanceof") {
+            return Self::Instanceof;
         }
         // The declaration being written, read off the line the cursor is on. A class header is one
         // line in every style PHP is written in, and the keyword that opened it is what decides
@@ -246,7 +252,7 @@ impl NamePlace {
             Self::Type(TypePlace::EnumBacking) => phrost_view::NameKinds::Nothing,
             // A trait is not a type -- nothing is an instance of one -- and a function or a
             // constant is not a name that can stand here at all.
-            Self::Type(_) => phrost_view::NameKinds::TypeName,
+            Self::Type(_) | Self::Instanceof => phrost_view::NameKinds::TypeName,
             Self::Argument | Self::Statement | Self::Anywhere => phrost_view::NameKinds::Any,
         }
     }

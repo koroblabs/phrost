@@ -33,6 +33,8 @@ class Service
             - strict: [variable]  bool  insert `strict: `
             - stage: [variable]  ?string  insert `stage: `
             - Service [class]  Service
+            - self [keyword]
+            - static [keyword]
             - ... and the client must ask again
             - accepting the first leaves `$repo->find(1, strict: `
         "#]],
@@ -64,6 +66,8 @@ class Service
             after a named argument
             - stage: [variable]  ?string  insert `stage: `
             - Service [class]  Service
+            - self [keyword]
+            - static [keyword]
             - ... and the client must ask again
             - accepting the first leaves `$repo->find(1, strict: true, stage: `
         "#]],
@@ -93,6 +97,7 @@ class Service
         expect![[r#"
             at the first argument
             - id: [variable]  int  insert `id: `
+            - isset [keyword]
             - ... and the client must ask again
             - accepting the first leaves `$repo->find(id: `
         "#]],

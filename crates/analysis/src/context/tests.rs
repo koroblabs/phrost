@@ -346,8 +346,11 @@ fn what_stands_before_a_name_says_what_else_may_go_there() {
     ] {
         assert_eq!(place(source), NamePlace::Statement, "{source}");
     }
-    for source in ["<?php find(1 + Re|", "<?php $x instanceof Re|"] {
+    for source in ["<?php find(1 + Re|", "<?php $x = Re|"] {
         assert_eq!(place(source), NamePlace::Anywhere, "{source}");
+    }
+    for source in ["<?php $x instanceof Re|", "<?php $x InstanceOf Re|"] {
+        assert_eq!(place(source), NamePlace::Instanceof, "{source}");
     }
 }
 

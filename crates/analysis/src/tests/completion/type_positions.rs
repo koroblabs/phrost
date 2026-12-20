@@ -182,6 +182,7 @@ class Repo
         expect![[r#"
             a ternary's else
             - Stage [class]  App\Stage
+            - static [keyword]
             - ... and the client must ask again
             - accepting the first leaves `return $flag ? 1 : Stage;`
         "#]],

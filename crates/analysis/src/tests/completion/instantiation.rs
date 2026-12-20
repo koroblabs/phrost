@@ -102,6 +102,9 @@ class ZzCaller
             - Repo [class]  App\Repo
             - ZzCaller [class]  App\ZzCaller
             - AaaWidget [class]  Acme\AaaWidget  + `use Acme\AaaWidget;` at 2:15-2:15
+            - self [keyword]
+            - static [keyword]
+            - class [keyword]
             - accepting the first leaves `new Repo`
         "#]],
     );

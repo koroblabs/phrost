@@ -510,16 +510,50 @@ pub fn completions(view: &IndexView<'_>, offset: TextSize) -> CompletionList {
             // Ahead of the names, because at either place the shorter list is the more specific
             // answer: the callee has five parameters and PHP has thirty-odd keywords, where a
             // one-letter prefix matches a thousand class names.
+            let relative = keywords::Relative {
+                in_class: view.enclosing_class(offset).is_some(),
+                has_parent: view.parent_class(offset).is_some(),
+            };
+            // Behind the names: `self`, `new` and `isset` are five letters or fewer and typed whole
+            // as readily as picked, where a class name is what a list is for. The values go first
+            // instead, once a letter is typed -- see `keywords::value_keywords`.
+            let mut last = Vec::new();
             let first = match place {
-                NamePlace::Argument => named_arguments(view, offset, prefix),
+                NamePlace::Argument => {
+                    let mut first = named_arguments(view, offset, prefix);
+                    first.extend(keywords::value_keywords(prefix));
+                    last = keywords::expression_keywords(prefix, relative);
+                    first
+                }
+                NamePlace::Anywhere => {
+                    last = keywords::expression_keywords(prefix, relative);
+                    keywords::value_keywords(prefix)
+                }
                 // A statement may start in a class body too, and there a bare word is nearly always
                 // the beginning of a member declaration -- so the methods the supertypes left to
                 // write go ahead of even the keywords. Outside a class body this costs a range
-                // lookup and returns nothing.
+                // lookup and returns nothing. `parent::__construct()` and `self::$cache = []` start
+                // statements too, so the relative names follow -- `static` is a keyword already.
                 NamePlace::Statement => {
                     let mut first = overrides(view, offset, prefix);
                     first.extend(keywords(prefix));
+                    if !prefix.is_empty() {
+                        last = keywords::relative_keywords(prefix, relative)
+                            .into_iter()
+                            .filter(|item| item.label != "static")
+                            .collect();
+                    }
                     first
+                }
+                // `new self()`, `new static()` and `new class { ... }`, which no catalog holds.
+                NamePlace::New => {
+                    last = keywords::relative_keywords(prefix, relative);
+                    last.extend(
+                        keywords(prefix)
+                            .into_iter()
+                            .filter(|item| item.label == "class"),
+                    );
+                    Vec::new()
                 }
                 // The words PHP allows where a type goes, which no other place offers and this
                 // one is mostly made of: `string` and `int` are typed far more often than any
@@ -538,14 +572,14 @@ pub fn completions(view: &IndexView<'_>, offset: TextSize) -> CompletionList {
                     }
                     first
                 }
-                NamePlace::New
-                | NamePlace::Anywhere
+                NamePlace::Instanceof
                 | NamePlace::Implements
                 | NamePlace::Extends { .. }
                 | NamePlace::UseTrait
                 | NamePlace::Attribute => Vec::new(),
             };
             list.items.splice(0..0, first);
+            list.items.extend(last);
             list
         }
         // The same keyword, two languages. A `use` in a class body names a trait, and the class the
