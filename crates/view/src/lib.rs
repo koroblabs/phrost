@@ -85,6 +85,7 @@ mod locals;
 mod location;
 mod merged_records;
 pub mod missing_method;
+pub mod missing_property;
 mod named_arguments;
 mod names;
 mod namespace_paths;

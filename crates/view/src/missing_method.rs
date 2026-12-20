@@ -50,6 +50,12 @@ pub struct MissingMethod {
     pub parameters: Vec<String>,
 }
 
+/// A native type as a declaration would write it, with the `?` kept apart.
+pub(crate) struct WrittenHint {
+    pub(crate) ty: String,
+    pub(crate) nullable: bool,
+}
+
 impl IndexView<'_> {
     /// The method `access` reaches for, when it is a call to a method the project's own class does
     /// not declare. `None` for anything else -- see the module docs.
@@ -60,26 +66,11 @@ impl IndexView<'_> {
         if access.kind != MemberKind::Method || access.named {
             return None;
         }
-        if !matches!(
-            self.class_kind(class.as_str())?,
-            ClassKind::Class | ClassKind::Enum
-        ) {
-            return None;
-        }
-        let location = self.class_location(class.as_str())?;
-        let file = self.skeleton.file(location.file)?;
-        if !matches!(file.origin(), SourceOrigin::User) {
-            return None;
-        }
-        let last_member = file
-            .classes()
+        let (location, members) =
+            self.editable_class(class, &[ClassKind::Class, ClassKind::Enum])?;
+        let last_member = members
             .iter()
-            .find(|declared| declared.fqn() == &location.fqn)?
-            .members()
-            .iter()
-            .filter(|member| !member.from_docblock)
-            .filter(|member| location.full_range.contains_range(member.full_range))
-            .map(|member| member.full_range)
+            .map(|(_, range)| *range)
             .max_by_key(|range| range.end());
 
         let open = self.current()?;
@@ -186,9 +177,54 @@ impl IndexView<'_> {
         argument: &phrost_body::ArgumentSite,
         class: &Name,
     ) -> Option<String> {
-        let at = argument.range.start();
         let path = phrost_body::value_path_of(hir, argument.value)?;
-        let held = self.resolve_path(at, hir, &path, crate::view::FOLLOW_LIMIT)?;
+        let hint = self.hint_of_value(hir, argument.range.start(), &path, class)?;
+        Some(match hint.nullable {
+            true => format!("?{}", hint.ty),
+            false => hint.ty,
+        })
+    }
+
+    /// A project's own class of one of `kinds`, with its own members' kinds and whole ranges in its
+    /// file -- what a declaration added to it is placed among. `None` for a dependency's class, or
+    /// one of another kind.
+    pub(crate) fn editable_class(
+        &self,
+        class: &Name,
+        kinds: &[ClassKind],
+    ) -> Option<(crate::SymbolLocation, Vec<(MemberKind, TextRange)>)> {
+        if !kinds.contains(&self.class_kind(class.as_str())?) {
+            return None;
+        }
+        let location = self.class_location(class.as_str())?;
+        let file = self.skeleton.file(location.file)?;
+        if !matches!(file.origin(), SourceOrigin::User) {
+            return None;
+        }
+        let members = file
+            .classes()
+            .iter()
+            .find(|declared| declared.fqn() == &location.fqn)?
+            .members()
+            .iter()
+            .filter(|member| !member.from_docblock)
+            .filter(|member| location.full_range.contains_range(member.full_range))
+            .map(|member| (member.kind, member.full_range))
+            .collect();
+        Some((location, members))
+    }
+
+    /// The native type a declaration in `class`'s file can state for the value `path` holds at
+    /// `at`: a single class or one scalar kind, and whether null can arrive besides. `None` for
+    /// anything wider -- see the module docs.
+    pub(crate) fn hint_of_value(
+        &self,
+        hir: &phrost_hir::FileHir,
+        at: TextSize,
+        path: &phrost_body::ValuePath,
+        class: &Name,
+    ) -> Option<WrittenHint> {
+        let held = self.resolve_path(at, hir, path, crate::view::FOLLOW_LIMIT)?;
         let nullable = self.null_reach_of(hir, &held) != SentinelReach::Impossible;
         let held = match nullable {
             true => self.without_null(held)?,
@@ -218,9 +254,9 @@ impl IndexView<'_> {
         if crate::is_anonymous_class_name(&written) {
             return None;
         }
-        Some(match nullable {
-            true => format!("?{written}"),
-            false => written,
+        Some(WrittenHint {
+            ty: written,
+            nullable,
         })
     }
 

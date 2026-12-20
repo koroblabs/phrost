@@ -50,15 +50,8 @@ impl Offer for AddMissingMethod {
                 continue;
             }
             let here = Some(method.file) == view.current_file_id();
-            let text: std::sync::Arc<str> = match here {
-                true => match view.current_text() {
-                    Some(text) => text.into(),
-                    None => continue,
-                },
-                false => match sites.other_files().and_then(|read| (read.0)(method.file)) {
-                    Some(text) => text,
-                    None => continue,
-                },
+            let Some(text) = Self::text_of(sites, method.file) else {
+                continue;
             };
             let Some(edit) = Self::written(&text, &method) else {
                 continue;
@@ -145,8 +138,21 @@ impl AddMissingMethod {
         }
     }
 
+    /// The text of `file` as the request has it: the buffer for the file asked about, and what
+    /// the caller supplies for any other.
+    pub(super) fn text_of(
+        sites: &SubjectSites<'_, '_>,
+        file: phrost_model::FileId,
+    ) -> Option<std::sync::Arc<str>> {
+        let view = sites.view();
+        match Some(file) == view.current_file_id() {
+            true => Some(view.current_text()?.into()),
+            false => (sites.other_files()?.0)(file),
+        }
+    }
+
     /// The whitespace a line opens with, for the line holding `offset`.
-    fn indent_at(text: &str, offset: usize) -> String {
+    pub(super) fn indent_at(text: &str, offset: usize) -> String {
         let start = text[..offset.min(text.len())]
             .rfind('\n')
             .map_or(0, |at| at + 1);
