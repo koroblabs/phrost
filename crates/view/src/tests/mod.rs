@@ -70,6 +70,7 @@ mod a_factory_named_after_its_model;
 mod a_factory_that_makes_one_or_many;
 mod a_factory_that_returns_two_things;
 mod a_failure_a_literal_rules_out;
+mod a_filter_keeps_what_its_callback_proves;
 mod a_flag_decides_what_comes_back;
 mod a_generator_the_body_yields;
 mod a_generic_class_with_no_constructor;

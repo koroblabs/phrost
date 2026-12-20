@@ -35,6 +35,7 @@ mod facts;
 mod filled_slots;
 mod flow;
 mod iteration;
+mod kept_by_callback;
 mod keyed_elements;
 mod locals;
 mod matches;
@@ -80,6 +81,7 @@ pub use self::{
     },
     flow::{falls_off_end, unreachable_regions},
     iteration::{IteratedSubject, iterated_subjects},
+    kept_by_callback::kept_by_callback,
     keyed_elements::{KeyedElement, keyed_element_at, keyed_elements, keyed_siblings_at},
     locals::{
         BindingKind, LocalBinding, bound_on_some_path, element_key_name, local_binding, local_name,

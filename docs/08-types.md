@@ -5849,3 +5849,16 @@ is where `$this->x = [$this->x]` _ends_, and a write ending at a position counts
 the `is_string($this->x)` guard around it read as stale inside the very write. WordPress -1 (a real
 false positive gone), everything else unchanged; 30 answers on Symfony, WordPress and Laravel moved,
 all from `array` to something typed or from a wrong union to the right type.
+
+## A filter keeps what its callback proves
+
+`array_filter($rows, fn ($row) => $row !== null)` is PHP's "drop the misses", and the declaration
+can only say `array<K, V>`, so the result still held the null the callback took out. What the
+callback keeps is where its condition holds, so the condition is read by the reader `if (...)` uses
+(`phrost_body::kept_by_callback`, through `Scope::proved_by_condition`), resolved inside the closure
+where the parameter is the element. A type predicate named rather than called -- `is_int(...)`,
+`'is_string'` -- reads the table `if (is_int($x))` reads. Only a closure whose body is one `return`,
+only two arguments (a mode hands the callback the key), and a condition that proves nothing about
+the parameter leaves the declaration. psl -2 (both
+`array_values(array_filter($paths, fn ($v) => $v !== null))` reported as `array<?string>`),
+everything else unchanged.

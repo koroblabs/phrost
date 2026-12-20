@@ -55,11 +55,17 @@ impl IndexView<'_> {
         {
             return held;
         }
-        // The callback is what makes the declaration honest: with one, PHP keeps whatever the
-        // callback said yes to, and nothing here knows what that was.
-        if arguments_written(hir, call) != Some(1) {
-            return held;
-        }
+        // With a callback PHP keeps whatever the callback said yes to, which is what its
+        // condition proves when true -- see `phrost_body::kept_by_callback`. A third argument
+        // hands it the key instead, or both, and the condition is then about something else.
+        let refused = match arguments_written(hir, call) {
+            Some(1) => Kept::EveryFalsy,
+            Some(2) => match self.kept_by_the_callback(hir, call) {
+                Some(kept) => kept,
+                None => return held,
+            },
+            _ => return held,
+        };
         // See the module note: a key the container states is kept as it was. A table this layer
         // built itself carries its key with it -- `array_filter(['controller' => $a, 'name' =>
         // $b ?: null])` is an `array<non-falsy-string, ?string>` -- and is rebuilt around it;
@@ -80,12 +86,21 @@ impl IndexView<'_> {
         let Some(element) = self.element_of_held(offset, hir, &held) else {
             return held;
         };
-        match self.without_sentinels(
-            offset,
-            hir,
-            element.clone(),
-            phrost_body::Refused::EveryFalsy,
-        ) {
+        let kept = match refused {
+            Kept::EveryFalsy => self.without_sentinels(
+                offset,
+                hir,
+                element.clone(),
+                phrost_body::Refused::EveryFalsy,
+            ),
+            Kept::Proved { at, path } => {
+                self.resolve_path(at, hir, &path, crate::view::FOLLOW_LIMIT)
+            }
+            Kept::OfKind(kind) => {
+                Some(self.of_kind(offset, hir, element.clone(), kind, true, true))
+            }
+        };
+        match kept {
             Some(kept) if kept != element => match keyed {
                 Some(key) => Held::MapOf {
                     key: Box::new(key),
@@ -99,6 +114,55 @@ impl IndexView<'_> {
             // array's length rather than about what it holds, and not one this can make.
             None => held,
         }
+    }
+}
+
+/// What a filter keeps of each element.
+enum Kept {
+    /// No callback: whatever PHP does not call falsy.
+    EveryFalsy,
+    /// What the callback's condition proves about its parameter, resolved inside the closure,
+    /// where the parameter is the element it is handed.
+    Proved {
+        at: TextSize,
+        path: phrost_body::ValuePath,
+    },
+    /// The kind a type predicate named as the callback tests for: `is_int(...)`, `'is_string'`.
+    OfKind(BuiltinTy),
+}
+
+impl IndexView<'_> {
+    /// The callback a two-argument filter was written with, read as what it keeps.
+    fn kept_by_the_callback(&self, hir: &FileHir, call: phrost_body::CallSource) -> Option<Kept> {
+        let phrost_hir::body::ExprData::FunctionCall { args, .. } = hir.expr(call.expr()?) else {
+            return None;
+        };
+        let callback = match hir.expr(*hir.expr_list(*args).get(1)?) {
+            phrost_hir::body::ExprData::Argument {
+                name: None,
+                spread: false,
+                value,
+                ..
+            } => *value,
+            phrost_hir::body::ExprData::Argument { .. } => return None,
+            _ => *hir.expr_list(*args).get(1)?,
+        };
+        // A type predicate named rather than called: `is_int(...)` or the string `'is_int'`. The
+        // same table `if (is_int($x))` reads.
+        let named = match hir.expr(callback) {
+            phrost_hir::body::ExprData::CallableFunction {
+                name,
+                partial: None,
+                ..
+            } => Some(hir.name_ref(*name).path.as_str()),
+            phrost_hir::body::ExprData::Literal { .. } => self.literal_text(hir, callback),
+            _ => None,
+        };
+        if let Some(named) = named {
+            return phrost_body::type_predicate(named).map(Kept::OfKind);
+        }
+        let (at, path) = phrost_body::kept_by_callback(hir, callback, &self.asserting())?;
+        Some(Kept::Proved { at, path })
     }
 }
 
