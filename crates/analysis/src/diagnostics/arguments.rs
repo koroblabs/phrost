@@ -47,12 +47,18 @@ impl Check for IncompatibleArgument {
                 // style note.
                 severity: Severity::Error,
                 code: INCOMPATIBLE_ARGUMENT,
-                message: match argument.spread {
-                    true => format!(
+                message: match (argument.spread, &argument.refused_part) {
+                    (true, _) => format!(
                         "${} takes {}, and this unpacks {}",
                         argument.parameter, argument.declared, argument.given
                     ),
-                    false => format!(
+                    // Only the half that fails, as the sentinel checks say "and this may be null":
+                    // a union some of whose operands fit is wrong on the paths that hold the rest.
+                    (false, Some(part)) => format!(
+                        "${} takes {}, and this may be {}",
+                        argument.parameter, argument.declared, part
+                    ),
+                    (false, None) => format!(
                         "${} takes {}, and this is {}",
                         argument.parameter, argument.declared, argument.given
                     ),

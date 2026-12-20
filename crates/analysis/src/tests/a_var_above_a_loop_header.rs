@@ -62,7 +62,7 @@ class Runner
 }
 "#,
         expect![[r#"
-            18:32-18:37 error [incompatible-argument] $item takes object, and this is object|true
+            18:32-18:37 error [incompatible-argument] $item takes object, and this may be true
         "#]],
     );
 }

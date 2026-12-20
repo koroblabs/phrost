@@ -61,7 +61,7 @@ function run($handler, $name): void
 }
 "#,
         expect![[r#"
-            40:18-40:23 error [incompatible-argument] $s takes string, and this is string|Named
+            40:18-40:23 error [incompatible-argument] $s takes string, and this may be Named
         "#]],
     );
 }

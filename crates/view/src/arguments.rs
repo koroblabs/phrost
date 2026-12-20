@@ -531,6 +531,12 @@ pub struct IncompatibleArgument {
     pub given: String,
     /// Whether the argument was spread into a variadic, so a message can say which end is wrong.
     pub spread: bool,
+    /// The operands of a union no value of the parameter's type can be, rendered, when others of
+    /// them can: `array<string, string>|array<int, string>` against `array<string, string>` is the
+    /// `array<int, string>`, and a message naming the whole union leaves the reader to find which
+    /// half it means. `None` when every operand fails, or the value is not a union, or no single
+    /// operand is refused on its own.
+    pub refused_part: Option<String>,
 }
 
 impl IndexView<'_> {
@@ -698,17 +704,54 @@ impl IndexView<'_> {
                         )
                         .unwrap_or_else(|| "a value of another type".to_owned()),
                     spread: argument.spread,
+                    refused_part: self
+                        .refused_operands(at, hir, &judged, |operand| {
+                            param.rejects(types, |expected| {
+                                let Some(expected) =
+                                    self.bound_expectation(templates.as_ref(), expected)
+                                else {
+                                    return phrost_ty::compat::Fit::Unknown;
+                                };
+                                self.fit_written_value(at, hir, argument.value, operand, expected)
+                            })
+                        })
+                        .and_then(|refused| {
+                            self.render_held(argument.range.start(), hir, &refused, Naming::Short)
+                        }),
                 });
             }
         }
         for found in &mut out {
             found.given = Self::given_against(&found.declared, std::mem::take(&mut found.given));
+            found.refused_part = found
+                .refused_part
+                .take()
+                .map(|part| Self::given_against(&found.declared, part));
         }
         out
     }
 }
 
 impl IndexView<'_> {
+    /// The operands of `judged` that `refused` turns away, as one value, when it is a union and
+    /// some but not all of them are. See [`IncompatibleArgument::refused_part`].
+    fn refused_operands(
+        &self,
+        at: phrost_model::TextSize,
+        hir: &FileHir,
+        judged: &crate::resolve::Held,
+        refused: impl Fn(&crate::resolve::Held) -> bool,
+    ) -> Option<crate::resolve::Held> {
+        let operands = self.union_operands(at, hir, judged)?;
+        let total = operands.len();
+        let failing: Vec<crate::resolve::Held> = operands
+            .into_iter()
+            .map(|operand| operand.held)
+            .filter(|operand| refused(operand))
+            .collect();
+        (!failing.is_empty() && failing.len() < total).then(|| Self::one_of(failing))
+    }
+
     /// Whether the function or method a call reaches is declared in a file under
     /// `strict_types=1`, which is what decides how *its* calls convert a scalar -- the question a
     /// callback it is handed has. An internal function has no such file and calls the way a file

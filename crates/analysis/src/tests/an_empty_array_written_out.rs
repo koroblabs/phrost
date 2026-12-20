@@ -214,7 +214,7 @@ function row(Link $link): void
                 .add_defaulted("Link", "render", 0, "string");
         },
         expect![[r#"
-            14:11-14:30 error [incompatible-argument] $url takes string, and this is string|Generated
+            14:11-14:30 error [incompatible-argument] $url takes string, and this may be Generated
         "#]],
     );
 }
