@@ -6,11 +6,7 @@
 //! return. Both read the same rule off the same text-match, which is why it has one home instead of
 //! two.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{Element, TagValue},
-};
+use mago_phpdoc_syntax::cst::{Element, TagValue};
 use mago_span::HasSpan as _;
 
 use crate::lowerer::Lowerer;
@@ -43,16 +39,10 @@ impl Lowerer<'_, '_> {
         }
 
         let text = docblock.text;
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let templates = declared_templates(&document);
-        tagged_types_in(&document, tag)
+        let templates = declared_templates(document);
+        tagged_types_in(document, tag)
             .any(|ty| names_a_template(slice(text, ty.span()), &templates))
     }
 }

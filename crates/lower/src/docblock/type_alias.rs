@@ -37,11 +37,7 @@
 //! is an ordinary class reference, so `services?: ServicesConfig` read as a class nobody declares
 //! and every array passed for it was reported. Six findings on one file, all wrong.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{Element, TagValue},
-};
+use mago_phpdoc_syntax::cst::{Element, TagValue};
 use phrost_hir::TypeRefId;
 use phrost_model::{Name, TextSize};
 
@@ -145,13 +141,7 @@ impl Lowerer<'_, '_> {
 
         let base = docblock.range.start();
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         // The imports first, wherever they are written: an alias may be built out of one --
         // `@phpstan-type Input string|MessagePartArrayShape` above or below the

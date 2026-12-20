@@ -76,6 +76,8 @@ pub(crate) struct Lowerer<'a, 'p> {
     /// as a class nobody declares there and nowhere else. Saved and restored around each class, so an
     /// anonymous class inside a method has its own and the method gets its own back.
     pub(crate) class_aliases: std::rc::Rc<crate::docblock::type_alias::TypeAliasTable>,
+    /// Every docblock parsed so far, by where it starts. See [`Self::document_at`].
+    pub(crate) documents: crate::docblock::parsed::Documents<'p>,
 }
 
 impl<'a, 'p> Lowerer<'a, 'p> {
@@ -114,6 +116,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             may_yield: std::cell::OnceCell::new(),
             file_mark: std::cell::OnceCell::new(),
             class_aliases: std::rc::Rc::default(),
+            documents: crate::docblock::parsed::Documents::default(),
         }
     }
 
@@ -955,7 +958,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
     pub(crate) fn raw_docblocks_within(
         &self,
         window: TextRange,
-    ) -> Vec<phrost_syntax::Docblock<'a>> {
+    ) -> Vec<phrost_syntax::Docblock<'p>> {
         let blocks = self.parsed.docblocks();
         let first = blocks.partition_point(|block| block.range.start() < window.start());
         blocks[first..]
@@ -970,7 +973,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
     /// For a reader whose tag is written above more than one kind of declaration, where asking per
     /// declaration means remembering every kind that can carry it. Unlike
     /// [`Self::raw_docblocks_within`] this needs no window, because the question is about the file.
-    pub(crate) fn raw_docblocks(&self) -> Vec<phrost_syntax::Docblock<'a>> {
+    pub(crate) fn raw_docblocks(&self) -> Vec<phrost_syntax::Docblock<'p>> {
         self.parsed.docblocks().to_vec()
     }
 
@@ -978,8 +981,13 @@ impl<'a, 'p> Lowerer<'a, 'p> {
     pub(crate) fn raw_docblock_before(
         &self,
         declaration_start: TextSize,
-    ) -> Option<phrost_syntax::Docblock<'a>> {
+    ) -> Option<phrost_syntax::Docblock<'p>> {
         self.parsed.docblock_before(declaration_start)
+    }
+
+    /// The arena the file's tree lives in.
+    pub(crate) fn parsed_arena(&self) -> &'p mago_allocator::LocalArena {
+        self.parsed.arena()
     }
 
     /// The written path of an already-lowered name reference.

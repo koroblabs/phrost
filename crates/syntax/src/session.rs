@@ -131,6 +131,7 @@ impl ParseSession {
         let mut parsed = ParsedFile {
             program,
             source,
+            arena: &self.arena,
             written: source.len(),
             docblocks,
             reported: Vec::new(),
@@ -187,16 +188,30 @@ fn supplied_for(kind: TokenKind) -> Option<&'static str> {
 ///
 /// Everything here borrows the [`ParseSession`]. Lowering consumes it in one pass and produces an
 /// owned `FileHir`; nothing else should hold on to it.
-#[derive(Debug)]
 pub struct ParsedFile<'a> {
     program: &'a Program<'a>,
     source: &'a str,
+    /// The arena the tree lives in, for what lowering parses beside it -- a docblock, once.
+    arena: &'a LocalArena,
     /// How much of [`Self::source`] the caller wrote, which is all of it unless a repair supplied
     /// the tokens a cut buffer lacks after it.
     written: usize,
     docblocks: DocblockIndex<'a>,
     /// The errors of the file *as written*, kept across a repair.
     reported: Vec<SyntaxError>,
+}
+
+impl std::fmt::Debug for ParsedFile<'_> {
+    /// Without the arena, which has no `Debug` -- the same reason [`ParseSession`] writes its own.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ParsedFile")
+            .field("program", &self.program)
+            .field("source", &self.source)
+            .field("written", &self.written)
+            .field("docblocks", &self.docblocks)
+            .field("reported", &self.reported)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> ParsedFile<'a> {
@@ -208,6 +223,12 @@ impl<'a> ParsedFile<'a> {
     /// The source text, as the arena copy the tree's spans index into.
     pub fn source(&self) -> &'a str {
         self.source
+    }
+
+    /// The arena the tree lives in, so that what lowering parses out of a comment lives exactly as
+    /// long as the tree it was read beside, and is freed with it.
+    pub fn arena(&self) -> &'a LocalArena {
+        self.arena
     }
 
     /// The length of the text the caller handed in, which a repair may have written past.

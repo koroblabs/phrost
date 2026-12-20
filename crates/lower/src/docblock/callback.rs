@@ -11,8 +11,7 @@
 //! [`ParamData::callback_params_type_ref`](phrost_hir::ParamData::callback_params_type_ref) for
 //! why the slot is what makes the shape unambiguous.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{PHPDocParser, cst::r#type::Type};
+use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan as _;
 use phrost_hir::{TypeRefData, TypeRefId};
 use phrost_model::BuiltinTy;
@@ -54,17 +53,11 @@ impl Lowerer<'_, '_> {
 
         let text = docblock.text.to_owned();
         let base = docblock.range.start();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let written = tagged_type_in(&document, tag)?;
-        let templates = super::template::declared_templates(&document);
-        let held = |name: &str| super::argument_binding::a_container_holds(&document, &text, name);
+        let written = tagged_type_in(document, tag)?;
+        let templates = super::template::declared_templates(document);
+        let held = |name: &str| super::argument_binding::a_container_holds(document, &text, name);
         self.callback_params_of(written, base, &text, aliases, &templates, &held)
     }
 
@@ -160,16 +153,10 @@ impl Lowerer<'_, '_> {
             return None;
         }
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
-        let written = tagged_type_in(&document, DocTag::Param(short))?;
+        let document = self.document_of(&docblock);
+        let written = tagged_type_in(document, DocTag::Param(short))?;
         let spec = callable_in(written)?.specification.as_ref()?;
-        let templates = super::template::declared_templates(&document);
+        let templates = super::template::declared_templates(document);
         for (position, entry) in spec.parameters.entries.iter().enumerate() {
             if entry.ellipsis.is_some() {
                 break;
@@ -180,14 +167,14 @@ impl Lowerer<'_, '_> {
             let named = super::slice(&text, ty.span());
             // A template a container holds is an element, which the container reading answers.
             if !super::template::names_a_template(named, &templates)
-                || super::argument_binding::a_container_holds(&document, &text, named)
+                || super::argument_binding::a_container_holds(document, &text, named)
             {
                 continue;
             }
             // Evaluated -- `(\Closure(): T)|T` -- is how a conditional call takes its value, and
             // what such a callback is handed is the part of it that passed the condition.
             let Some((bound, false)) =
-                super::argument_binding::bound_by_a_parameter_named(&document, &text, named)
+                super::argument_binding::bound_by_a_parameter_named(document, &text, named)
             else {
                 continue;
             };

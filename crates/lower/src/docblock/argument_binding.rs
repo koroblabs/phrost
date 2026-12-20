@@ -12,11 +12,7 @@
 //! a class outright and leaves only its arguments to an argument, so both halves are lowered here
 //! and travel together.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{Element, TagValue, r#type::Type},
-};
+use mago_phpdoc_syntax::cst::{Element, TagValue, r#type::Type};
 use mago_span::HasSpan as _;
 
 use crate::lowerer::Lowerer;
@@ -61,15 +57,9 @@ impl Lowerer<'_, '_> {
         }
         let text = docblock.text.to_owned();
         let base = docblock.range.start();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let returned = super::tagged_type_in(&document, super::DocTag::Return)?;
+        let returned = super::tagged_type_in(document, super::DocTag::Return)?;
 
         // A bare name is what two of the three shapes need: they read a template *out of* something
         // the argument names, and `list<T>` says more about the result than the argument can answer.
@@ -108,7 +98,7 @@ impl Lowerer<'_, '_> {
             // The class-string first, because it is the one that answers from what the call *wrote*
             // rather than from what the argument resolves to -- so it also works in a chain, where
             // nothing resolves.
-            if let Some(parameter) = self.bound_by_a_class_string(&document, &text, params, named) {
+            if let Some(parameter) = self.bound_by_a_class_string(document, &text, params, named) {
                 return Some(phrost_hir::ContractData::ReturnsArgumentClass {
                     parameter,
                     // `under_a_null` reads the one sentinel a bare-name return can carry: a
@@ -121,7 +111,7 @@ impl Lowerer<'_, '_> {
             // The element shape reads a template *out of* an argument's container, which a container
             // on the return says nothing about -- so it is asked only where the return is bare.
             if !many
-                && let Some(parameter) = self.bound_by_an_element(&document, &text, params, named)
+                && let Some(parameter) = self.bound_by_an_element(document, &text, params, named)
             {
                 return Some(phrost_hir::ContractData::AgreedReturn(
                     phrost_hir::ReturnBranchData::ArgumentElement {
@@ -137,20 +127,19 @@ impl Lowerer<'_, '_> {
 
         let written = slice(&text, returned.span());
         if let Some((parameter, evaluated)) =
-            self.bound_by_a_parameter_evaluated(&document, &text, params, written)
+            self.bound_by_a_parameter_evaluated(document, &text, params, written)
         {
             return Some(phrost_hir::ContractData::AgreedReturn(
                 phrost_hir::ReturnBranchData::ArgumentType {
                     parameter,
-                    absent: left_out(&document, &text, written, written_params, parameter),
+                    absent: left_out(document, &text, written, written_params, parameter),
                     evaluated,
                 },
             ));
         }
         // A callable's own return type, next: it is the least direct of the four, and a declaration
         // that binds the same template to a parameter *and* to a callback means the parameter.
-        if let Some(parameter) = self.bound_by_a_callback_return(&document, &text, params, written)
-        {
+        if let Some(parameter) = self.bound_by_a_callback_return(document, &text, params, written) {
             return Some(phrost_hir::ContractData::AgreedReturn(
                 phrost_hir::ReturnBranchData::CallbackResult { parameter },
             ));
@@ -160,7 +149,7 @@ impl Lowerer<'_, '_> {
         // `InputBag::get`, where one half is an argument's type and the other is what the receiver
         // was written with.
         if let Some(operands) =
-            self.returns_one_of(&document, &text, params, written_params, returned, base)
+            self.returns_one_of(document, &text, params, written_params, returned, base)
         {
             return Some(operands);
         }
@@ -175,7 +164,7 @@ impl Lowerer<'_, '_> {
             (_, Some(Type::Reference(reference))) => (reference, true),
             _ => {
                 return self.returns_one_of_applied(
-                    &document,
+                    document,
                     &text,
                     params,
                     Some(written_params),
@@ -185,7 +174,7 @@ impl Lowerer<'_, '_> {
             }
         };
         self.returns_an_applied_class(
-            &document,
+            document,
             &text,
             params,
             Some(written_params),

@@ -6,8 +6,6 @@
 //! return is written with. The links are read by the same walk, so the two cannot come to read a
 //! test differently.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::PHPDocParser;
 use mago_syntax::cst::FunctionLikeParameterList;
 
 use crate::lowerer::Lowerer;
@@ -46,20 +44,14 @@ impl Lowerer<'_, '_> {
         if by_reference.is_empty() {
             return None;
         }
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
-        let templates = super::template::declared_templates(&document);
+        let document = self.document_of(&docblock);
+        let templates = super::template::declared_templates(document);
 
         by_reference.into_iter().find_map(|(position, name)| {
             let conditional =
-                as_conditional(super::tagged_type_in(&document, DocTag::ParamOut(&name))?)?;
+                as_conditional(super::tagged_type_in(document, DocTag::ParamOut(&name))?)?;
             let chain = self.chain_links(
-                &document,
+                document,
                 &text,
                 params,
                 written,

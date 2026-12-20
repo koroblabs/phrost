@@ -11,13 +11,9 @@
 //! shape, and stays in [`assert`](super::assert) because what it yields -- a parameter name beside
 //! a type, not a type alone -- has nothing in common with either.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{
-        Element, TagValue,
-        r#type::{Type, conditional::ConditionalType},
-    },
+use mago_phpdoc_syntax::cst::{
+    Element, TagValue,
+    r#type::{Type, conditional::ConditionalType},
 };
 use mago_span::HasSpan as _;
 use mago_syntax::cst::{Expression, FunctionLikeParameterList};
@@ -103,15 +99,9 @@ impl Lowerer<'_, '_> {
             return None;
         }
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let returned = super::tagged_type_in(&document, super::DocTag::Return)?;
+        let returned = super::tagged_type_in(document, super::DocTag::Return)?;
 
         // The same reduction the conditional path makes: a sentinel beside the template is set
         // aside rather than treated as a second type, which is what lets `V` and `V|null` agree.
@@ -130,7 +120,7 @@ impl Lowerer<'_, '_> {
             return None;
         }
 
-        if let Some(branch) = self.bound_by_the_container(&document, &text, params, written, absent)
+        if let Some(branch) = self.bound_by_the_container(document, &text, params, written, absent)
         {
             return Some(phrost_hir::ContractData::AgreedReturn(branch));
         }
@@ -140,7 +130,7 @@ impl Lowerer<'_, '_> {
             return None;
         }
         let held = super::argument_binding::contained(first, &text)?;
-        if let Some((parameter, column)) = self.bound_by_a_column(&document, &text, params, held) {
+        if let Some((parameter, column)) = self.bound_by_a_column(document, &text, params, held) {
             return Some(phrost_hir::ContractData::AgreedReturn(
                 phrost_hir::ReturnBranchData::ArgumentColumn { parameter, column },
             ));
@@ -166,7 +156,7 @@ impl Lowerer<'_, '_> {
         ) {
             return None;
         }
-        self.holding_the_same(&document, &text, params, &[first])
+        self.holding_the_same(document, &text, params, &[first])
             .map(phrost_hir::ContractData::AgreedReturn)
     }
 
@@ -193,15 +183,9 @@ impl Lowerer<'_, '_> {
         }
         let text = docblock.text.to_owned();
         let base = docblock.range.start();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let returned = super::tagged_type_in(&document, super::DocTag::Return)?;
+        let returned = super::tagged_type_in(document, super::DocTag::Return)?;
 
         let conditional = as_conditional(returned)?;
 
@@ -211,12 +195,12 @@ impl Lowerer<'_, '_> {
         // `array` its signature already promised. The two exceptions are a template a
         // `class-string<T>` or a container parameter binds, which `return_branch` answers from the
         // argument.
-        let templates = super::template::declared_templates(&document);
+        let templates = super::template::declared_templates(document);
 
         let argument =
-            self.subject_argument(&document, &text, params, conditional.subject, &templates)?;
+            self.subject_argument(document, &text, params, conditional.subject, &templates)?;
         if let Some(cases) = self.literal_cases(
-            &document,
+            document,
             &text,
             params,
             conditional,
@@ -227,7 +211,7 @@ impl Lowerer<'_, '_> {
             return Some(cases);
         }
         if let Some(chain) = self.test_chain(
-            &document,
+            document,
             &text,
             params,
             written,
@@ -253,7 +237,7 @@ impl Lowerer<'_, '_> {
             // A test nothing here can settle. The branches may still agree: `array_pop` gives back
             // `V` when the array had elements and `V|null` when it did not, which is what the array
             // held either way.
-            return self.agreed_return(&document, &text, params, conditional, base, &templates);
+            return self.agreed_return(document, &text, params, conditional, base, &templates);
         };
         // `is not` says the same thing with the branches the other way round, so they are swapped
         // here and nothing downstream has to carry a negation.
@@ -261,9 +245,8 @@ impl Lowerer<'_, '_> {
             false => (conditional.then, conditional.r#else),
             true => (conditional.r#else, conditional.then),
         };
-        let then = self.return_branch(&document, &text, params, then, base, &templates)?;
-        let otherwise =
-            self.return_branch(&document, &text, params, otherwise, base, &templates)?;
+        let then = self.return_branch(document, &text, params, then, base, &templates)?;
+        let otherwise = self.return_branch(document, &text, params, otherwise, base, &templates)?;
         Some(phrost_hir::ContractData::ConditionalReturn {
             argument,
             by_default: default_satisfies(written, argument, &test),

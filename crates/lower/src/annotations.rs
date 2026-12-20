@@ -38,11 +38,7 @@
 //! rather than `key: "value"`, `{ ... }` maps, and nested annotations as values. mago models none of
 //! it, so [`AnnotationArguments`] walks it: the top level of the parentheses and nothing deeper.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{Element, TagValue},
-};
+use mago_phpdoc_syntax::cst::{Element, TagValue};
 use mago_span::HasSpan as _;
 use phrost_hir::{AttributeArgument, AttributeLiteralData};
 use phrost_model::TextSize;
@@ -66,15 +62,7 @@ impl Lowerer<'_, '_> {
             return Vec::new();
         }
 
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(docblock.text.as_bytes());
-        // A synthetic file id, as everywhere a docblock is parsed here: the parser only stamps
-        // spans with it, and the spans are read back against this same text.
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let written: Vec<(&str, &str)> = document
             .elements

@@ -52,15 +52,7 @@ impl Lowerer<'_, '_> {
             }
 
             let base = docblock.range.start();
-            let arena = LocalArena::new();
-            let content = arena.alloc_slice_copy(docblock.text.as_bytes());
-            // A synthetic file id, as elsewhere here: the parser only stamps spans with it, and
-            // every span is rebased onto the real file.
-            let document = PHPDocParser::parse(
-                &arena,
-                mago_database::file::FileId::new(b"docblock"),
-                content,
-            );
+            let document = self.document_of(&docblock);
 
             let mut seen = Vec::new();
             for element in document.elements.iter() {

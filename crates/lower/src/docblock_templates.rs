@@ -10,11 +10,7 @@
 //! more — a miss rather than a wrong answer, which is the only direction worth guessing in.
 
 use lspkit_arena::IdSlice;
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{Element, TagValue},
-};
+use mago_phpdoc_syntax::cst::{Element, TagValue};
 use mago_span::HasSpan as _;
 use phrost_hir::{TemplateData, TemplateId};
 use phrost_model::TextSize;
@@ -52,13 +48,7 @@ impl Lowerer<'_, '_> {
 
         let base = docblock.range.start();
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let written = document
             .elements
@@ -115,13 +105,7 @@ impl Lowerer<'_, '_> {
 
         let base = docblock.range.start();
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let written = document
             .elements
@@ -199,13 +183,7 @@ impl Lowerer<'_, '_> {
             return IdSlice::EMPTY;
         }
 
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(docblock.text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let base = docblock.range.start();
         let mut ids = Vec::new();

@@ -38,6 +38,7 @@ mod constant_entry;
 pub(crate) mod contract;
 mod cross_reference;
 mod hash_notation;
+pub(crate) mod parsed;
 mod receiver_out;
 pub(crate) mod template;
 pub(crate) mod type_alias;
@@ -45,11 +46,7 @@ mod type_lowering;
 mod written_back;
 
 use lspkit_arena::IdSlice;
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{Element, Tag, TagValue, r#type::Type, variable::Variable},
-};
+use mago_phpdoc_syntax::cst::{Element, Tag, TagValue, r#type::Type, variable::Variable};
 use mago_span::{HasSpan as _, Span};
 use phrost_hir::{TypeRefData, TypeRefId};
 use phrost_model::{BuiltinTy, TextRange};
@@ -92,7 +89,7 @@ pub(crate) enum DocTag<'a> {
     SelfOut,
 }
 
-impl Lowerer<'_, '_> {
+impl<'p> Lowerer<'_, 'p> {
     /// The docblock's type, beside whatever the declaration itself said.
     ///
     /// Read whether or not there is a native hint, because a docblock beside a hint says three
@@ -338,22 +335,16 @@ impl Lowerer<'_, '_> {
         let text = hashed
             .as_ref()
             .map_or(docblock.text, |hashed| hashed.text.as_str());
-
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        // A synthetic file id: the parser only uses it to stamp spans, and every span is rebased
-        // onto the real file below.
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = match &hashed {
+            None => self.document_of(&docblock),
+            Some(hashed) => self.document_of_rewritten(&hashed.text),
+        };
 
         // The docblock's text starts at its own offset in the file, but the parser was handed only
         // the comment, so its spans are relative to that.
         let base = docblock.range.start();
         let templates = match template::may_declare_a_template(text) {
-            true => template::declared_templates(&document),
+            true => template::declared_templates(document),
             false => Vec::new(),
         };
         // The first spelling that lowers. One naming a declaration's own template is refused, and
@@ -365,7 +356,7 @@ impl Lowerer<'_, '_> {
         // whatever it was given, and taken for a `$_POST` value the plain one was 314 findings on
         // WordPress about arrays nobody passes. What the templates *do* say is read from the
         // docblock by the contracts, which is where it can be tied to an argument.
-        for found in tagged_types_in(&document, tag) {
+        for found in tagged_types_in(document, tag) {
             let Some(lowered) = self.lower_doc_type(found, base, text, aliases) else {
                 continue;
             };
@@ -386,16 +377,16 @@ impl Lowerer<'_, '_> {
                 // reported where a narrower one was wanted.
                 return match tag {
                     DocTag::Return if contract::as_conditional(found).is_some() => {
-                        self.with_templates_erased(&document, found, base, text, aliases)
+                        self.with_templates_erased(document, found, base, text, aliases)
                     }
                     DocTag::Return | DocTag::Param(_) => {
-                        self.its_class_bound(&document, &templates, found, base, text, aliases)
+                        self.its_class_bound(document, &templates, found, base, text, aliases)
                     }
                     _ => None,
                 };
             }
             return Some(match &hashed {
-                Some(hashed) => hashed.shape_of(self, &document, found, lowered, base, aliases),
+                Some(hashed) => hashed.shape_of(self, document, found, lowered, base, aliases),
                 None => lowered,
             });
         }
@@ -568,13 +559,7 @@ impl Lowerer<'_, '_> {
             return false;
         }
 
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(docblock.text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
         let mut in_example = false;
         for element in document.elements.iter() {
             let Element::Tag(entry) = element else {
@@ -606,15 +591,7 @@ impl Lowerer<'_, '_> {
         }
 
         let base = docblock.range.start();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(docblock.text.as_bytes());
-        // A synthetic file id, as elsewhere here: the parser only stamps spans with it, and every
-        // span is rebased onto the real file.
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let thrown: Vec<_> = document
             .elements
@@ -700,7 +677,7 @@ impl Lowerer<'_, '_> {
     /// Every `@var T $name` written in one docblock, with the name it binds.
     fn var_bindings_in(
         &mut self,
-        docblock: phrost_syntax::Docblock<'_>,
+        docblock: phrost_syntax::Docblock<'p>,
     ) -> Vec<(phrost_model::Name, TypeRefId, phrost_model::TextRange)> {
         // The same prefilter as `doc_type`, and it matters more here: this is asked for every
         // statement in every open buffer, and almost none of them have a docblock with a tag.
@@ -712,14 +689,11 @@ impl Lowerer<'_, '_> {
             return Vec::new();
         }
 
-        let arena = LocalArena::new();
         let text = as_var_tags(docblock.text);
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = match &text {
+            std::borrow::Cow::Borrowed(_) => self.document_of(&docblock),
+            std::borrow::Cow::Owned(rewritten) => self.document_of_rewritten(rewritten),
+        };
 
         let base = docblock.range.start();
         let named = document

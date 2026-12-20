@@ -9,8 +9,7 @@
 //! ([`Lowerer::applied_arguments`]), because it is the same claim -- a class written down, with
 //! arguments only the call can fill -- made about a different value.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{PHPDocParser, cst::r#type::Type};
+use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan as _;
 
 use crate::lowerer::Lowerer;
@@ -43,18 +42,12 @@ impl Lowerer<'_, '_> {
         }
         let text = docblock.text.to_owned();
         let base = docblock.range.start();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let Type::Reference(reference) = super::tagged_type_in(&document, DocTag::SelfOut)? else {
+        let Type::Reference(reference) = super::tagged_type_in(document, DocTag::SelfOut)? else {
             return None;
         };
-        let arguments = self.applied_arguments(&document, &text, params, None, reference, base)?;
+        let arguments = self.applied_arguments(document, &text, params, None, reference, base)?;
         let range = super::shift(reference.kind.span(), base);
         let class = self.doc_reference_base(&reference.kind, range, &text);
         Some(phrost_hir::ContractData::ReceiverOut {

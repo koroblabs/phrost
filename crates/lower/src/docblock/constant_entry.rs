@@ -10,11 +10,7 @@
 //! A global constant (`ID_TABLE`) and a class's (`self::TABLE`, `Table::TABLE`) are one rule: the
 //! table is a constant either way and only finding it differs.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::r#type::{MemberReferenceSelector, ReferenceKind, Type},
-};
+use mago_phpdoc_syntax::cst::r#type::{MemberReferenceSelector, ReferenceKind, Type};
 use mago_span::HasSpan as _;
 
 use crate::lowerer::Lowerer;
@@ -42,15 +38,9 @@ impl Lowerer<'_, '_> {
         }
         let text = docblock.text.to_owned();
         let base = docblock.range.start();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
-        let Type::IndexAccess(access) = super::tagged_type_in(&document, DocTag::Return)? else {
+        let Type::IndexAccess(access) = super::tagged_type_in(document, DocTag::Return)? else {
             return None;
         };
         let Type::Reference(index) = access.index else {
@@ -60,11 +50,11 @@ impl Lowerer<'_, '_> {
             return None;
         }
         let key = slice(&text, index.kind.span());
-        let templates = super::template::declared_templates(&document);
+        let templates = super::template::declared_templates(document);
         if !templates.iter().any(|template| template == key) {
             return None;
         }
-        let parameter = self.bound_by_a_parameter(&document, &text, params, key)?;
+        let parameter = self.bound_by_a_parameter(document, &text, params, key)?;
 
         let table = match access.target {
             // `ID_TABLE` -- a bare name in type position, which is a class to every other reader and

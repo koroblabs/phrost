@@ -19,14 +19,10 @@
 use std::borrow::Cow;
 
 use lspkit_arena::IdSlice;
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{
-        Element, TagValue,
-        tag::{MethodTagValue, PropertyTagValue, Visibility as DocVisibility},
-        r#type::Type,
-    },
+use mago_phpdoc_syntax::cst::{
+    Element, TagValue,
+    tag::{MethodTagValue, PropertyTagValue, Visibility as DocVisibility},
+    r#type::Type,
 };
 use mago_span::HasSpan as _;
 use phrost_hir::{
@@ -69,17 +65,11 @@ impl Lowerer<'_, '_> {
             return;
         }
 
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(docblock.text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let base = docblock.range.start();
         // The class's own `@template`s, which a `@method` may name as freely as its own.
-        let class_templates = declared_templates(&document);
+        let class_templates = declared_templates(document);
         for element in document.elements.iter() {
             let Element::Tag(tag) = element else {
                 continue;

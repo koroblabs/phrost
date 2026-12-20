@@ -7,14 +7,10 @@
 //! module's own job rather than the generic lookup's, which is why it has no `DocTag` variant and
 //! is read here instead.
 
-use mago_allocator::{Arena as _, LocalArena};
-use mago_phpdoc_syntax::{
-    PHPDocParser,
-    cst::{
-        Element, TagValue,
-        tag::{AssertPattern, AssertSubject, AssertTagValue},
-        r#type::Type,
-    },
+use mago_phpdoc_syntax::cst::{
+    Element, TagValue,
+    tag::{AssertPattern, AssertSubject, AssertTagValue},
+    r#type::Type,
 };
 use mago_span::HasSpan as _;
 
@@ -39,13 +35,7 @@ impl Lowerer<'_, '_> {
         let docblock = self.raw_docblock_before(declaration_start)?;
         let base = docblock.range.start();
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let (parameter, ty, negated, when_true) =
             document.elements.iter().find_map(|element| match element {
@@ -67,7 +57,7 @@ impl Lowerer<'_, '_> {
             _ => None,
         };
         let from_class_string = asserted_name
-            .and_then(|name| self.bound_by_a_class_string(&document, &text, params, name.as_str()));
+            .and_then(|name| self.bound_by_a_class_string(document, &text, params, name.as_str()));
         let parameter = self.interner.name(parameter);
         let ty = self.lower_doc_type(ty, base, &text, &std::rc::Rc::clone(&self.class_aliases))?;
         Some(phrost_hir::ContractData::Argument {
@@ -96,13 +86,7 @@ impl Lowerer<'_, '_> {
         }
         let base = docblock.range.start();
         let text = docblock.text.to_owned();
-        let arena = LocalArena::new();
-        let content = arena.alloc_slice_copy(text.as_bytes());
-        let document = PHPDocParser::parse(
-            &arena,
-            mago_database::file::FileId::new(b"docblock"),
-            content,
-        );
+        let document = self.document_of(&docblock);
 
         let mut members = Vec::new();
         for element in document.elements.iter() {
