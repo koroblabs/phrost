@@ -23,8 +23,13 @@
 //! says nothing at all for a key it does not hold (`keyed_of_held` returns `None`, which nothing
 //! reports), and gives key completion for free because the shape reader already exists.
 //!
-//! The keys are the ones php.net documents, not the ones one project happens to read. Every one
-//! is optional, because the manual's own note is that no server guarantees any of them.
+//! The keys are the ones php.net documents, not the ones one project happens to read. Nearly every
+//! one is optional, because the manual's own note is that no server guarantees them -- they come
+//! from the web server or the environment. Three come from the engine itself: asked of PHP 8.6.1
+//! under the CLI with an empty environment, the built-in server and CGI with only the variables it
+//! needs, `PHP_SELF`, `REQUEST_TIME` and `REQUEST_TIME_FLOAT` were in every one, so reading them
+//! needs no `isset`. The one way to lose them is a `variables_order` without `S`, which empties
+//! `$_SERVER` entirely and is not a configuration anybody runs.
 
 use phrost_model::{BuiltinTy, Interner, Name};
 use phrost_ty::{TypeId, TypeTable};
@@ -79,7 +84,6 @@ fn server_shape(
     float: TypeId,
 ) -> TypeId {
     const STRINGS: &[&str] = &[
-        "PHP_SELF",
         "GATEWAY_INTERFACE",
         "SERVER_ADDR",
         "SERVER_NAME",
@@ -122,16 +126,22 @@ fn server_shape(
     let array = types.builtin(BuiltinTy::Array);
     let arguments = types.generic(array, &[int, string]);
 
-    let mut fields = Vec::with_capacity(STRINGS.len() + 4);
+    let mut fields = Vec::with_capacity(STRINGS.len() + 5);
+    // The engine's own, written on every request whatever the server -- see the module's note.
+    // First, because a shape is shown in the order it was built and a hover cuts the list short:
+    // these are the keys a reader can rely on, and they were the ones past the cut.
+    for (key, ty) in [
+        ("PHP_SELF", string),
+        ("REQUEST_TIME", int),
+        ("REQUEST_TIME_FLOAT", float),
+    ] {
+        fields.push(types.field(interner.name(key), false, ty));
+    }
     for key in STRINGS {
         fields.push(types.field(interner.name(key), true, string));
     }
-    for (key, ty) in [
-        ("REQUEST_TIME", int),
-        ("REQUEST_TIME_FLOAT", float),
-        ("argc", int),
-        ("argv", arguments),
-    ] {
+    // The CLI's alone.
+    for (key, ty) in [("argc", int), ("argv", arguments)] {
         fields.push(types.field(interner.name(key), true, ty));
     }
     // Open: a server writes whatever variables it likes beside these.

@@ -129,3 +129,46 @@ function run(int $count): void
         "#]],
     );
 }
+
+/// The keys the engine writes on every request, whatever the server: asked of PHP under the CLI,
+/// its built-in server and CGI, `PHP_SELF` and the two request times were in all three. Required,
+/// and first, so a hover cut short still shows the ones a reader can rely on.
+#[test]
+fn the_keys_the_engine_always_writes_are_required_and_first() {
+    check(
+        r#"
+//- /src/app.php
+<?php
+
+function run(): void
+{
+    $server = $_SERVER;
+    $ser@server@ver;
+}
+"#,
+        &[Query::hover("the whole array", "server")],
+        expect![[r#"
+            the whole array
+            - code: array{
+                PHP_SELF: string,
+                REQUEST_TIME: int,
+                REQUEST_TIME_FLOAT: float,
+                GATEWAY_INTERFACE?: string,
+                SERVER_ADDR?: string,
+                SERVER_NAME?: string,
+                SERVER_SOFTWARE?: string,
+                SERVER_PROTOCOL?: string,
+                REQUEST_METHOD?: string,
+                QUERY_STRING?: string,
+                DOCUMENT_ROOT?: string,
+                HTTP_ACCEPT?: string,
+                HTTP_ACCEPT_CHARSET?: string,
+                HTTP_ACCEPT_ENCODING?: string,
+                HTTP_ACCEPT_LANGUAGE?: string,
+                HTTP_CONNECTION?: string,
+                … 27 more
+            } $server
+            - note: assigned
+        "#]],
+    );
+}
