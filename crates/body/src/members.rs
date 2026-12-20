@@ -6,7 +6,7 @@
 
 use phrost_hir::{
     ExprId, FileHir,
-    body::{CallableReceiver, ClassTarget, ExprData},
+    body::{CallableReceiver, ClassTarget, ExprData, StmtData},
 };
 use phrost_model::TextSize;
 
@@ -107,9 +107,19 @@ pub fn string_literal_at(hir: &FileHir, offset: TextSize) -> bool {
 
 /// Where PHP reads a value without complaining about a null part way along it.
 ///
-/// Two constructs and one operator: `isset($a->b)`, `empty($a->b)`, and the left operand of
-/// `$a->b ?? $default`. All three exist to be asked about something that may not be there, so a
-/// property read through a null inside one is the author handling the null rather than missing it.
+/// Three constructs and one operator: `isset($a->b)`, `empty($a->b)`, the left operand of
+/// `$a->b ?? $default`, and what `unset(...)` removes. The first three exist to be asked about
+/// something that may not be there, so a property read through a null inside one is the author
+/// handling the null rather than missing it. The fourth because PHP says nothing at all there:
+/// `unset($cache['k'])` on a null `$cache`, `unset($o->p['k'])` on a null `$o` and an element of a
+/// null element are each silent on 8.5, with every warning on -- removing what is not there is
+/// already done, and so is `unset($this->undeclared)`.
+///
+/// What this costs, each measured against PHP and each a finding left out rather than one made
+/// up: an element unset on `false` is a deprecation (PHP turns it into an array first), and so is
+/// `unset($this->undeclared['k'])`, which creates the property; and a range cannot hold the target
+/// without its keys, though PHP evaluates a key like any read -- `unset($rows[$that->id])` on a
+/// null `$that` warns. A site here is read without knowing which of those it is.
 ///
 /// Ranges rather than a flag on each site, because the suppression belongs to the expression around
 /// the access and a site is read without its surroundings. Only whole-file callers pay for the walk;
@@ -130,6 +140,18 @@ pub fn null_suppressed_ranges(hir: &FileHir) -> &[phrost_model::TextRange] {
             ExprData::Coalesce { left, .. } => ranges.push(hir.expr(*left).range()),
             _ => {}
         });
+        for body in Scope::every_body(hir) {
+            crate::walk::visit_every_statement(hir, hir.body(body).statements, &mut |hir, stmt| {
+                if let StmtData::Unmodelled {
+                    inner,
+                    kind: phrost_hir::body::UnmodelledKind::Unset,
+                    ..
+                } = hir.stmt(stmt)
+                {
+                    ranges.extend(hir.expr_list(*inner).iter().map(|&id| hir.expr(id).range()));
+                }
+            });
+        }
         ranges
     })
 }

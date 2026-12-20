@@ -354,6 +354,7 @@ mod variables;
 mod visibility;
 mod visibility_errors;
 mod what_php_8_6_allows;
+mod what_unset_removes_is_not_read;
 mod widened_param_docs;
 mod written_casts;
 
