@@ -161,7 +161,8 @@ exceeded, so a claim about latency is checkable rather than argued.
 Measured baseline on the Drupal corpus (30 965 files, 1 711 of them user code), for comparison
 rather than as a target: a cold server ready in 1.6-2.3 s at ~193 MB (265-280 before
 `lspkit_heap::Heap` took large blocks from the system itself), a warm one in 0.5-0.6 s at ~143 MB,
-20 open files +1.7 MB, and p95 of 0.06-0.22 ms on goto/hover/completion over ~3 200 real
+the 20 largest user files opened +7.9 MB live (+15 MB of RSS, the rest pages the allocator keeps;
+the full HIR is ~6.5x the source), and p95 of 0.06-0.22 ms on goto/hover/completion over ~3 200 real
 member-access sites, with diagnostics at ~12.5 ms p95 over 20 files -- measured with the checks the
 project's `phrost.toml` switches on, which is what the editor runs and what `perf` ignored until
 2026-09-25 (the default set alone reads 16 ms; see `docs/08-performance.md`). A warm start's 0.5 s

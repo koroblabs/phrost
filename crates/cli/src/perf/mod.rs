@@ -97,6 +97,7 @@ pub(crate) fn run(
     // whole difference hidden; read after it, 170 against 151-156.
     lspkit_heap::release_freed();
     let rss_after_bootstrap = lspkit_perf::rss::current();
+    let live_after_bootstrap = live_bytes();
 
     println!("root                {}", root.display());
     println!("framework           {}", workspace.framework_summary());
@@ -172,6 +173,15 @@ pub(crate) fn run(
             lspkit_perf::rss::format(after.saturating_sub(before))
         );
     }
+    // What the open documents hold, rather than what the allocator has not yet handed back: RSS
+    // after opening counts every page the re-lowering touched and freed, which the server keeps
+    // for reuse. The sample's own copies of the text are shared with the workspace, so this is
+    // the workspace's.
+    println!(
+        "live with {} open   +{}",
+        opened.len(),
+        lspkit_perf::rss::format(live_bytes().saturating_sub(live_after_bootstrap))
+    );
 
     // --- the sweep ---
 
@@ -696,6 +706,12 @@ fn report(measured: &[&Samples]) -> Result<(), String> {
     }
 
     Ok(verdict.into_result()?)
+}
+
+/// The bytes the binary's allocator holds for live allocations, small and large.
+fn live_bytes() -> u64 {
+    let heap = lspkit_heap::stats();
+    (heap.small + heap.large) as u64
 }
 
 fn per_file(total: std::time::Duration, files: usize) -> String {
