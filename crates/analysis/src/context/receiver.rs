@@ -200,8 +200,11 @@ pub(super) fn read_receiver_within(before: &str, depth: u8) -> (Receiver, Option
                     Receiver {
                         // The written class name, exactly as a static receiver gives: what separates
                         // `Foo::` from `(new Foo())->` is the operator, and the steps and the
-                        // completion context both already carry it.
-                        root: ReceiverRoot::Class(class),
+                        // completion context both already carry it. And as a static receiver reads
+                        // the three relative names: `(new static())->` is an instance of the class
+                        // the code runs as, where a class called `static` resolved to nothing and
+                        // the list was empty while goto answered.
+                        root: root_of(&class),
                         steps,
                     },
                     Some(head),
@@ -242,7 +245,7 @@ pub(super) fn read_receiver_within(before: &str, depth: u8) -> (Receiver, Option
             steps.reverse();
             return (
                 Receiver {
-                    root: ReceiverRoot::Class(name.to_owned()),
+                    root: root_of(name),
                     steps,
                 },
                 Some(head),

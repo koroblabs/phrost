@@ -7,6 +7,7 @@
 mod a_choice_in_parentheses;
 mod a_function_calls_result;
 mod a_parenthesised_closure;
+mod a_relative_instantiation;
 mod callable_pairs;
 mod catalogs;
 mod destructured_locals;
