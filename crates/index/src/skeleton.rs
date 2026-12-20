@@ -126,7 +126,7 @@ pub struct ProjectSkeleton {
     /// table. The tables themselves live in `returns`, which adopting deliberately keeps -- so
     /// these are the derived half and are made again whenever the type table is.
     property_shapes: FxHashMap<(Box<str>, Box<str>), PropertyShape>,
-    files: FxHashMap<FileId, FileSkeleton>,
+    files: crate::file_table::FileTable,
     owners: OwnerCatalog,
     state: IndexState,
     /// What a framework knows about a declaration that the declaration gets wrong.
@@ -473,7 +473,7 @@ impl Default for ProjectSkeleton {
             types,
             superglobals,
             property_shapes: FxHashMap::default(),
-            files: FxHashMap::default(),
+            files: crate::file_table::FileTable::default(),
             owners: OwnerCatalog::default(),
             state: IndexState::default(),
             returns: ReturnContracts::default(),
@@ -582,7 +582,7 @@ impl ProjectSkeleton {
                     .values()
                     .map(|files| files.capacity() * std::mem::size_of::<FileId>())
                     .sum::<usize>(),
-            files: lspkit_memsize::table::<FileId, FileSkeleton>(self.files.len()),
+            files: self.files.heap_size(),
             ..SkeletonMemory::default()
         };
 
@@ -669,7 +669,7 @@ impl ProjectSkeleton {
             // thirty thousand files passed through fifteen sizes and freed each -- and macOS keeps a
             // freed region that large rather than returning it, so a warm server carried the last
             // few of them as dirty memory for its whole life.
-            files: FxHashMap::with_capacity_and_hasher(file_count, Default::default()),
+            files: crate::file_table::FileTable::with_capacity(file_count),
             owners: OwnerCatalog::default(),
             state: IndexState::Loading,
             // Empty because a cache holds what files said, and this is not that. Whoever loads one
@@ -2038,7 +2038,8 @@ impl ProjectSkeleton {
             .map(str::to_owned)
     }
 
-    /// Every file, for dumping. The caller sorts, because the map order is not stable.
+    /// Every file, for dumping. The caller sorts: id order is discovery order, which no dump may
+    /// depend on.
     pub(crate) fn files_by_path(&self) -> Vec<(FileId, &FileSkeleton)> {
         self.files
             .iter()

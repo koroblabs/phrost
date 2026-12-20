@@ -32,6 +32,7 @@ pub mod constructions;
 mod declared_inputs;
 mod dispatch;
 mod dump;
+mod file_table;
 mod function;
 pub mod macros;
 mod open;
