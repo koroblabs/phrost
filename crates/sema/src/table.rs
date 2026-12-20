@@ -56,54 +56,87 @@ impl MemberTable {
     /// access and PHP resolves it to a case, and no class can declare both under one name. A lookup
     /// that insisted on the exact kind would miss every enum case ever written.
     pub fn find(&self, kind: MemberKind, name: &str) -> Option<&ResolvedMember> {
-        let by_name = self.by_name.get_or_init(|| {
-            let mut by_name: rustc_hash::FxHashMap<Box<str>, Vec<u32>> =
-                rustc_hash::FxHashMap::default();
-            for (index, member) in self.members.iter().enumerate() {
-                by_name
-                    .entry(member.name.as_str().to_ascii_lowercase().into())
-                    .or_default()
-                    .push(u32::try_from(index).unwrap_or(u32::MAX));
-            }
-            by_name
-        });
-        // Every spelling that could match under either case rule, in table order -- so the first
-        // that passes the exact test below is the one a scan of the whole list would have found.
-        let candidates = by_name
-            .get(name.to_ascii_lowercase().as_str())
-            .map_or(&[][..], Vec::as_slice);
-        candidates
+        self.candidates(name)
             .iter()
             .map(|&index| &self.members[index as usize])
             .find(|member| {
-                member.row.kind.shares_namespace_with(kind)
-                    && if kind.is_case_insensitive() {
-                        member.name.as_str().eq_ignore_ascii_case(name)
-                    } else {
-                        member.name.as_str() == name
-                    }
+                member.row.kind.shares_namespace_with(kind) && Self::spelled(member, kind, name)
             })
     }
 
+    /// Every member that could carry `name` under either case rule, in table order -- so the first
+    /// that passes an exact test is the one a scan of the whole list would have found.
+    fn candidates(&self, name: &str) -> &[u32] {
+        self.by_name
+            .get_or_init(|| {
+                let mut by_name: rustc_hash::FxHashMap<Box<str>, Vec<u32>> =
+                    rustc_hash::FxHashMap::default();
+                for (index, member) in self.members.iter().enumerate() {
+                    by_name
+                        .entry(Self::folded(&member.name))
+                        .or_default()
+                        .push(u32::try_from(index).unwrap_or(u32::MAX));
+                }
+                by_name
+            })
+            .get(name.to_ascii_lowercase().as_str())
+            .map_or(&[][..], Vec::as_slice)
+    }
+
+    fn folded(name: &Name) -> Box<str> {
+        name.as_str().to_ascii_lowercase().into()
+    }
+
+    fn spelled(member: &ResolvedMember, kind: MemberKind, name: &str) -> bool {
+        match kind.is_case_insensitive() {
+            true => member.name.as_str().eq_ignore_ascii_case(name),
+            false => member.name.as_str() == name,
+        }
+    }
+
+    /// Kept up to date rather than dropped, once built: flattening pushes and replaces a member
+    /// at a time and looks each one up first, and rebuilding the index per member -- or scanning
+    /// the list, which it did -- made a class's table quadratic in its size.
     pub(crate) fn push(&mut self, member: ResolvedMember) {
-        self.by_name = std::sync::OnceLock::new();
+        let at = u32::try_from(self.members.len()).unwrap_or(u32::MAX);
+        if let Some(by_name) = self.by_name.get_mut() {
+            by_name
+                .entry(Self::folded(&member.name))
+                .or_default()
+                .push(at);
+        }
         self.members.push(member);
     }
 
     pub(crate) fn replace(&mut self, index: usize, member: ResolvedMember) {
-        self.by_name = std::sync::OnceLock::new();
+        if let Some(by_name) = self.by_name.get_mut() {
+            let before = Self::folded(&self.members[index].name);
+            let after = Self::folded(&member.name);
+            if before != after {
+                let at = u32::try_from(index).unwrap_or(u32::MAX);
+                if let Some(indices) = by_name.get_mut(&before) {
+                    indices.retain(|&held| held != at);
+                    if indices.is_empty() {
+                        by_name.remove(&before);
+                    }
+                }
+                let indices = by_name.entry(after).or_default();
+                let slot = indices.partition_point(|&held| held < at);
+                indices.insert(slot, at);
+            }
+        }
         self.members[index] = member;
     }
 
+    /// The first member of exactly `kind` carrying `name`.
     pub(crate) fn position(&self, kind: MemberKind, name: &str) -> Option<usize> {
-        self.members.iter().position(|member| {
-            member.row.kind == kind
-                && if kind.is_case_insensitive() {
-                    member.name.as_str().eq_ignore_ascii_case(name)
-                } else {
-                    member.name.as_str() == name
-                }
-        })
+        self.candidates(name)
+            .iter()
+            .map(|&index| index as usize)
+            .find(|&index| {
+                let member = &self.members[index];
+                member.row.kind == kind && Self::spelled(member, kind, name)
+            })
     }
 
     pub(crate) fn record_conflict(&mut self, conflict: MemberConflict) {
