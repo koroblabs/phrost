@@ -478,3 +478,27 @@ fn what_is_replaced_is_everything_already_typed() {
     assert_eq!(replaced("<?php $this->fi|"), "fi");
     assert_eq!(replaced("<?php $ap|"), "$ap");
 }
+
+#[test]
+fn a_bracket_inside_a_string_argument_is_text() {
+    assert_eq!(
+        receiver("<?php $out->write('dump([')->in|"),
+        "$out->write('dump([')"
+    );
+    // Read past, though not as a literal: an escaped quote is text this reader does not unescape.
+    assert_eq!(
+        receiver("<?php $out->write('it\\'s (')->in|"),
+        "$out->write(?)"
+    );
+    assert_eq!(receiver("<?php $rows['a]']->na|"), "$rows[a]]");
+    // A quote that never closes is a line still being written, and is not guessed at.
+    assert_eq!(receiver("<?php $out->write(dump(')->in|"), "<unreadable>");
+}
+
+#[test]
+fn a_relative_instantiation_is_read_as_the_class_the_code_runs_as() {
+    assert_eq!(receiver("<?php (new static())->fi|"), "<this>");
+    assert_eq!(receiver("<?php (new self)->fi|"), "<self>");
+    assert_eq!(receiver("<?php (new parent())->fi|"), "<parent>");
+    assert_eq!(receiver("<?php new static()->fi|"), "<this>");
+}

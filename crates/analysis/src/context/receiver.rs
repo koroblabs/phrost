@@ -334,20 +334,55 @@ pub(super) fn root_of(name: &str) -> ReceiverRoot {
 /// `rest` is the text with the closing bracket already taken off. `None` when the brackets do not
 /// balance, which is a half-written line rather than something to guess at.
 pub(super) fn split_subscript(rest: &str) -> Option<(&str, &str)> {
-    let mut depth = 1_u32;
-    for (index, ch) in rest.char_indices().rev() {
-        match ch {
-            ']' => depth += 1,
-            '[' => {
+    let at = opening_bracket(rest, b'[', b']', 1)?;
+    Some((&rest[..at], &rest[at + 1..]))
+}
+
+/// Where the bracket that `depth` closings of `close` are waiting on opens, walking right to left
+/// and over every quoted string on the way.
+///
+/// Over strings, because a bracket inside one is text: `$out->write('dump([')->indent()` read the
+/// `(` of the string as where the call's arguments began, took `dump` for the method, and offered
+/// nothing at the `->` after it. A quote preceded by an odd number of backslashes is escaped and
+/// not the end of the string. `None` when the brackets or the quotes do not balance -- a line still
+/// being written, which is not something to guess about.
+fn opening_bracket(text: &str, open: u8, close: u8, mut depth: u32) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut at = bytes.len();
+    while at > 0 {
+        at -= 1;
+        match bytes[at] {
+            quote @ (b'\'' | b'"') if !escaped(bytes, at) => {
+                // The opening quote of the same kind, unescaped.
+                loop {
+                    at = at.checked_sub(1)?;
+                    if bytes[at] == quote && !escaped(bytes, at) {
+                        break;
+                    }
+                }
+            }
+            byte if byte == close => depth += 1,
+            byte if byte == open => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some((&rest[..index], &rest[index + 1..]));
+                    return Some(at);
                 }
             }
             _ => {}
         }
     }
     None
+}
+
+/// Whether the character at `at` follows an odd run of backslashes.
+fn escaped(bytes: &[u8], at: usize) -> bool {
+    bytes[..at]
+        .iter()
+        .rev()
+        .take_while(|&&byte| byte == b'\\')
+        .count()
+        % 2
+        == 1
 }
 
 /// The key a subscript names, when it names one a shape could match.
@@ -485,20 +520,9 @@ pub(super) fn holds_a_choice(written: &str) -> bool {
 
 /// The text before a trailing `(...)`, or `None` when the parentheses do not balance.
 pub(super) fn skip_arguments(head: &str) -> Option<(&str, &str)> {
-    let mut depth = 0_u32;
-    for (index, ch) in head.char_indices().rev() {
-        match ch {
-            ')' => depth += 1,
-            '(' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some((&head[..index], &head[index + 1..head.len() - 1]));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
+    let inside = head.strip_suffix(')')?;
+    let at = opening_bracket(inside, b'(', b')', 1)?;
+    Some((&head[..at], &inside[at + 1..]))
 }
 
 /// The arguments a call was written with, as far as text can say.
