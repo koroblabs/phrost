@@ -50,9 +50,10 @@ pub(super) fn members(
     let reached = match (named_by_a_value.clone(), chain_root(&receiver.root)) {
         (Some(class), _) => ReceiverClasses::All(vec![class]),
         (None, Some(root)) => view.chain_classes(receiver_at, root, &steps),
-        // Nothing readable before the operator. Offering the enclosing class's members here is the
-        // guess that makes a completion list look authoritative and be wrong.
-        (None, None) => ReceiverClasses::All(Vec::new()),
+        // Nothing the text can read before the operator, which the tree may still have: a choice in
+        // parentheses is one access to the tree and two values to a scanner. Never the enclosing
+        // class's members, the guess that makes a list look authoritative and be wrong.
+        (None, None) => view.member_receiver_classes(receiver_at),
     };
 
     if reached.is_empty() {

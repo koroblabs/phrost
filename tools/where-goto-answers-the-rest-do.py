@@ -109,6 +109,10 @@ def context_of(text, where, start, end):
     return f"code {before.rstrip()[-3:]!r}…{after!r}"
 
 
+# The end of a `use` line, or of one entry of a group, up to the `as` that names an alias.
+ALIASED = re.compile(r"(?:^|\n)\s*use\s[^;]*\sas\s+$")
+
+
 def matches(word, offered):
     word = word.lstrip("$")
     for text in offered:
@@ -176,11 +180,15 @@ def main():
                 rng["start"]["line"] == here["line"] and rng["start"]["character"] <= here["character"] <= rng["end"]["character"]:
             continue  # a declaration: goto lands on itself
         answered[context] += 1
-        offered, _ = oracle.labels(
+        # `use Domain\UUIDv7 as OfferId`: goto goes to the class, so the alias is not caught as a
+        # declaration above -- but it is one, a name the file is introducing, and there is nothing
+        # to complete. Hover and references still have to answer for it.
+        alias = ALIASED.search(plan[path][0][max(0, start - 300):start]) is not None
+        offered, _ = (None, None) if alias else oracle.labels(
             session.ask("textDocument/completion", path, lines.position(end),
                         {"context": {"triggerKind": 1}})
         )
-        if offered is None or not matches(word, offered):
+        if not alias and (offered is None or not matches(word, offered)):
             no_completion[context].append((path, word, lines.position(end), len(offered or ())))
         # `{@inheritdoc}` goes to the method it inherits from, and is not a name of it: renaming
         # that method leaves the tag as it is, so a reference list that leaves it out is right.

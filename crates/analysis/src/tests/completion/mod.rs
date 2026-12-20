@@ -4,6 +4,7 @@
 //! appending to one — the shared test file this used to be was the largest in the project and the
 //! only place every completion change had to touch.
 
+mod a_choice_in_parentheses;
 mod a_function_calls_result;
 mod a_parenthesised_closure;
 mod callable_pairs;

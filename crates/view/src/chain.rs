@@ -176,11 +176,47 @@ impl IndexView<'_> {
         let Some(hir) = self.current().map(|open| open.hir()) else {
             return ReceiverClasses::All(Vec::new());
         };
+        self.receiver_classes_of(offset, hir, &held)
+    }
 
+    /// The classes the receiver of the member access whose name starts at `name_at` reaches, read
+    /// off the tree rather than off the text.
+    ///
+    /// For the receivers a text scanner refuses on purpose: a choice in parentheses, `($model ??
+    /// null)?->cov|`, is one of two values and the scanner reads one chain. The tree has the access
+    /// as soon as a letter of the name is written, and resolving its receiver is what goto and the
+    /// diagnostics already do with the same name -- so the list was empty where both of them
+    /// answered. Found by `where-goto-answers-the-rest-do` in a Blade template. Nothing for a bare
+    /// operator, where no access exists yet.
+    pub fn member_receiver_classes(&self, name_at: TextSize) -> ReceiverClasses {
+        let Some(hir) = self.current().map(|open| open.hir()) else {
+            return ReceiverClasses::All(Vec::new());
+        };
+        let Some(site) = phrost_body::member_sites(hir)
+            .into_iter()
+            .find(|site| site.name_range.start() == name_at && !site.named)
+        else {
+            return ReceiverClasses::All(Vec::new());
+        };
+        let held: Vec<Held> = self
+            .resolve_path(name_at, hir, &site.receiver, crate::view::FOLLOW_LIMIT)
+            .into_iter()
+            .collect();
+        self.receiver_classes_of(name_at, hir, &held)
+    }
+
+    /// What a receiver's possible values reduce to as classes: a union's operands as one of
+    /// several, an intersection's as all at once.
+    fn receiver_classes_of(
+        &self,
+        offset: TextSize,
+        hir: &phrost_hir::FileHir,
+        held: &[Held],
+    ) -> ReceiverClasses {
         // A union first, because it is the answer the others would quietly replace with a worse
         // one: `A|B` where both extend `Base` has a common ancestor, and reducing to it hides every
         // method the two declare themselves.
-        if let [one] = held.as_slice()
+        if let [one] = held
             && let Some(operands) = self.union_operands(offset, hir, one)
         {
             // The operands that name a class, rather than all of them or none. An operand naming
@@ -202,7 +238,7 @@ impl IndexView<'_> {
         }
 
         let mut classes = Vec::new();
-        for one in &held {
+        for one in held {
             let named = match self.class_of_held(offset, hir, one) {
                 Some(class) => vec![class],
                 None => self.intersection_of_held(offset, hir, one),
