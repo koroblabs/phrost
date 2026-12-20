@@ -143,6 +143,7 @@ mod a_return_decided_by_the_shape_of_args;
 mod a_return_decided_by_what_a_string_holds;
 mod a_return_that_says_only_array;
 mod a_return_the_declaration_refuses;
+mod a_return_whose_null_is_not_to_be_reported;
 mod a_row_of_a_constant_table;
 mod a_scope_called_on_a_builder;
 mod a_sealed_class_and_what_a_guard_leaves;

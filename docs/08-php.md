@@ -1599,3 +1599,17 @@ framework's documented default -- `'admin_password' => 'changeme'`, `'jwt_secret
 `'api_secret' => '"Tr0ub4dor-3xyz"'` quoted the way a `.env` line quotes it. `secret`, `password`,
 `changeme`, `admin` and `root` stay reported in every slot. Symfony -22, Laravel -26, Monica 27 ->
 17, every one read; most of what is left is literal passwords a test signs in with.
+
+## The stub set excuses some nulls by a tag, and phrost reads the one PHPStan agrees with
+
+`@ignore-nullable-return` sits over every SPL iterator's `current()` and `key()`, `Generator`'s,
+`Closure::bind()` and `bindTo()`, and MongoDB's cursors -- 45 declarations. It is Psalm's: the
+`null` stays in the type and its uses are not reported. phrost read none of it, so every
+`$this->current()->isFile()` in a `FilterIterator::accept()` -- which PHP only calls at an element
+-- was a `possibly-null-receiver`, and every `\Closure::bind(fn () => ..., $object)()` a
+`possibly-null-callee`: 91 findings on Symfony, 8 on Laravel, none of which PHPStan 2.4 makes (its
+stubs give the iterators `V`, and `Closure::bind()` the benevolent `(Closure|null)`). Read now as
+the declared return without the `null`, hint included, and only on a declaration with no code -- a
+body that writes `return null` under the tag would otherwise be reported against a type it was never
+checked by. `@ignore-falsable-return`, over `fopen()`, the GD constructors and most of
+`IntlDateFormatter`, is deliberately not read: PHPStan reports those `false`s, and so does phrost.

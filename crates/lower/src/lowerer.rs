@@ -631,9 +631,13 @@ impl<'a, 'p> Lowerer<'a, 'p> {
         self.attribute_names(&function.attribute_lists);
         let start = declaration_start(&function.attribute_lists, None, function.function.span());
         let params = self.params(&function.parameter_list, start);
+        let excused =
+            function.body.statements.is_empty() && self.ignores_the_null_it_returns(start);
         let return_type = self.return_type(function.return_type_hint.as_ref());
+        let return_type = self.without_the_null_if(excused, return_type);
         let doc_return_type =
             self.doc_type_beside(return_type, start, crate::docblock::DocTag::Return);
+        let doc_return_type = self.without_the_null_if(excused, doc_return_type);
         let throws = self.doc_throws(start);
         let contract = self.contract_beside(start, params, &function.parameter_list);
         let docblock = self.docblock(start);

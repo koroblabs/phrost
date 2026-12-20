@@ -107,11 +107,18 @@ impl<'p> Lowerer<'_, 'p> {
             method.function.span(),
         );
         let params = self.params_with_aliases(&method.parameter_list, start, aliases);
+        let declares_only = match &method.body {
+            MethodBody::Concrete(block) => block.statements.is_empty(),
+            MethodBody::Abstract(_) => true,
+        };
+        let excused = declares_only && self.ignores_the_null_it_returns(start);
         let type_ref = self.return_type(method.return_type_hint.as_ref());
+        let type_ref = self.without_the_null_if(excused, type_ref);
         // Only when the native declaration is silent: a hint is what the runtime enforces, and
         // skipping the parse when there is one is also what keeps this affordable.
         let doc_type_ref =
             self.doc_type_beside_with_aliases(type_ref, start, DocTag::Return, aliases);
+        let doc_type_ref = self.without_the_null_if(excused, doc_type_ref);
         let throws = self.doc_throws(start);
         let contract = self.contract_beside(start, params, &method.parameter_list);
         let deprecated = self.is_deprecated(&method.attribute_lists, start);

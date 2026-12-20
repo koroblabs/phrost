@@ -248,6 +248,77 @@ impl<'p> Lowerer<'_, 'p> {
         self.with_the_null(doc)
     }
 
+    /// Whether a declaration's docblock says the `null` its return admits is not to be reported,
+    /// in either spelling.
+    pub(crate) fn ignores_the_null_it_returns(
+        &mut self,
+        declaration_start: phrost_model::TextSize,
+    ) -> bool {
+        self.doc_names_tag(declaration_start, "ignore-nullable-return")
+            || self.doc_names_tag(declaration_start, "psalm-ignore-nullable-return")
+    }
+
+    /// A declared return without its `null`, when `excused` says the declaration wrote
+    /// `@ignore-nullable-return` and holds no code its returns would be checked against.
+    ///
+    /// The tag is what the stub set writes over every iterator's `current()` and `key()` and over
+    /// `Closure::bind()`: PHP hands back `null` only off the end of an iteration, or for a closure
+    /// that cannot be bound, and nothing that iterates asks -- `FilterIterator::accept()` is only
+    /// ever called at an element. PHPStan's own stubs give these `V`, and `Closure::bind()` a
+    /// benevolent union, so a call's `null` is reported by neither; read as written it was every
+    /// `$this->current()->isFile()` in a filter and every `\Closure::bind(...)()`, 99 findings on
+    /// Symfony and Laravel. Taken out of the hint as well as the tag, because the two are reconciled
+    /// with the hint's `null` winning (see `keeping_the_null`), so a signature shown for one of
+    /// these reads without it -- which is the claim being made.
+    ///
+    /// A declaration only, which is all a stub is: a body would have its own `return null`
+    /// reported against the type the tag took the `null` out of, where Psalm, whose tag it is,
+    /// keeps the `null` and excuses only its uses. The `false` twin is not read at all: PHPStan
+    /// reports `fopen()`'s `false`, and so does phrost.
+    pub(crate) fn without_the_null_if(
+        &mut self,
+        excused: bool,
+        declared: Option<TypeRefId>,
+    ) -> Option<TypeRefId> {
+        let declared = declared?;
+        Some(match excused {
+            true => self.without_the_null(declared),
+            false => declared,
+        })
+    }
+
+    /// A written type with its `null` taken out: the operand of a union, the `?` around anything
+    /// else. A type that is only `null`, or holds nothing else, is left as written.
+    pub(crate) fn without_the_null(&mut self, id: TypeRefId) -> TypeRefId {
+        match *self.builder.type_ref(id) {
+            TypeRefData::Nullable(inner) => inner,
+            TypeRefData::Union(operands) => {
+                let parts: Vec<_> = self
+                    .builder
+                    .type_ref_list(operands)
+                    .iter()
+                    .copied()
+                    .filter(|&part| {
+                        !matches!(
+                            self.builder.type_ref(part),
+                            TypeRefData::Builtin(BuiltinTy::Null)
+                        )
+                    })
+                    .collect();
+                match parts.as_slice() {
+                    [] => id,
+                    [one] => *one,
+                    _ if parts.len() == self.builder.type_ref_list(operands).len() => id,
+                    _ => {
+                        let parts = self.builder.alloc_type_ref_list(&parts);
+                        self.builder.add_type_ref(TypeRefData::Union(parts))
+                    }
+                }
+            }
+            _ => id,
+        }
+    }
+
     /// A written type with `null` added: as an operand of a union, and as a `?` around anything
     /// else, so no reader meets the degenerate `?(A|B)`.
     pub(crate) fn with_the_null(&mut self, doc: TypeRefId) -> TypeRefId {
