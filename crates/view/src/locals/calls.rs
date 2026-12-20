@@ -405,7 +405,19 @@ impl IndexView<'_> {
         call: &phrost_body::PassedTo,
         budget: u8,
     ) -> Option<CalledDeclaration> {
-        match &call.callee {
+        self.declaration_of_callee(offset, hir, call.at, &call.callee, budget)
+    }
+
+    /// [`Self::declaration_called`], for a call known by where it was written and what it calls.
+    pub(crate) fn declaration_of_callee(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        at: TextSize,
+        callee: &phrost_body::Callee,
+        budget: u8,
+    ) -> Option<CalledDeclaration> {
+        match callee {
             // Remembered per call and budget. The receiver is resolved below full budget, which the
             // path cache does not keep, so every value passed to this call re-resolved it -- and a
             // function writing `$scripts->add(..., $ver)` two hundred times resolved `$scripts` at
@@ -416,23 +428,18 @@ impl IndexView<'_> {
                 // at the same offset, so `map` was handed `when`'s declaration -- and a callback
                 // to `map` read `when`'s `callable($this)` as its own parameter. How many steps the
                 // receiver has is what tells the links of one chain apart.
-                let key = (call.at, receiver.steps.len(), budget);
+                let key = (at, receiver.steps.len(), budget);
                 if let Some(known) = self.declarations_called.borrow().get(&key) {
                     return known.clone();
                 }
                 let found = (|| {
-                    let held = self.resolve_path(call.at, hir, receiver, budget.checked_sub(1)?)?;
+                    let held = self.resolve_path(at, hir, receiver, budget.checked_sub(1)?)?;
                     // The class declaring the method on this value. A reduction to one class saw
                     // nothing in an intersection, so `$this->chunk($n, function ($items) { ... })`
                     // inside a trait that is `@mixin Builder` read no signature for `$items` once
                     // `$this` was both -- while the call itself resolved, off `owner_of_member`.
-                    let class = self.declaring_class(
-                        call.at,
-                        hir,
-                        &held,
-                        MemberKind::Method,
-                        name.as_str(),
-                    )?;
+                    let class =
+                        self.declaring_class(at, hir, &held, MemberKind::Method, name.as_str())?;
                     self.method_declared(
                         class.as_str(),
                         name.as_str(),
@@ -456,7 +463,7 @@ impl IndexView<'_> {
                 })
             }
             phrost_body::Callee::Constructed(target) => {
-                let class = self.class_of_target(call.at, hir, *target)?;
+                let class = self.class_of_target(at, hir, *target)?;
                 self.method_declared(class.as_str(), "__construct", Vec::new())
             }
         }
@@ -928,6 +935,31 @@ pub(crate) struct CalledDeclaration {
 }
 
 impl CalledDeclaration {
+    /// The parameter an unconditional `@assert true` or `@assert false` names, by position, and
+    /// which of the two it is. See [`phrost_body::Asserts::condition_argument`].
+    pub(crate) fn asserted_condition(&self, types: &phrost_ty::TypeTable) -> Option<(usize, bool)> {
+        let Some(phrost_sema::Contract::Argument {
+            parameter,
+            ty,
+            negated: false,
+            when_true: None,
+            ..
+        }) = &self.contract
+        else {
+            return None;
+        };
+        let holds = match types.get(*ty) {
+            phrost_ty::TypeRef::Builtin(phrost_model::BuiltinTy::True) => true,
+            phrost_ty::TypeRef::Builtin(phrost_model::BuiltinTy::False) => false,
+            _ => return None,
+        };
+        let index = self
+            .params
+            .iter()
+            .position(|param| param.name == *parameter)?;
+        Some((index, holds))
+    }
+
     /// The callee's parameters, in declared order.
     pub(super) fn params(&self) -> &[phrost_sema::ParamRow] {
         &self.params

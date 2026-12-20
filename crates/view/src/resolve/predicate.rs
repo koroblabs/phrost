@@ -665,6 +665,26 @@ impl IndexView<'_> {
             .declares_argument_assertion(phrost_model::short_name(hir.name_ref(name).path.as_str()))
     }
 
+    /// Which argument a statement call asserts is `true` or `false`, and which: `holds(null !== $a)`
+    /// over `@psalm-assert true $fact`. Gated on the name first, as every other question a walk
+    /// asks of every call statement is, so a call nothing declares that way resolves nothing.
+    pub(crate) fn call_asserts_condition(
+        &self,
+        hir: &FileHir,
+        call: ExprId,
+    ) -> Option<(usize, bool)> {
+        if !self
+            .skeleton
+            .declares_condition_assertion(Self::called_name(hir, call)?)
+        {
+            return None;
+        }
+        let (callee, _) = phrost_body::callee_of(hir, call)?;
+        let at = hir.expr(call).range().start();
+        self.declaration_of_callee(at, hir, at, &callee, MUTATES_BUDGET)?
+            .asserted_condition(self.skeleton.types())
+    }
+
     /// The name a call writes, read off the syntax rather than resolved.
     ///
     /// `None` for a call whose name is computed and for anything that is not a call -- both of which
@@ -783,6 +803,10 @@ impl phrost_body::Asserts for ViewAsserts<'_, '_> {
 
     fn asserts_member(&self, method: &str) -> bool {
         self.view.skeleton.declares_member_assertion(method)
+    }
+
+    fn condition_argument(&self, hir: &FileHir, call: ExprId) -> Option<(usize, bool)> {
+        self.view.call_asserts_condition(hir, call)
     }
 
     fn memo(&self) -> Option<&phrost_body::ProvedMemo> {

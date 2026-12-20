@@ -308,6 +308,15 @@ pub struct ProjectSkeleton {
     /// tests a property or calls a method beside a member subject and PHPUnit alone puts several
     /// hundred names in it: scanned, it cost Symfony's `check --jobs 1` 0.5-0.9 s of 16.
     asserting_members: Vec<Box<str>>,
+    /// The names of functions and methods that assert a parameter is `true` or `false` once they
+    /// return -- `@psalm-assert true $fact`, PHPUnit's `assertTrue` -- lowercased and sorted like
+    /// the list above, with the same economics.
+    ///
+    /// Asked of every call written as a statement before a read: `holds(null !== $a)` proves what
+    /// its condition proves, the way `assert(null !== $a)` does, but only a callee declared that way
+    /// says so -- and resolving every statement call's callee to find out was the cost the list
+    /// above exists to avoid.
+    asserting_conditions: Vec<Box<str>>,
     /// The extension points each file's own calls declare.
     ///
     /// A table keyed by file rather than a field on the file's row, and that is a memory decision
@@ -410,6 +419,7 @@ impl Default for ProjectSkeleton {
             asserting_arguments: Vec::new(),
             receiver_out: Vec::new(),
             asserting_members: Vec::new(),
+            asserting_conditions: Vec::new(),
             dispatches: FxHashMap::default(),
             declared_tables: FxHashMap::default(),
             stated: FxHashMap::default(),
@@ -543,6 +553,7 @@ impl ProjectSkeleton {
             asserting_arguments: Vec::new(),
             receiver_out: Vec::new(),
             asserting_members: Vec::new(),
+            asserting_conditions: Vec::new(),
             dispatches: FxHashMap::default(),
             declared_tables: FxHashMap::default(),
             stated: FxHashMap::default(),
@@ -808,6 +819,7 @@ impl ProjectSkeleton {
             asserting_arguments,
             receiver_out,
             asserting_members,
+            asserting_conditions,
             dispatches,
             declared_tables,
             stated,
@@ -837,6 +849,7 @@ impl ProjectSkeleton {
         self.asserting_arguments = asserting_arguments;
         self.receiver_out = receiver_out;
         self.asserting_members = asserting_members;
+        self.asserting_conditions = asserting_conditions;
         self.dispatches = dispatches;
         self.declared_tables = declared_tables;
         self.stated = stated;

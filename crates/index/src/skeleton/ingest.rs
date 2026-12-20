@@ -276,6 +276,9 @@ impl ProjectSkeleton {
                 ) {
                     self.note_asserting_members(&member.name);
                 }
+                if self.asserts_a_condition(member.contract.as_deref()) {
+                    self.note_asserting_condition(&member.name);
+                }
                 if member.modifiers.hooks == phrost_sema::Hooks::Settable && could_override {
                     self.note_set_hooked(&member.name);
                 }
@@ -287,7 +290,8 @@ impl ProjectSkeleton {
             let never = self.returns_never(function.ty(), function.doc_ty())
                 || self.contract_returns_never(function.contract());
             let asserts = Self::asserts_about_an_argument(function.contract());
-            if (never || asserts)
+            let condition = self.asserts_a_condition(function.contract());
+            if (never || asserts || condition)
                 && let Some(symbol) = entry.scope.symbols().get(function.symbol() as usize)
             {
                 let short = phrost_model::short_name(symbol.fqn.as_str()).to_owned();
@@ -297,6 +301,9 @@ impl ProjectSkeleton {
                 }
                 if asserts {
                     self.note_asserting_arguments(&name);
+                }
+                if condition {
+                    self.note_asserting_condition(&name);
                 }
             }
         }
@@ -504,6 +511,43 @@ impl ProjectSkeleton {
         self.bound_scopes
             .iter()
             .any(|known| known.as_str().eq_ignore_ascii_case(short_name))
+    }
+
+    /// Whether a declaration asserts, unconditionally, that a parameter is `true` or `false`.
+    fn asserts_a_condition(&self, contract: Option<&phrost_sema::Contract>) -> bool {
+        matches!(
+            contract,
+            Some(phrost_sema::Contract::Argument {
+                ty,
+                negated: false,
+                when_true: None,
+                ..
+            }) if matches!(
+                self.types.get(*ty),
+                phrost_ty::TypeRef::Builtin(
+                    phrost_model::BuiltinTy::True | phrost_model::BuiltinTy::False
+                )
+            )
+        )
+    }
+
+    fn note_asserting_condition(&mut self, name: &Name) {
+        let lower = name.as_str().to_ascii_lowercase();
+        if let Err(at) = self
+            .asserting_conditions
+            .binary_search_by(|known| (**known).cmp(lower.as_str()))
+        {
+            self.asserting_conditions.insert(at, lower.into_boxed_str());
+        }
+    }
+
+    /// Whether anything in the project declares a function or method of this name asserting that
+    /// a parameter is `true` or `false`. See [`Self::asserting_conditions`].
+    pub fn declares_condition_assertion(&self, name: &str) -> bool {
+        let lowered = name.bytes().map(|byte| byte.to_ascii_lowercase());
+        self.asserting_conditions
+            .binary_search_by(|known| known.bytes().cmp(lowered.clone()))
+            .is_ok()
     }
 
     fn note_asserting_members(&mut self, name: &Name) {

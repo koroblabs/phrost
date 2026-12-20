@@ -145,6 +145,16 @@ impl Flags<'_> {
         self.asserts.asserts(hir, name)
     }
 
+    /// Which argument a call asserts is `true` or `false`, and which. See
+    /// [`crate::proved_memo::Asserts::condition_argument`].
+    pub(crate) fn condition_argument(
+        self,
+        hir: &FileHir,
+        call: phrost_hir::ExprId,
+    ) -> Option<(usize, bool)> {
+        self.asserts.condition_argument(hir, call)
+    }
+
     /// Whether a method of this name may promise something about a member of its receiver.
     pub(crate) fn asserts_member(self, method: &str) -> bool {
         self.asserts.asserts_member(method)

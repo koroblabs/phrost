@@ -986,8 +986,26 @@ fn statement_leaves_counting(
                     // and not the function.
                     .all(|&case| leaves(hir, hir.switch_case(case).body, false, never))
         }
-        // A loop may run zero times, a `try` may not throw, and anything unmodelled is assumed to
-        // continue. Each of those makes this "no", which is the safe direction.
+        // A `try` leaves when its `finally` does, which runs on every way out, or when its body does
+        // and so does every clause that could catch what the body threw: whatever throws past the
+        // clauses leaves as well. psl's redirect client writes `if ($base === null) { try { return
+        // parse($location); } catch (InvalidURLException) { throw ...; } }`, and reading the `try`
+        // as one that may fall through kept `$base` nullable below the guard.
+        StmtData::Try {
+            body,
+            catches,
+            finally,
+            ..
+        } => {
+            leaves_counting(hir, *finally, exits, never)
+                || (leaves_counting(hir, *body, exits, never)
+                    && hir
+                        .catch_list(*catches)
+                        .iter()
+                        .all(|&catch| leaves_counting(hir, hir.catch(catch).body, exits, never)))
+        }
+        // A loop may run zero times, and anything unmodelled is assumed to continue. Each of those
+        // makes this "no", which is the safe direction.
         _ => false,
     }
 }

@@ -135,6 +135,17 @@ pub trait Asserts {
         false
     }
 
+    /// For a call whose callee asserts a parameter is `true` or `false` once it returns: which
+    /// argument that is, by position, and which of the two. `holds(null !== $a)` then proves what
+    /// its condition proves. `None` with no index to ask.
+    fn condition_argument(
+        &self,
+        _hir: &phrost_hir::FileHir,
+        _call: phrost_hir::ExprId,
+    ) -> Option<(usize, bool)> {
+        None
+    }
+
     /// The memo, for a reader whose "never" is the one it counts in. `None` keeps nothing.
     fn memo(&self) -> Option<&ProvedMemo> {
         None
@@ -171,6 +182,14 @@ impl Asserts for WithoutMemo<'_> {
 
     fn asserts(&self, hir: &phrost_hir::FileHir, name: phrost_hir::NameRefId) -> bool {
         self.0.asserts(hir, name)
+    }
+
+    fn condition_argument(
+        &self,
+        hir: &phrost_hir::FileHir,
+        call: phrost_hir::ExprId,
+    ) -> Option<(usize, bool)> {
+        self.0.condition_argument(hir, call)
     }
 }
 

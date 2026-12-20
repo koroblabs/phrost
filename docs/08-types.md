@@ -6216,3 +6216,20 @@ the reference project: 27 sites, none with a guard after the assignment, and two
 shape of the shipped bug -- the same lookup, a call on the result on the next line. Kept out of it:
 a value that is null on every run (a placeholder annotated as what fills it later), a `mixed` value,
 and an annotation that admits the null itself.
+
+## `@assert true $fact` is about a condition, and a `try` can leave
+
+`@psalm-assert true $fact` on psl's `invariant()` -- and the same tag on PHPUnit's `assertTrue` --
+was read the one way that names a variable: `holds($ok)` typed `$ok` as `true`. Nearly every caller
+writes a condition instead, `invariant(null !== $tz, ...)`, and the tag then means what
+`assert(null !== $tz)` means. The statement walk asks the callee, through the same name-gated oracle
+as the rest of the call-statement questions (`declares_condition_assertion`, built at ingest), which
+argument it asserts and whether `true` or `false`, and proves the argument the way `assert()` is
+proved. Positional only; a named argument at or before it bails, because which parameter it fills is
+the callee's to say.
+
+Beside it, a `try` was always read as one that may fall through. One whose `finally` leaves, or
+whose body and every clause leave, does not: Symfony's console writes
+`if (null === $this->dispatcher) { try { return $command->run(...); } finally { ... } }`, and the
+dispatcher stayed nullable below it. Together: psl 1215 -> 1158, Symfony 12461 -> 12453, nothing new
+anywhere, and `check --jobs 1` on psl unchanged at 3.1 s.

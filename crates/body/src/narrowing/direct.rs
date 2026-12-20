@@ -591,24 +591,41 @@ pub(crate) fn asserted_by_call(
     let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
         return None;
     };
-    let ExprData::FunctionCall {
-        name: called, args, ..
-    } = hir.expr(*expr)
-    else {
-        return None;
+    let args = match hir.expr(*expr) {
+        ExprData::FunctionCall {
+            name: called, args, ..
+        } if hir
+            .name_ref(*called)
+            .path
+            .as_str()
+            .eq_ignore_ascii_case("assert") =>
+        {
+            return hir
+                .expr_list(*args)
+                .iter()
+                .find_map(|&arg| proved_about(hir, arg, subject, true, flags));
+        }
+        ExprData::FunctionCall { args, .. }
+        | ExprData::MethodCall { args, .. }
+        | ExprData::StaticCall { args, .. } => *args,
+        _ => return None,
     };
-    if !hir
-        .name_ref(*called)
-        .path
-        .as_str()
-        .eq_ignore_ascii_case("assert")
+    // A callee that says the same thing of an argument: `@psalm-assert true $fact` on psl's
+    // `invariant()`, PHPUnit's `assertTrue`. The argument's condition is then what `assert()` would
+    // have been handed -- or its negation, for an asserted `false`. Positional only: which
+    // parameter a named argument fills is the callee's to say, and this has the position.
+    let (index, holds) = flags.condition_argument(hir, *expr)?;
+    let list = hir.expr_list(args);
+    // A named or spread argument at or before it -- the only two a call wraps -- and which one
+    // fills the parameter is no longer the position.
+    if list
+        .iter()
+        .take(index + 1)
+        .any(|&arg| matches!(hir.expr(arg), ExprData::Argument { .. }))
     {
         return None;
     }
-
-    hir.expr_list(*args)
-        .iter()
-        .find_map(|&arg| proved_about(hir, arg, subject, true, flags))
+    proved_about(hir, *list.get(index)?, subject, holds, flags)
 }
 
 /// Whether a comparison is the subject against an empty array literal, and what a *true* comparison

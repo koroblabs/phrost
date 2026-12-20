@@ -73,7 +73,7 @@ pub fn passed_by_reference(hir: &FileHir, offset: TextSize, name: &str) -> Optio
 }
 
 /// What a call statement calls, and the arguments it was given.
-fn callee_of(hir: &FileHir, expr: ExprId) -> Option<(Callee, lspkit_arena::IdSlice<ExprId>)> {
+pub fn callee_of(hir: &FileHir, expr: ExprId) -> Option<(Callee, lspkit_arena::IdSlice<ExprId>)> {
     match hir.expr(expr) {
         ExprData::MethodCall {
             receiver,
