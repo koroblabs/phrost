@@ -137,13 +137,6 @@ impl ParseSession {
             reported: Vec::new(),
         };
         parsed.reported = parsed.parsed_errors();
-        // And what the parser accepted that the language does not -- see `refused`. Appended
-        // rather than folded in, because one is what mago could not read and the other is what
-        // PHP would not.
-        parsed.reported.extend(crate::refused::refused_by_php(
-            parsed.program,
-            parsed.source,
-        ));
         parsed
     }
 }
@@ -237,7 +230,7 @@ impl<'a> ParsedFile<'a> {
     }
 
     pub fn has_errors(&self) -> bool {
-        !self.reported.is_empty()
+        !self.reported.is_empty() || !self.refused().is_empty()
     }
 
     /// Syntax errors, as phrost values with no tie to the parser.
@@ -245,8 +238,27 @@ impl<'a> ParsedFile<'a> {
     /// The file as written, always. A repair changes what the *tree* holds and never what is wrong
     /// with the source -- a missing `;` is a missing `;` whether or not the statement above it was
     /// recovered.
+    ///
+    /// With what the parser accepted that the language does not -- see `refused`. Appended rather
+    /// than folded in, because one is what mago could not read and the other is what PHP would not.
     pub fn errors(&self) -> Vec<SyntaxError> {
+        let mut errors = self.reported.clone();
+        errors.extend(self.refused());
+        errors
+    }
+
+    /// What mago could not read, without what PHP would refuse of what it did.
+    ///
+    /// For a caller that reports nothing: indexing reads a file's declarations and shows nobody its
+    /// errors, and the refusals are up to four walks of the whole tree -- six per cent of a cold
+    /// start on a Drupal checkout, spent on twenty-seven thousand dependency files.
+    pub fn parse_errors(&self) -> Vec<SyntaxError> {
         self.reported.clone()
+    }
+
+    /// What PHP refuses of a tree mago accepted. Computed when asked, never stored.
+    fn refused(&self) -> Vec<SyntaxError> {
+        crate::refused::refused_by_php(self.program, self.source)
     }
 
     /// This parse's own complaints, before a repair has anything to say about them.

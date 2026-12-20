@@ -95,7 +95,13 @@ pub fn lower_text(
 ) -> LoweredFile {
     let session = ParseSession::new();
     let parsed = session.parse(text);
-    lower_file(interner, file, &parsed, attributes)
+    LoweredFile {
+        hir: lowerer::Lowerer::new(interner, file, &parsed, attributes).run(),
+        // What the parser could not read and nothing more: this is the indexing path, which shows
+        // nobody a file's errors, and what PHP refuses of a tree is the expensive half to work out.
+        // A buffer somebody reads is lowered with its bodies, and that path asks for all of it.
+        errors: parsed.parse_errors(),
+    }
 }
 
 /// Lowers a tree the caller already has.
