@@ -5862,3 +5862,17 @@ only two arguments (a mode hands the callback the key), and a condition that pro
 the parameter leaves the declaration. psl -2 (both
 `array_values(array_filter($paths, fn ($v) => $v !== null))` reported as `array<?string>`),
 everything else unchanged.
+
+- **A callback handed another argument needs both halves of the signature, and lowering erases the
+  template from both.** `tap($value, $callback)` documents `@param TValue $value` beside
+  `@param callable(TValue): mixed $callback`, and a template is refused wherever a `@param` names it
+  -- so the closure's parameter answered nothing, and Laravel's `BelongsToMany::paginate` left 69
+  accesses on `$paginator` unresolved. The pairing is now recorded at lowering as positions,
+  `ParamData::callback_handed` (three bytes in `ParamRow`'s padding, 64 bytes before and after), and
+  the view resolves the argument written there. Two refusals keep it honest: a value declared
+  `(\Closure(): T)|T` is _evaluated_ -- `when`/`unless` -- and the callback is handed the part that
+  passed a condition, so it is not recorded; and the value goes in without its `null`, because
+  `optional` and `transform` call back only when it is there, so for `tap` alone the claim is
+  stronger than the code. Laravel +12, every one true by declared types (`?Request` on
+  `TestResponse::$baseRequest`, `string|null` into `useCache`, `tmpfile()`'s `false`); the other
+  five corpora and both applications unchanged.

@@ -442,7 +442,8 @@ fn callback_parameter(
     declared: Option<phrost_hir::TypeRefId>,
 ) -> Option<ValuePath> {
     let inside = hir.body(scope.body()).range;
-    let call = crate::calls::enclosing_call(hir, inside)?;
+    let expr = crate::calls::enclosing_call_expr(hir, inside)?;
+    let call = crate::calls::site_of(hir, expr)?;
     // The argument this scope is written inside, which is the callback itself.
     let (argument, written_as) = call
         .arguments
@@ -467,6 +468,7 @@ fn callback_parameter(
         siblings,
         at: call.range.start(),
         declared,
+        source: crate::CallSource::of(expr),
     }))
 }
 
@@ -482,7 +484,8 @@ fn invoked_argument(
     parameter: usize,
 ) -> Option<(ValuePath, phrost_model::TextSize)> {
     let inside = hir.body(scope.body()).range;
-    let call = crate::calls::enclosing_call(hir, inside)?;
+    let expr = crate::calls::enclosing_call_expr(hir, inside)?;
+    let call = crate::calls::site_of(hir, expr)?;
     if !matches!(call.target, crate::calls::CallTarget::Invoked(_))
         || !call.callee_range.contains_range(inside)
     {

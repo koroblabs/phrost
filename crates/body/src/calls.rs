@@ -267,6 +267,11 @@ fn class_target_range(hir: &FileHir, class: &ClassTarget) -> TextRange {
 /// not mistaken for the one it was passed to. A partial application is a boundary and no call site:
 /// the narrowest one holding `inner` answers nothing -- see [`call_expressions`].
 pub fn enclosing_call(hir: &FileHir, inner: TextRange) -> Option<CallSite> {
+    site_of(hir, enclosing_call_expr(hir, inner)?)
+}
+
+/// The expression of [`enclosing_call`], for a reader that hands the call on rather than its parts.
+pub(crate) fn enclosing_call_expr(hir: &FileHir, inner: TextRange) -> Option<ExprId> {
     let calls = call_expressions(hir);
     let holding = |(range, _): &&(TextRange, ExprId)| {
         range.contains_range(inner) && range.len() > inner.len()
@@ -284,7 +289,7 @@ pub fn enclosing_call(hir: &FileHir, inner: TextRange) -> Option<CallSite> {
             .filter(holding)
             .min_by_key(|(range, _)| range.len())?,
     };
-    site_of(hir, best.1)
+    Some(best.1)
 }
 
 /// Every call expression in the file, and their ranges nested -- see [`call_expressions`].

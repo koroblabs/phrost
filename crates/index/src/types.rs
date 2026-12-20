@@ -454,6 +454,7 @@ impl TypeLowerer<'_> {
             out_ty: self.lower_optional(param.out_type_ref),
             callback_params_ty: self.lower_optional(param.callback_params_type_ref),
             closure_this_ty: self.lower_optional(param.closure_this_type_ref),
+            callback_handed: param.callback_handed,
             // Whether the declaration said *anything* about this parameter, which is not what
             // `doc_ty` says: a `@param` naming a template is refused on the way in and leaves the
             // slot empty. See `ParamRow::documented`.

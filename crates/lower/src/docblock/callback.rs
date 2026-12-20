@@ -141,6 +141,66 @@ impl Lowerer<'_, '_> {
     }
 }
 
+impl Lowerer<'_, '_> {
+    /// Which of a documented callback's parameters is handed what the call wrote for another of
+    /// the declaration's parameters -- see
+    /// [`ParamData::callback_handed`](phrost_hir::ParamData::callback_handed).
+    ///
+    /// Asked only of a parameter that documents a callback at all, so the second parse is paid on
+    /// the few declarations [`Self::doc_callback_params`] already parsed for; and only of one whose
+    /// docblock declares a template, since nothing else can be handed through.
+    pub(crate) fn doc_callback_handed(
+        &mut self,
+        declaration_start: phrost_model::TextSize,
+        short: &str,
+        names: &[String],
+    ) -> Option<(u8, u8)> {
+        let docblock = self.raw_docblock_before(declaration_start)?;
+        if !docblock.text.contains("template") {
+            return None;
+        }
+        let text = docblock.text.to_owned();
+        let arena = LocalArena::new();
+        let content = arena.alloc_slice_copy(text.as_bytes());
+        let document = PHPDocParser::parse(
+            &arena,
+            mago_database::file::FileId::new(b"docblock"),
+            content,
+        );
+        let written = tagged_type_in(&document, DocTag::Param(short))?;
+        let spec = callable_in(written)?.specification.as_ref()?;
+        let templates = super::template::declared_templates(&document);
+        for (position, entry) in spec.parameters.entries.iter().enumerate() {
+            if entry.ellipsis.is_some() {
+                break;
+            }
+            let Some(ty) = entry.parameter_type.as_ref() else {
+                continue;
+            };
+            let named = super::slice(&text, ty.span());
+            // A template a container holds is an element, which the container reading answers.
+            if !super::template::names_a_template(named, &templates)
+                || super::argument_binding::a_container_holds(&document, &text, named)
+            {
+                continue;
+            }
+            // Evaluated -- `(\Closure(): T)|T` -- is how a conditional call takes its value, and
+            // what such a callback is handed is the part of it that passed the condition.
+            let Some((bound, false)) =
+                super::argument_binding::bound_by_a_parameter_named(&document, &text, named)
+            else {
+                continue;
+            };
+            if bound == short {
+                continue;
+            }
+            let parameter = names.iter().position(|name| name == bound)?;
+            return Some((u8::try_from(position).ok()?, u8::try_from(parameter).ok()?));
+        }
+        None
+    }
+}
+
 /// The callable a `@param` names, through the wrappers that do not change what it is.
 ///
 /// `?callable(A): void` and `(callable(A): void)` are the same claim about the same callback --

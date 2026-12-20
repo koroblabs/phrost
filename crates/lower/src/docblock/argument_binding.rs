@@ -724,21 +724,7 @@ impl Lowerer<'_, '_> {
         params: lspkit_arena::IdSlice<phrost_hir::ParamId>,
         written: &str,
     ) -> Option<(u16, bool)> {
-        let (bound, evaluated) = document.elements.iter().find_map(|element| match element {
-            Element::Tag(entry) => {
-                let TagValue::Param(value) = &entry.value else {
-                    return None;
-                };
-                if !declares(text, value.r#type, written) {
-                    return None;
-                }
-                let evaluated = flat_union(value.r#type)
-                    .iter()
-                    .any(|operand| produces(text, operand, written));
-                Some((variable_name(value.parameter.as_ref()?), evaluated))
-            }
-            Element::Text(_) | Element::Code(_) => None,
-        })?;
+        let (bound, evaluated) = bound_by_a_parameter_named(document, text, written)?;
         Some((self.parameter_position(params, bound)?, evaluated))
     }
 
@@ -810,6 +796,32 @@ pub(crate) fn binds_class_string(ty: &Type<'_>, text: &str, written: &str) -> bo
 /// every other has to be the null or a callable returning it: Laravel's `first($callback,
 /// TFirstDefault|(\Closure(): TFirstDefault) $default)`, whose value is evaluated if it is a
 /// closure, was bound by nothing, so every `->first()` on a collection answered nothing at all.
+/// The name of the parameter whose `@param` declares `written` -- bare, beside a `null`, or beside a
+/// callable producing it -- and whether it is that last, evaluated, form.
+///
+/// By name rather than position, for a reader lowering one parameter before the list is built.
+pub(crate) fn bound_by_a_parameter_named<'d>(
+    document: &'d mago_phpdoc_syntax::cst::Document<'d>,
+    text: &str,
+    written: &str,
+) -> Option<(&'d str, bool)> {
+    document.elements.iter().find_map(|element| match element {
+        Element::Tag(entry) => {
+            let TagValue::Param(value) = &entry.value else {
+                return None;
+            };
+            if !declares(text, value.r#type, written) {
+                return None;
+            }
+            let evaluated = flat_union(value.r#type)
+                .iter()
+                .any(|operand| produces(text, operand, written));
+            Some((variable_name(value.parameter.as_ref()?), evaluated))
+        }
+        Element::Text(_) | Element::Code(_) => None,
+    })
+}
+
 fn declares(text: &str, declared: &Type<'_>, written: &str) -> bool {
     if slice(text, declared.span()) == written {
         return true;

@@ -528,6 +528,9 @@ pub enum PathRoot {
         /// The answer when the call site settles nothing: `fn (array $carry, ...)` handed to a
         /// reduce says `array`, and neither source at the call can say more about an accumulator.
         declared: Option<phrost_hir::TypeRefId>,
+        /// The call itself, for a signature whose callback is handed a template another parameter
+        /// binds: `tap($value, callable(TValue))` hands the callback what `$value` was written with.
+        source: CallSource,
     },
     /// A guard ruled a class out: the else of `if ($x instanceof T)`.
     ///

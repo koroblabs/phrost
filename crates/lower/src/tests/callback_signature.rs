@@ -142,3 +142,53 @@ function whole(callable $each): void {}
         "#]],
     );
 }
+
+#[test]
+fn a_template_another_parameter_is_declared_as_is_handed_from_it() {
+    check_hir(
+        r#"
+//- /src/app.php
+<?php
+
+/**
+ * @template TValue
+ * @param  TValue  $value
+ * @param  (callable(TValue): mixed)|null  $callback
+ */
+function hand_over($value, $callback = null) {}
+
+/**
+ * The second position, and the parameter written after the callback.
+ *
+ * @template TValue
+ * @param  callable(int, TValue): void  $callback
+ * @param  TValue|null  $value
+ */
+function after(callable $callback, $value = null) {}
+
+/**
+ * A value that may be a closure producing it is evaluated, and called conditionally.
+ *
+ * @template TValue
+ * @param  (\Closure(): TValue)|TValue  $value
+ * @param  callable(TValue): mixed  $callback
+ */
+function only_if($value, callable $callback) {}
+
+/**
+ * A container holding it is the element reading's business.
+ *
+ * @template TItem
+ * @param  array<TItem>  $items
+ * @param  callable(TItem): mixed  $each
+ */
+function each_of(array $items, callable $each) {}
+"#,
+        expect![[r#"
+            function hand_over($value, $callback = ... calls(TValue) hands(0 <- 0)) @ 8:10-8:19  [doc]
+            function after(callable $callback calls(int, TValue) hands(1 <- 1), $value = ...) @ 17:10-17:15  [doc]
+            function only_if($value, callable $callback calls(TValue)) @ 26:10-26:17  [doc]
+            function each_of(array $items, callable $each) @ 35:10-35:17  [doc]
+        "#]],
+    );
+}

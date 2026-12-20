@@ -23,6 +23,7 @@ mod a_call_that_never_comes_back;
 mod a_callable_value_is_a_closure;
 mod a_callable_written_as_a_string;
 mod a_callback_a_trait_template_describes;
+mod a_callback_handed_another_argument;
 mod a_callback_parameter_where_it_is_declared;
 mod a_callback_that_is_not_a_closure;
 mod a_caught_value_reaches_past_the_try;

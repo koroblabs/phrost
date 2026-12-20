@@ -594,6 +594,9 @@ pub struct ParamRow {
     /// `IndexView::closure_this` and nothing else. See
     /// [`phrost_hir::ParamData::closure_this_type_ref`].
     pub closure_this_ty: Option<TypeId>,
+    /// See [`phrost_hir::ParamData::callback_handed`]. Three bytes in the padding beside the bools
+    /// below, so free on every parameter that does not carry one.
+    pub callback_handed: Option<(u8, u8)>,
     /// Whether the declaration said anything about this parameter that reached here or was refused
     /// on the way.
     ///

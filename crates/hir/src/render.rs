@@ -459,6 +459,9 @@ impl Renderer<'_> {
                 if let Some(this) = param.closure_this_type_ref {
                     let _ = write!(text, " this({})", self.type_ref(this));
                 }
+                if let Some((position, parameter)) = param.callback_handed {
+                    let _ = write!(text, " hands({position} <- {parameter})");
+                }
                 text
             })
             .collect::<Vec<_>>()

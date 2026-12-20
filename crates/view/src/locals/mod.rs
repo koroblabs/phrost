@@ -15,6 +15,7 @@
 
 mod arithmetic;
 mod bindings;
+mod callback_template;
 pub(crate) mod calls;
 
 mod catalog_keys;

@@ -643,6 +643,12 @@ fn stored_notes(
             };
             notes.push(format!("${} calls({rendered})", param.name));
         }
+        if let Some((position, parameter)) = param.callback_handed {
+            notes.push(format!(
+                "${} hands its callback's parameter {position} argument {parameter}",
+                param.name
+            ));
+        }
         if let Some(this) = param.closure_this_ty {
             notes.push(format!(
                 "${} runs with $this as {}",

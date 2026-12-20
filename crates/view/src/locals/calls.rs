@@ -928,11 +928,16 @@ pub(crate) struct CalledDeclaration {
 }
 
 impl CalledDeclaration {
+    /// The callee's parameters, in declared order.
+    pub(super) fn params(&self) -> &[phrost_sema::ParamRow] {
+        &self.params
+    }
+
     /// Which parameter an argument filled: its own position, or the one its name says.
     ///
     /// PHP lets a caller write the arguments in any order it likes as long as it names them, and a
     /// contract is about a *parameter* -- so an index alone answers only half the calls.
-    fn parameter(&self, call: &phrost_body::PassedTo) -> Option<usize> {
+    pub(super) fn parameter(&self, call: &phrost_body::PassedTo) -> Option<usize> {
         let phrost_body::PassedAs::Argument(argument) = call.passed_as else {
             // The receiver fills no parameter.
             return None;

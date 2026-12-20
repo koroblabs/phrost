@@ -182,6 +182,7 @@ impl Lowerer<'_, '_> {
                     callback_params_type_ref,
                     // A `@method` tag has no tags of its own to say it with.
                     closure_this_type_ref: None,
+                    callback_handed: None,
                 })
             })
             .collect::<Vec<_>>();

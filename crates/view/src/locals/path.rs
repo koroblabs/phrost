@@ -829,6 +829,7 @@ impl IndexView<'_> {
                 siblings,
                 at,
                 declared: written,
+                source,
             } => {
                 let budget = budget.checked_sub(1)?;
                 let native = *written;
@@ -839,12 +840,17 @@ impl IndexView<'_> {
                     passed_as: phrost_body::PassedAs::Argument(*argument),
                     name: argument_name.clone(),
                     class_arguments: Vec::new(),
-                    source: phrost_body::CallSource::unread(),
+                    source: *source,
                 };
                 let found = self.declaration_called(offset, hir, &call, budget);
-                let declared = found
-                    .as_ref()
-                    .and_then(|found| self.callback_parameter(found, &call, *parameter));
+                let declared = found.as_ref().and_then(|found| {
+                    self.callback_parameter(found, &call, *parameter)
+                        .or_else(|| {
+                            self.callback_parameter_bound_by_argument(
+                                hir, found, &call, *parameter, budget,
+                            )
+                        })
+                });
                 let inferred = match declared {
                     Some(held) => held,
                     // The signature names a template no container holds -- an accumulator -- and

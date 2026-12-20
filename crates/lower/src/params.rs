@@ -41,10 +41,19 @@ impl<'p> Lowerer<'_, 'p> {
         declaration_start: phrost_model::TextSize,
         aliases: &TypeAliasTable,
     ) -> IdSlice<phrost_hir::ParamId> {
+        let names = list
+            .parameters
+            .iter()
+            .map(|param| {
+                identifier_text(param.variable.name)
+                    .trim_start_matches('$')
+                    .to_owned()
+            })
+            .collect::<Vec<_>>();
         let ids = list
             .parameters
             .iter()
-            .map(|param| self.param(param, declaration_start, aliases))
+            .map(|param| self.param(param, declaration_start, aliases, &names))
             .collect::<Vec<_>>();
         self.builder.alloc_param_list(&ids)
     }
@@ -110,6 +119,7 @@ impl<'p> Lowerer<'_, 'p> {
         param: &FunctionLikeParameter<'p>,
         declaration_start: phrost_model::TextSize,
         aliases: &TypeAliasTable,
+        names: &[String],
     ) -> phrost_hir::ParamId {
         self.attribute_names(&param.attribute_lists);
         let written = identifier_text(param.variable.name);
@@ -178,6 +188,8 @@ impl<'p> Lowerer<'_, 'p> {
         // document one -- see `doc_callback_params`.
         let callback_params_type_ref =
             self.doc_callback_params(declaration_start, DocTag::Param(short), aliases);
+        let callback_handed = callback_params_type_ref
+            .and_then(|_| self.doc_callback_handed(declaration_start, short, names));
 
         let closure_this_type_ref = self.doc_closure_this(declaration_start, short, aliases);
 
@@ -249,6 +261,7 @@ impl<'p> Lowerer<'_, 'p> {
             full_range: self.within_the_text(param.span()),
             callback_params_type_ref,
             closure_this_type_ref,
+            callback_handed,
         })
     }
 }

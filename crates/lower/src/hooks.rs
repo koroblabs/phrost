@@ -154,6 +154,7 @@ impl<'p> Lowerer<'_, 'p> {
             // nothing that could say what it is called with.
             callback_params_type_ref: None,
             closure_this_type_ref: None,
+            callback_handed: None,
         });
         self.builder.alloc_param_list(&[id])
     }

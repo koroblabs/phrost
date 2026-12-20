@@ -651,6 +651,16 @@ pub struct ParamData {
     /// `Manager::extend` -- so the class the closure is *written* in says nothing about its
     /// `$this`. Usually `$this` or `static`, meaning whatever the call was made on.
     pub closure_this_type_ref: Option<TypeRefId>,
+    /// `(position, parameter)`: the documented callback's parameter at `position` is handed what
+    /// the call wrote for the parameter at `parameter`.
+    ///
+    /// `tap` is the shape -- `@param TValue $value` beside `@param callable(TValue): mixed
+    /// $callback`. The template is refused in both places it is written, so the two halves of the
+    /// claim only meet here, as positions. Only a parameter declared as the bare template binds it;
+    /// one that may also be a closure producing it (`when`, `unless`) is evaluated and called
+    /// conditionally, and is not recorded. The first such position only: a callback handed two
+    /// arguments of its caller is not a shape anybody writes.
+    pub callback_handed: Option<(u8, u8)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
