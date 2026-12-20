@@ -30,7 +30,7 @@ pub(crate) fn proved_directly(
         });
     }
 
-    if let Some(proved) = proved_over_a_null_coalesce(hir, condition, subject, positive, flags) {
+    if let Some(proved) = proved_over_a_coalesce(hir, condition, subject, positive, flags) {
         return Some(proved);
     }
 
@@ -93,12 +93,12 @@ pub(crate) fn proved_directly(
             // an optimisation -- and only where `type_predicate` declines, so `is_string($x)`
             // keeps the answer that knows what the value *is* rather than what a tag claims.
             let Some(kind) = type_predicate(hir.name_ref(*name).path.as_str()) else {
-                // A test that names no single kind can still rule a sentinel out, and three of
+                // A test that names no single kind can still rule a sentinel out, and several of
                 // PHP's do -- not all of them the same one.
                 if positive
                     && let Some(rules_out) = RulesOut::of(hir.name_ref(*name).path.as_str())
-                    && let [only] = hir.expr_list(*args)
-                    && let Some(tested) = positional_argument(hir, *only)
+                    && let Some(first) = hir.expr_list(*args).first()
+                    && let Some(tested) = positional_argument(hir, *first)
                     && subject.wrote(hir, tested)
                     && let Some(of) = path_of(hir, tested)
                 {

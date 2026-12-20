@@ -344,7 +344,7 @@ impl Proved {
     ///
     /// For a guard read about one expression and true of another: a test of `$row['k'] ?? NULL`
     /// is read about the coalesce, and holds of `$row['k']` itself -- see
-    /// [`proved_over_a_null_coalesce`].
+    /// [`proved_over_a_coalesce`].
     pub(crate) fn reaimed(mut self, from: &ValuePath, to: &ValuePath) -> Self {
         self.reaim(from, to);
         self
@@ -1020,7 +1020,11 @@ fn collect_one(
 ///
 /// Three, and not a longer list of everything that happens to reject null: a test whose useful half
 /// names one kind belongs in [`type_predicate`] instead, where it says more. And a length tested for
-/// its truth, which rules out the empty string the way `strlen($s) > 0` does.
+/// its truth, which rules out the empty string the way `strlen($s) > 0` does, and the two member
+/// tests, whose first argument PHP refuses unless it is an object or a string.
+///
+/// Every one of them is about its *first* argument, whatever follows it: `mb_strlen($s, 'UTF-8')`
+/// measures `$s`, and `method_exists($x, 'm')` asks of `$x`.
 pub(crate) struct RulesOut {
     pub(crate) refused: Refused,
     pub(crate) kinds: &'static [phrost_model::BuiltinTy],
@@ -1057,6 +1061,16 @@ impl RulesOut {
                 "is_countable" => Self {
                     refused: Refused::TheSentinels,
                     kinds: &[String, Int, Float, Bool, Resource],
+                },
+                // About the first argument, which must be an object or a class's name: anything
+                // else is a `TypeError` -- null, `false`, an int, a float, an array, a resource, as
+                // PHP 8.5 answers each -- and `''` names no class, so it answers `false`. What
+                // passes is an object or a string that holds something. `method_exists($model,
+                // 'children') ? $model->children() : []` on a `?Model` is how a template asks
+                // before it calls.
+                "method_exists" | "property_exists" => Self {
+                    refused: Refused::TheEmptyString,
+                    kinds: &[Int, Float, Bool, Array, Resource],
                 },
                 _ => return None,
             },

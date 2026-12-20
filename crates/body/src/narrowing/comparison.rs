@@ -346,16 +346,87 @@ fn nullsafe_receiver(hir: &FileHir, expression: ExprId, subject: Subject<'_>) ->
     }
 }
 
-/// Every `... ?? NULL` in the file, by range and in source order, found once per tree.
+/// The right operand of a `??` that a guard on the result can rule out, and so prove the value came
+/// from the left.
 ///
-/// A superset of what [`proved_over_a_null_coalesce`] reads: the same shape, the right operand
-/// naming null, anywhere in the file.
-fn null_coalesces(hir: &FileHir) -> &[phrost_model::TextRange] {
-    hir.derived(phrost_hir::Derived::NullCoalesces, |hir| {
+/// `NULL` first, and then the falsy literals a truthiness test refuses: `if ($m->items ?? [])` holds
+/// only where `$m->items` was set and held something, so `$m` was not null -- a template asks that
+/// way before it counts. Only literals this layer can read without the text: the empty string by its
+/// length, since `''` and `""` are the only string literals two bytes long, and zero by its value.
+/// `'0'` and `0.0` are falsy too and are left out, because telling them from `'a'` and `1.5` needs
+/// the characters, which the tree does not keep.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fallback {
+    Null,
+    False,
+    EmptyString,
+    /// `0` or `[]`: falsy, and refused by nothing short of a truthiness test.
+    Falsy,
+}
+
+impl Fallback {
+    fn of(hir: &FileHir, right: ExprId) -> Option<Self> {
+        if path_of(hir, right).is_some_and(|it| it.names_null()) {
+            return Some(Self::Null);
+        }
+        match hir.expr(right) {
+            ExprData::Literal {
+                kind: LiteralKind::False,
+                ..
+            } => Some(Self::False),
+            ExprData::Literal {
+                kind: LiteralKind::Int,
+                int: Some(0),
+                ..
+            } => Some(Self::Falsy),
+            ExprData::Literal {
+                kind: LiteralKind::String,
+                range,
+                ..
+            } if u32::from(range.len()) == 2 => Some(Self::EmptyString),
+            _ if is_an_empty_array(hir, right) => Some(Self::Falsy),
+            _ => None,
+        }
+    }
+
+    /// Whether a claim true of the coalesce's result is false of this fallback -- so the result was
+    /// not the fallback, and came from the left.
+    ///
+    /// An object is never one of these literals, so a class claim rules every one out; the rest is
+    /// which values the guard refused. A kind is not enough on its own: `is_array($x ?? [])` holds
+    /// of the fallback itself.
+    fn ruled_out_by(self, proved: &Proved) -> bool {
+        if self == Self::Null {
+            return rules_out_null(proved);
+        }
+        match proved {
+            Proved::Class { .. } | Proved::OneOfClasses { .. } => true,
+            Proved::NotNull { refused, .. } => match self {
+                Self::False => refused.takes_the_false(),
+                Self::EmptyString => {
+                    matches!(refused, Refused::TheEmptyString | Refused::EveryFalsy)
+                }
+                Self::Falsy => *refused == Refused::EveryFalsy,
+                Self::Null => unreachable!("answered above"),
+            },
+            Proved::EitherOf(parts) => {
+                !parts.is_empty() && parts.iter().all(|part| self.ruled_out_by(part))
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Every `... ?? <fallback>` in the file whose fallback a guard can rule out, by range and in source
+/// order, found once per tree.
+///
+/// A superset of what [`proved_over_a_coalesce`] reads: the same shape, anywhere in the file.
+fn guarded_coalesces(hir: &FileHir) -> &[phrost_model::TextRange] {
+    hir.derived(phrost_hir::Derived::Coalesces, |hir| {
         let mut found = Vec::new();
         Scope::visit_every_expression(hir, &mut |hir, id| {
             if let ExprData::Coalesce { right, range, .. } = hir.expr(id)
-                && path_of(hir, *right).is_some_and(|it| it.names_null())
+                && Fallback::of(hir, *right).is_some()
             {
                 found.push(*range);
             }
@@ -380,24 +451,32 @@ fn null_coalesces(hir: &FileHir) -> &[phrost_model::TextRange] {
 /// the left. `is_array($record['decision'] ?? NULL) ? $record['decision'] : NULL` is the idiom, and
 /// without this the then-branch reads `$record` as still possibly null.
 ///
-/// Only where the right operand is the null literal. `$a['k'] ?? $fallback` may be the fallback, and
-/// a claim about the result then says nothing about `$a` at all.
+/// The same holds of any fallback the guard refuses, which is [`Fallback`]: `if ($m->items ?? [])`
+/// came from the left as surely as `is_array($m->items ?? NULL)` did. But only on the passing side,
+/// and only where the claim rules the fallback out -- for the left operand too, since
+/// `is_array($x ?? [])` holds of the `[]` and says nothing about `$x`. `NULL` alone keeps the left
+/// operand's claim on both sides, because there the fallback *is* what an absent left operand reads
+/// as.
 ///
-/// What counts as ruling null out is answered by reading the same condition again, about the
+/// A fallback that is anything else -- `$a['k'] ?? $default` -- may be the result, and a claim about
+/// the result then says nothing about `$a` at all.
+///
+/// What counts as ruling the fallback out is answered by reading the same condition again, about the
 /// coalesce itself, rather than by listing the guards that do -- that list is [`proved_about`], and
 /// a second copy of it here is the copy that would learn nothing new.
-pub(crate) fn proved_over_a_null_coalesce(
+pub(crate) fn proved_over_a_coalesce(
     hir: &FileHir,
     condition: ExprId,
     subject: Subject<'_>,
     positive: bool,
     flags: Flags<'_>,
 ) -> Option<Proved> {
-    // The prefilter: the file's `?? NULL`s are known once, and a condition holding none of them --
-    // which is nearly every condition -- is not walked. This was asked of every sub-condition of
-    // every guard at every position, and walking each was a tenth of checking a long file.
+    // The prefilter: the file's guarded coalesces are known once, and a condition holding none of
+    // them -- which is nearly every condition -- is not walked. This was asked of every
+    // sub-condition of every guard at every position, and walking each was a tenth of checking a
+    // long file.
     let within = hir.expr(condition).range();
-    let coalesces = null_coalesces(hir);
+    let coalesces = guarded_coalesces(hir);
     let first = coalesces.partition_point(|range| range.start() < within.start());
     if !coalesces[first..]
         .iter()
@@ -415,50 +494,45 @@ pub(crate) fn proved_over_a_null_coalesce(
         let ExprData::Coalesce { left, right, .. } = hir.expr(id) else {
             return;
         };
-        if !path_of(hir, *right).is_some_and(|it| it.names_null()) {
+        let Some(fallback) = Fallback::of(hir, *right) else {
             return;
-        }
+        };
         let Some(result) = path_of(hir, id) else {
             return;
         };
         if subject.is(hir, *left) {
             if let Some(itself) = path_of(hir, *left) {
-                found = Some((itself, result, true));
+                found = Some((itself, result, true, fallback));
             }
         } else if let Some(mine) = subject.reached_through(hir, *left) {
-            found = Some((mine, result, false));
+            found = Some((mine, result, false, fallback));
         }
     });
 
-    let (mine, result, itself) = found?;
-    if itself {
-        // The left operand itself. Its own path, rather than the coalesce's, is what the claim is
-        // about: read about the coalesce, a failing `is_array` would put the right operand's null
-        // into a value that may never have held one.
-        return Some(
-            proved_about(
-                hir,
-                condition,
-                Subject::Expression(&result),
-                positive,
-                flags,
-            )?
-            .reaimed(&result, &mine),
-        );
-    }
-    // Nothing to prove about a container on the failing side: a guard that did not hold leaves it
-    // null, the key absent, or the value null, and those are not one answer.
-    if !positive {
+    let (mine, result, itself, fallback) = found?;
+    // Nothing to prove on the failing side but about the left operand of a `?? NULL`: a guard that
+    // did not hold leaves the container null, the key absent, or the value null, and those are not
+    // one answer -- and past `NULL` it may have failed of the fallback itself.
+    if !positive && !(itself && fallback == Fallback::Null) {
         return None;
     }
-    rules_out_null(&proved_about(
+    let proved = proved_about(
         hir,
         condition,
         Subject::Expression(&result),
         positive,
         flags,
-    )?)
-    .then_some(Proved::NotNull {
+    )?;
+    if itself {
+        // The left operand itself. Its own path, rather than the coalesce's, is what the claim is
+        // about: read about the coalesce, a failing `is_array` would put the right operand's null
+        // into a value that may never have held one.
+        if fallback != Fallback::Null && !fallback.ruled_out_by(&proved) {
+            return None;
+        }
+        return Some(proved.reaimed(&result, &mine));
+    }
+    fallback.ruled_out_by(&proved).then_some(Proved::NotNull {
         of: mine,
         refused: Refused::NullOnly,
     })

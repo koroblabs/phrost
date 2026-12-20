@@ -488,8 +488,8 @@ pub enum Derived {
     CallExpressions = 1,
     /// Every member-access site, in the order the expression walk meets them.
     MemberSites = 2,
-    /// Where the file writes `... ?? NULL`, by range.
-    NullCoalesces = 3,
+    /// Where the file writes `... ?? <fallback>` with a fallback a guard can rule out, by range.
+    Coalesces = 3,
     /// Where an access is read through a null on purpose -- `isset`, `empty`, `??` -- by range.
     NullSuppressed = 4,
 }
