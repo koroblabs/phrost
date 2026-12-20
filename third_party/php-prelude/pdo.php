@@ -743,6 +743,11 @@ namespace {
         ): static {}
     }
 
+    /**
+     * @template TValue = mixed
+     *
+     * @implements IteratorAggregate<int, TValue>
+     */
     class PDOStatement implements IteratorAggregate
     {
         public string $queryString;
@@ -994,6 +999,8 @@ namespace {
          * Called automatically by PHP when the statement is used in a foreach loop, because
          * PDOStatement implements IteratorAggregate. Returns an Iterator that yields the
          * statement's remaining rows one at a time, each equivalent to a call to fetch().
+         *
+         * @return Iterator<int, TValue>
          */
         public function getIterator(): Iterator {}
     }

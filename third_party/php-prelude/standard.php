@@ -1638,7 +1638,7 @@ function strripos(string $haystack, string $needle, int $offset = 0): int|false 
  * Returns string with its bytes in reverse order. Because it operates on bytes rather than
  * characters, reversing a multi-byte UTF-8 string this way corrupts it.
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  *
  * @pure
  */
@@ -1656,6 +1656,8 @@ function hebrev(string $string, int $max_chars_per_line = 0): string {}
 /**
  * Inserts an HTML line-break tag before every newline in a string, in its XHTML form unless
  * $use_xhtml is false.
+ *
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  *
  * @pure
  */
@@ -1875,7 +1877,7 @@ function quotemeta(string $string): string {}
  *
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function ucfirst(string $string): string {}
 
@@ -1884,7 +1886,7 @@ function ucfirst(string $string): string {}
  *
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function lcfirst(string $string): string {}
 
@@ -1894,7 +1896,7 @@ function lcfirst(string $string): string {}
  *
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function ucwords(string $string, string $separators = " \t\r\n\f\v"): string {}
 
@@ -1917,7 +1919,7 @@ function strtr(string $string, string|array $from, string $to = ''): string {}
  *
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function addslashes(string $string): string {}
 
@@ -1933,7 +1935,7 @@ function addslashes(string $string): string {}
  *
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function addcslashes(string $string, string $characters): string {}
 
@@ -2337,7 +2339,7 @@ function ord(string $character): int {}
  * variables into result by reference, replacing whatever it previously held. Keys using bracket
  * syntax such as a[b] produce nested arrays in result.
  *
- * @param-out array<string, string|array<array-key, string|array<array-key, mixed>>> $result
+ * @param-out array<array-key, string|array<array-key, string|array<array-key, mixed>>> $result
  *
  * @return void
  */
@@ -2850,6 +2852,8 @@ function floor(int|float $num): float {}
 /**
  * Rounds a number to the given decimal precision, returning a float. By default, exact halfway
  * values round away from zero; the mode argument selects a different tie-breaking rule.
+ *
+ * @param RoundingMode|int<1, 4> $mode
  *
  * @pure
  */
@@ -5684,7 +5688,7 @@ function array_count_values(array $array): array {}
  * @param K|null $column_key
  * @param K|null $index_key
  *
- * @return array<array-key, V>
+ * @return ($column_key is null ? array<array-key, mixed> : array<array-key, V>)
  *
  * @pure
  */
@@ -6146,6 +6150,8 @@ function ftok(string $filename, string $project_id): int {}
  * Applies the ROT13 substitution cipher to string, rotating each ASCII letter thirteen places
  * through the alphabet and leaving every other character unchanged. Applying it a second time to
  * the result recovers the original string.
+ *
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  *
  * @pure
  */

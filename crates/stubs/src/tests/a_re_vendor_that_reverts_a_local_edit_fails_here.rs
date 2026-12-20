@@ -92,7 +92,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
     expect![[r#"
         core.php +684 -3
         ctype.php +35 -0
-        date.php +553 -12
+        date.php +545 -12
         dom.php +614 -34
         fileinfo.php +38 -0
         filter.php +30 -0
@@ -105,7 +105,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         mbstring.php +304 -0
         parle.php +3 -5
         pcre.php +60 -4
-        pdo.php +245 -0
+        pdo.php +244 -0
         phar.php +680 -0
         reflection.php +971 -3
         session.php +191 -0
@@ -121,7 +121,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         zlib.php +138 -0
         swoole.php is in upstream and not in the vendored set
 
-        29 files differ, 9757 lines ours
+        29 files differ, 9748 lines ours
     "#]]
     .assert_eq(&rendered);
 }

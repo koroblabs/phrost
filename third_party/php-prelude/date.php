@@ -738,6 +738,8 @@ class DateTime implements DateTimeInterface
      * $b = $a->modify('+1 day');
      * // $a === $b, and both now represent 2024-01-02
      * @endcode
+     *
+     * @return static
      */
     public function modify(string $modifier): DateTime {}
 
@@ -745,12 +747,16 @@ class DateTime implements DateTimeInterface
      * Mutates the receiver by adding $interval to it and returns $this for chaining. If $interval's
      * invert property is set, for instance because it came from DateTime::diff() against an earlier
      * date, this has the effect of subtracting it instead.
+     *
+     * @return static
      */
     public function add(DateInterval $interval): DateTime {}
 
     /**
      * Mutates the receiver by subtracting $interval from it and returns $this for chaining. If
      * $interval's invert property is set, this has the effect of adding it instead.
+     *
+     * @return static
      */
     public function sub(DateInterval $interval): DateTime {}
 
@@ -763,6 +769,8 @@ class DateTime implements DateTimeInterface
      * Mutates the receiver to represent the same point in time in $timezone, changing what its
      * local getters such as format() report while leaving getTimestamp() unchanged, and returns
      * $this for chaining.
+     *
+     * @return static
      */
     public function setTimezone(DateTimeZone $timezone): DateTime {}
 
@@ -781,6 +789,8 @@ class DateTime implements DateTimeInterface
     /**
      * Mutates the receiver, replacing its hour, minute, second and microsecond while leaving its
      * date unchanged, and returns $this for chaining.
+     *
+     * @return static
      */
     public function setTime(int $hour, int $minute, int $second = 0, int $microsecond = 0): DateTime {}
 
@@ -794,6 +804,8 @@ class DateTime implements DateTimeInterface
      * $d->setDate(2023, 2, 30);
      * // February has 28 days in 2023, so this becomes 2023-03-02
      * @endcode
+     *
+     * @return static
      */
     public function setDate(int $year, int $month, int $day): DateTime {}
 
@@ -801,12 +813,16 @@ class DateTime implements DateTimeInterface
      * Mutates the receiver, setting its date from an ISO-8601 year and week number, with $dayOfWeek
      * running from 1 for Monday to 7 for Sunday, and leaves the time of day unchanged; returns
      * $this for chaining.
+     *
+     * @return static
      */
     public function setISODate(int $year, int $week, int $dayOfWeek = 1): DateTime {}
 
     /**
      * Mutates the receiver to the point in time given by the Unix timestamp $timestamp, keeping its
      * existing timezone, and returns $this for chaining.
+     *
+     * @return static
      */
     public function setTimestamp(int $timestamp): DateTime {}
 

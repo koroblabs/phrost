@@ -7,7 +7,7 @@ unresolvable — and the index has no fallback that would hide it.
 
 ## Provenance
 
-Vendored from [mago](https://github.com/carthage-software/mago) `mago-prelude` 1.67.0
+Vendored from [mago](https://github.com/carthage-software/mago) `mago-prelude` 1.68.0
 (`assets/extensions/*.php` plus `assets/mago.php`), licensed MIT OR Apache-2.0 — the same terms as
 this project.
 
@@ -105,6 +105,21 @@ happened wherever upstream inserted a declaration beside one this set had descri
 new `openString()` took `close()`'s summary, and so did methods in seven other files. Thirty-one
 misplaced summaries, none of which a conflict marker pointed at. `tools/prelude-revendor.py` is the
 procedure now -- see Updating.
+
+1.67.0 to 1.68.0 was 800 lines across seven files, most of them MongoDB's driver 2.6.0. The rest:
+`@return static` on `DateTime`'s mutators, `PDOStatement` and `ReflectionEnum` generic over their
+rows and their enum, `array_column()` answering `array<array-key, mixed>` when it is asked for no
+column, the string transforms (`ucfirst()`, `strrev()`, `addslashes()`, `basename()` and their
+kind) keeping a `non-falsy-string` one, `parse_str()`'s keys allowed to be ints, `round()`'s `$mode`
+narrowed to the rounding modes, and `#[Override]` allowed on a class constant. All taken. The merge
+left no conflict and the prose step reported nothing lost -- and two summaries in `soap.php` were
+lost anyway, `use_soap_error_handler()`'s and `is_soap_fault()`'s, functions written indented inside
+a braced `namespace { }` after a class, which the tool's crude parser keys as members of that class.
+They were put back by hand. What found them is a check worth running after every merge: every line
+the merge removed from this set must be a line upstream removed from its own, and a line that is
+not is prose the merge dropped. Measured: every corpus and the reference project report what they
+reported on 1.67.0, finding for finding; `ucfirst('abc')` reaching a `non-falsy-string` parameter
+was a false positive and is not one now. The set's own findings are the same 77.
 
 Five hunks are declined, each measured against taking it:
 

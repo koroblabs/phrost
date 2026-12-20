@@ -1,6 +1,6 @@
 # PHP prelude stubs, as vendored
 
-`mago-prelude` **1.67.0** exactly as it is published, and the answer to one question:
+`mago-prelude` **1.68.0** exactly as it is published, and the answer to one question:
 *what did this project change?*
 
 Nothing here is edited, ever. The set beside it, `third_party/php-prelude`, carries around ten
