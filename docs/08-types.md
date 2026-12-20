@@ -6288,3 +6288,13 @@ a parameter after the guard gone; one Laravel `possibly-null-argument` appeared 
 one stub defect surfaced the moment the guard started naming the class: the prelude's
 `RedisArray::__construct(string $name, ?array $hosts, ...)` is no phpredis release's signature,
 corrected to `string|array $name_or_hosts`, which also took four Symfony test findings with it.
+
+**And the call that refuses a name.** `is_a($name, Foo::class)` with no third argument, and
+`is_subclass_of($name, Foo::class, false)`, accept no class name, so on a value that can only be a
+string -- or an `int`, an array, a null -- they are false on every run; the mistake is a forgotten
+`true`. `impossible-type-check` reports it now, as PHPStan does, and whether a name is admitted is
+read once (`phrost_body::class_test_call`) for both this and the narrowing above. A `mixed`, an
+`object`, a class, a `callable` and an `iterable` stay quiet: each may be the instance tested for.
+Measured on five projects with the check switched on: no finding -- every two-argument `is_a` in
+them tests an object -- and none expected; it is cheap, asked only at the calls it names, and it is
+there for the one that gets written.

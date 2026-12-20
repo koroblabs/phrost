@@ -23,10 +23,17 @@ impl Check for ImpossibleTypeCheck {
                 range: found.range,
                 severity: Severity::Warning,
                 code: IMPOSSIBLE_TYPE_CHECK,
-                message: format!(
-                    "this is always false: the value is {} here, which {}() never accepts",
-                    found.held, found.predicate
-                ),
+                message: match found.refuses_a_name {
+                    false => format!(
+                        "this is always false: the value is {} here, which {}() never accepts",
+                        found.held, found.predicate
+                    ),
+                    true => format!(
+                        "this is always false: the value is {} here, and {}() accepts a class \
+                         name only when its third argument allows one",
+                        found.held, found.predicate
+                    ),
+                },
                 unnecessary: false,
                 deprecated: false,
             });

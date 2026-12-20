@@ -22,6 +22,7 @@ mod a_class_a_loader_aliases;
 mod a_class_a_value_names;
 mod a_class_argument_a_value_binds;
 mod a_class_named_by_a_string;
+mod a_class_test_that_refuses_a_name;
 mod a_class_two_files_declare;
 mod a_class_used_under_an_import_alias;
 mod a_clone_that_writes_properties;

@@ -341,6 +341,49 @@ impl Answer {
 /// Strict only. PHP's loose `in_array` can equate an `int` with a numeric string, and reading that
 /// as "not an object" either way would be the ordinary loose-comparison trap `FalseTest` above
 /// already refuses.
+/// An `is_a` or `is_subclass_of` call, read once for every reader: the narrowing and the check that
+/// a value which cannot be an object makes the test always false.
+#[derive(Clone, Copy, Debug)]
+pub struct ClassTestCall {
+    /// The value tested.
+    pub value: ExprId,
+    /// The class argument as written.
+    pub class: ExprId,
+    /// `is_subclass_of`, false for the class itself.
+    pub subclass_only: bool,
+    /// Whether a class *name* passes as well as an instance. PHP's own defaults, and they are
+    /// opposites: `is_a` refuses a name unless told `true`, `is_subclass_of` accepts one unless
+    /// told a literal `false`. A third argument that is not a literal is read as admitting one.
+    pub admits_a_name: bool,
+}
+
+/// The call, when `name` is `is_a` or `is_subclass_of` with two or three positional arguments.
+pub fn class_test_call(
+    hir: &FileHir,
+    name: phrost_hir::NameRefId,
+    args: lspkit_arena::IdSlice<ExprId>,
+) -> Option<ClassTestCall> {
+    let written = hir.name_ref(name).path.as_str().trim_start_matches('\\');
+    let subclass_only = if written.eq_ignore_ascii_case("is_a") {
+        false
+    } else if written.eq_ignore_ascii_case("is_subclass_of") {
+        true
+    } else {
+        return None;
+    };
+    let (value, class, admits_a_name) = match hir.expr_list(args) {
+        [value, class] => (value, class, subclass_only),
+        [value, class, allow] => (value, class, !written_false(hir, *allow)),
+        _ => return None,
+    };
+    Some(ClassTestCall {
+        value: positional_argument(hir, *value)?,
+        class: positional_argument(hir, *class)?,
+        subclass_only,
+        admits_a_name,
+    })
+}
+
 /// `is_a($x, Foo::class)` and `is_subclass_of($x, Foo::class)` -- `instanceof` written as a call.
 ///
 /// The same claim and the same vocabulary, reached through a name instead of an operator, which is
@@ -373,27 +416,17 @@ pub(crate) fn class_test(
     subject: Subject<'_>,
     positive: bool,
 ) -> Option<Proved> {
-    let written = hir.name_ref(name).path.as_str().trim_start_matches('\\');
-    let subclass_only = if written.eq_ignore_ascii_case("is_a") {
-        false
-    } else if written.eq_ignore_ascii_case("is_subclass_of") {
-        true
-    } else {
-        return None;
-    };
-    let (value, class, allows_a_string) = match hir.expr_list(args) {
-        // PHP's own defaults, and they are opposites: `is_a` refuses a class name, `is_subclass_of`
-        // accepts one.
-        [value, class] => (value, class, subclass_only),
-        [value, class, allow] => (value, class, !written_false(hir, *allow)),
-        _ => return None,
-    };
-    let tested = positional_argument(hir, *value)?;
+    let ClassTestCall {
+        value: tested,
+        class,
+        subclass_only,
+        admits_a_name: allows_a_string,
+    } = class_test_call(hir, name, args)?;
     if !subject.wrote(hir, tested) {
         return None;
     }
     let of = path_of(hir, tested)?;
-    let named = positional_argument(hir, *class)?;
+    let named = class;
     let ExprData::ClassConstAccess {
         class: target,
         name: Some(constant),

@@ -31,6 +31,9 @@ pub struct ImpossibleTypeCheck {
     pub predicate: String,
     /// What the value is there, rendered.
     pub held: String,
+    /// For `is_a` and `is_subclass_of`, that the call was not told to accept a class name -- so a
+    /// value that can only be a string, or any other non-object, never passes.
+    pub refuses_a_name: bool,
 }
 
 impl IndexView<'_> {
@@ -50,6 +53,12 @@ impl IndexView<'_> {
                 return;
             };
             let written = hir.name_ref(*name).path.as_str();
+            if let Some(call) = phrost_body::class_test_call(hir, *name, *args) {
+                if let Some(found) = self.class_test_refusing(hir, call, *range, written) {
+                    out.push(found);
+                }
+                return;
+            }
             let Some(kind) = phrost_body::type_predicate(written) else {
                 return;
             };
@@ -104,10 +113,56 @@ impl IndexView<'_> {
                 range: *range,
                 predicate: written.trim_start_matches('\\').to_owned(),
                 held: rendered,
+                refuses_a_name: false,
             });
         });
 
         out
+    }
+
+    /// `is_a($name, Foo::class)` on a value that cannot be an object: the call accepts a class name
+    /// only when told to, so on a string -- the mistake is forgetting the `true` -- it is false on
+    /// every run. PHPStan's `function.impossibleType` for the same call.
+    ///
+    /// Only where every alternative is a kind no object is: a `mixed`, an `object`, a class, a
+    /// `callable` or an `iterable` may each be the instance the test is for.
+    fn class_test_refusing(
+        &self,
+        hir: &phrost_hir::FileHir,
+        call: phrost_body::ClassTestCall,
+        range: TextRange,
+        written: &str,
+    ) -> Option<ImpossibleTypeCheck> {
+        if call.admits_a_name {
+            return None;
+        }
+        let at = hir.expr(call.value).range().start();
+        let path = phrost_body::value_path_of(hir, call.value)?;
+        if !self.declared_where_it_is_read(at, hir, &path) {
+            return None;
+        }
+        let held = self.resolve_path(at, hir, &path, FOLLOW_LIMIT)?;
+        let operands = match self.union_operands(at, hir, &held) {
+            Some(operands) => operands,
+            None => vec![UnionOperand {
+                class: self.class_of_held(at, hir, &held),
+                kind: self.kind_of_held(hir, &held),
+                held: held.clone(),
+            }],
+        };
+        let never_an_object = |kind: Option<BuiltinTy>| {
+            kind.is_some_and(|kind| Self::kind_answers(kind, BuiltinTy::Object) == Answers::No)
+        };
+        if operands.is_empty() || !operands.iter().all(|operand| never_an_object(operand.kind)) {
+            return None;
+        }
+        let rendered = self.render_held(at, hir, &held, crate::variables::Naming::Short)?;
+        Some(ImpossibleTypeCheck {
+            range,
+            predicate: written.trim_start_matches('\\').to_owned(),
+            held: rendered,
+            refuses_a_name: true,
+        })
     }
 
     /// Whether a property the value is read from is one its class declares.
