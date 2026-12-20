@@ -1574,6 +1574,18 @@ files typed from their context (`url: string`, `logs: array`), nothing new repor
 `check --jobs 1` unchanged at 2.2 s -- most files never name the element, and a file that does not
 is asked one `contains`.
 
+Half the element's real uses do not write the string in the array. `'#template' => $template` after
+`$template = '...'` in the same body, `'#template' => $this->template` over a property's default,
+`'#template' => $this->template()` over a method returning a literal: ten of the reference project's
+twenty-two, and the larger templates among them. Each is followed in the file -- every literal the
+local is assigned in that body, the one string the property's declaration writes after its name, the
+literals the method's top-level `return`s hand back -- and every one found is the template, with the
+context of the array that renders it. What is followed is only ever a literal: a concatenation
+begins and ends with a quote and is still refused, because the check is that the string the lexer
+saw at the start _is_ the whole value. Found there on the first run: a template reading
+`{{ password }}` whose context line handing it over is commented out, which renders blank. No check
+says so -- the undefined-variable measurement stands -- but hover shows it unbound.
+
 ## A Twig filter is declared by a construction in a dependency's body
 
 `new TwigFilter('t', 't')` in an extension's `getFilters()` is the only statement anywhere that the
