@@ -82,6 +82,7 @@ impl IndexView<'_> {
 
     fn rendered_to(&self, name: &str, budget: u8) -> Option<Held> {
         let mut found: Vec<Held> = Vec::new();
+        let mut unknown = false;
         self.each_renderer(|view, site| {
             let held = if site.keys.iter().any(|key| **key == *name) {
                 view.rendered_value(site, name, budget)
@@ -96,22 +97,34 @@ impl IndexView<'_> {
             } else {
                 return false;
             };
-            // A call that hands the variable over with a value nothing describes still hands it
-            // *something*, so it joins as `mixed` -- the rule a local's join keeps for the same
-            // reason. Left out, the calls that could be read made the answer look like the whole of
-            // it: four of BookStack's five pages hand `meta.blade.php` an `$entity` from a view
-            // block no convention describes, and the fifth's `PageRevision` read as the only thing
-            // it could be, so a partial behind it was told a page is never a page.
-            let held = held.unwrap_or(Held::Builtin(BuiltinTy::Mixed));
-            if !found.contains(&held) {
-                found.push(held);
+            match held {
+                Some(held) if !found.contains(&held) => found.push(held),
+                Some(_) => {}
+                None => unknown = true,
             }
             false
         });
+        Self::joined_with_unknown(&mut found, unknown);
         match found.len() {
             0 => None,
             1 => found.pop(),
             _ => Some(Self::one_of(found)),
+        }
+    }
+
+    /// A call that hands a variable over with a value nothing describes still hands it *something*,
+    /// so beside the values that could be read it joins as `mixed` -- the rule a local's join keeps
+    /// for the same reason. Left out, the calls that could be read made the answer look like the
+    /// whole of it: four of BookStack's five pages hand `meta.blade.php` an `$entity` from a view
+    /// block no convention describes, and the fifth's `PageRevision` read as the only thing it
+    /// could be, so a partial behind it was told a page is never a page.
+    ///
+    /// Only beside something read. Where nothing was, the answer stays *nothing*, which is what lets
+    /// the next source of a template's variables -- a shared one, a property -- answer instead.
+    pub(crate) fn joined_with_unknown(found: &mut Vec<Held>, unknown: bool) {
+        let mixed = Held::Builtin(BuiltinTy::Mixed);
+        if unknown && !found.is_empty() && !found.contains(&mixed) {
+            found.push(mixed);
         }
     }
 

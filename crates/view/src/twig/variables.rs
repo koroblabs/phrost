@@ -360,11 +360,17 @@ impl<'v, 'a> Typed<'v, 'a> {
     /// unless the include says `only` -- the variable of that name where the include is.
     fn included(&self, name: &str) -> Option<Held> {
         let mut found: Vec<Held> = Vec::new();
+        let mut unknown = false;
         for includer in self.includers() {
             for &site in &includer.sites {
                 let include = &includer.typed.reading.includes[site];
                 let held = match handed(include, name) {
-                    Some(value) => includer.typed.value(value),
+                    // A value the `with` names and nothing describes still hands *something*.
+                    Some(value) => {
+                        let held = includer.typed.value(value);
+                        unknown |= held.is_none();
+                        held
+                    }
                     None if !include.only => includer.typed.root(name, include.range.start),
                     None => None,
                 };
@@ -375,6 +381,7 @@ impl<'v, 'a> Typed<'v, 'a> {
                 }
             }
         }
+        IndexView::joined_with_unknown(&mut found, unknown);
         match found.len() {
             0 => None,
             1 => found.pop(),
@@ -456,18 +463,21 @@ impl<'v, 'a> Typed<'v, 'a> {
     /// What every site rendering the template hands it under `name`, as one value.
     fn rendered(&self, name: &str) -> Option<Held> {
         let mut found: Vec<Held> = Vec::new();
+        let mut unknown = false;
         for (file, site, prefix) in &self.sites {
             let key = format!("{prefix}{name}");
             if !site.keys.iter().any(|known| **known == *key) {
                 continue;
             }
             let view = IndexView::in_file(self.view.skeleton, self.view.open, *file);
-            if let Some(held) = view.rendered_value(site, &key, FOLLOW_LIMIT)
-                && !found.contains(&held)
-            {
-                found.push(held);
+            // A site naming the key with a value nothing describes still hands *something*.
+            match view.rendered_value(site, &key, FOLLOW_LIMIT) {
+                Some(held) if !found.contains(&held) => found.push(held),
+                Some(_) => {}
+                None => unknown = true,
             }
         }
+        IndexView::joined_with_unknown(&mut found, unknown);
         match found.len() {
             0 => None,
             1 => found.pop(),
