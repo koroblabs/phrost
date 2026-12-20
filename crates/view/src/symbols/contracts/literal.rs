@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// How many constants deep a value naming constants is followed. PHP refuses a cycle, and a set of
+/// flags built from flags built from flags is as deep as anybody writes.
+const CONSTANT_DEPTH: u8 = 3;
+
 impl IndexView<'_> {
     /// The string the call passes at `position`, or the parameter's default when it passes nothing
     /// there -- a quoted literal either way, or a constant whose declaration holds one.
@@ -88,7 +92,7 @@ impl IndexView<'_> {
     /// The string a global constant holds, from either way of declaring one: `const X = 'v';` or
     /// `define('X', 'v');`.
     fn constant_string(&self, offset: phrost_model::TextSize, name: &str) -> Option<String> {
-        let text = self.constant_declared_after_name(offset, name)?;
+        let (text, ..) = self.constant_declared_after_name(offset, name)?;
         let text = text.trim_start();
         // After the name: `= 'v';` for `const`, and `', 'v' )` for `define` -- whose name is the
         // quoted first argument, so what follows it is its closing quote and a comma.
@@ -114,18 +118,60 @@ impl IndexView<'_> {
     /// SHIPPED = 'shipped'`. Read once, for the one call whose conditional return type turns on a
     /// number, which is `pathinfo` and its handful of neighbours.
     ///
-    /// Only the plain form. A constant written as an expression -- `PATHINFO_ALL & ~PATHINFO_DIRNAME`
-    /// -- is arithmetic nothing here evaluates, and answering `None` for it leaves the declaration's
-    /// own union standing, which is what it said before.
+    /// A number, or a `|` of numbers and constants -- `private const MODE = \\FilesystemIterator::SKIP_DOTS
+    /// | self::FOLLOW;`, which is how a class keeps the flags it hands one call after another. Any
+    /// other expression -- `PATHINFO_ALL & ~PATHINFO_DIRNAME` -- is arithmetic nothing here evaluates,
+    /// and answering `None` for it leaves the declaration's own union standing.
     fn constant_number(&self, offset: phrost_model::TextSize, name: &str) -> Option<i64> {
-        self.constant_declared_after_name(offset, name)?
+        self.constant_number_within(offset, name, CONSTANT_DEPTH)
+    }
+
+    fn constant_number_within(
+        &self,
+        offset: phrost_model::TextSize,
+        name: &str,
+        depth: u8,
+    ) -> Option<i64> {
+        let (text, declared, class) = self.constant_declared_after_name(offset, name)?;
+        let value = text
             .trim_start()
             .strip_prefix('=')?
             .trim()
             .trim_end_matches(';')
-            .trim()
-            .parse()
-            .ok()
+            .trim();
+        if let Ok(number) = value.parse() {
+            return Some(number);
+        }
+        let depth = depth.checked_sub(1)?;
+        let mut combined = 0_i64;
+        for operand in value
+            .split('|')
+            .map(|operand| operand.trim().trim_matches(['(', ')']).trim())
+        {
+            combined |= match operand.parse::<i64>() {
+                Ok(number) => number,
+                // The class the value is written in, whatever class the call reached it through.
+                Err(_)
+                    if let Some((written, constant)) = operand.split_once("::")
+                        && (written.eq_ignore_ascii_case("self")
+                            || written.eq_ignore_ascii_case("static")) =>
+                {
+                    let class = class.as_deref()?;
+                    self.constant_number_within(offset, &format!("\\{class}::{constant}"), depth)?
+                }
+                // A name is relative to the file the value is written in, which the scope at the
+                // declaration answers when that file is the one open -- and otherwise only a name
+                // written whole means the same thing at the call.
+                Err(_) if self.current_file_id() == Some(declared.file) => {
+                    self.constant_number_within(declared.name_range.start(), operand, depth)?
+                }
+                Err(_) if operand.starts_with('\\') => {
+                    self.constant_number_within(offset, operand, depth)?
+                }
+                Err(_) => return None,
+            };
+        }
+        Some(combined)
     }
 
     /// What a constant's declaration writes after its name -- `= 4096;` -- for a global constant and
@@ -138,11 +184,15 @@ impl IndexView<'_> {
     /// call is written in -- which for a constant is the same answer, since a constant `static::`
     /// reaches through a subclass is one the subclass may redeclare, and then the declaration this
     /// finds is the parent's and the value may not be.
+    ///
+    /// With where the declaration is, and the class it is a constant of, for a value that names more
+    /// constants.
     fn constant_declared_after_name(
         &self,
         offset: phrost_model::TextSize,
         name: &str,
-    ) -> Option<String> {
+    ) -> Option<(String, crate::SymbolLocation, Option<String>)> {
+        let mut owner = None;
         let declared = match name.rsplit_once("::") {
             Some((class, constant)) => {
                 let class = match class {
@@ -168,6 +218,7 @@ impl IndexView<'_> {
                 {
                     return None;
                 }
+                owner = Some(class.as_str().to_owned());
                 self.member_location(
                     class.as_str(),
                     phrost_sema::MemberKind::ClassConstant,
@@ -179,10 +230,11 @@ impl IndexView<'_> {
                 self.resolve_name(offset, path, anchor, phrost_hir::ImportKind::Constant)?
             }
         };
-        self.source_between(
+        let text = self.source_between(
             declared.file,
             phrost_model::TextRange::new(declared.name_range.end(), declared.full_range.end()),
-        )
+        )?;
+        Some((text, declared, owner))
     }
 
     /// The number a `|` of operands stands for: digits as written, and each constant looked up where

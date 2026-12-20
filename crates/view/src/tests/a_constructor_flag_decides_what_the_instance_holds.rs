@@ -15,6 +15,8 @@ const FIXTURE: &str = r#"
 <?php
 namespace App;
 
+const AS_NOTHING = 0;
+
 final class Entry
 {
     public function path(): string {}
@@ -29,6 +31,8 @@ class Walker
     public const AS_ENTRY = 0;
     public const AS_PATH = 32;
     public const QUIET = 4096;
+    public const QUIETLY = self::QUIET | AS_NOTHING;
+    public const PATHS = (self::AS_PATH | Walker::QUIET);
 
     /**
      * @return ($flags is int-mask<4096> ? Walker<string, Entry> : Walker<string, string>)
@@ -48,6 +52,8 @@ function run(string $root, int $flags): void
     $p@path@ath = (new Walker($root, \App\Walker::AS_PATH | Walker::QUIET))->first();
     $u@unread@nread = (new Walker($root, $flags))->first();
     $d@deep@eep = (new DeepWalker($root))->first();
+    $k@kept@ept = (new Walker($root, Walker::QUIETLY))->first();
+    $p@paths@s = (new Walker($root, Walker::PATHS))->first();
 }
 "#;
 
@@ -61,6 +67,8 @@ fn the_flag_a_new_is_given_settles_the_constructors_return() {
             Query::variable_type("a set of class constants with the other bit", "path"),
             Query::variable_type("flags nothing can read", "unread"),
             Query::variable_type("a subclass the branch does not name", "deep"),
+            Query::variable_type("a constant whose value is flags", "kept"),
+            Query::variable_type("a constant whose value has the other bit", "paths"),
         ],
         expect![[r#"
             flags left out, default names self::
@@ -73,6 +81,10 @@ fn the_flag_a_new_is_given_settles_the_constructors_return() {
             - string|Entry
             a subclass the branch does not name
             - string|Entry
+            a constant whose value is flags
+            - Entry
+            a constant whose value has the other bit
+            - string
         "#]],
     );
 }
