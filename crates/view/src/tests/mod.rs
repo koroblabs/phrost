@@ -217,6 +217,7 @@ mod an_identity_with_a_value_that_cannot_be_null;
 mod an_identity_written_down_as_a_flag;
 mod an_immediately_invoked_closure;
 mod an_inherited_parameter_of_a_template;
+mod an_inline_element_renders_its_string;
 mod an_input_a_command_declares;
 mod an_object_cast;
 mod an_object_storage;

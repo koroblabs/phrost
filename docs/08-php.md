@@ -1562,6 +1562,18 @@ answers. Measured on that project with the statement in place: every variable of
 typed from the base constructor (`loanNumber: int`, `applicationUrl: Url`), goto landing on the key,
 and no finding until one was written by hand (`applicationUrl.toStrin`).
 
+The element that renders such a string says the same thing a label does, and says it with no project
+statement at all: `['#type' => 'inline_template', '#template' => '...', '#context' => [...]]` is
+Drupal core's, so the `RenderArray` rule carries an `InlineElement` and the string under `#template`
+is a template in whatever quotes it is written, its variables the `#context` literal's keys -- a
+heredoc already labelled `TWIG` gets the context added. Refused: a string with a backslash, or a
+double-quoted one with a `$`, since Twig reads either differently from the source and an offset into
+the masked text would no longer be the template's; and anything under any other key (`#markup` holds
+HTML that merely looks like a template). Measured on the reference project: ten variables across six
+files typed from their context (`url: string`, `logs: array`), nothing new reported, and
+`check --jobs 1` unchanged at 2.2 s -- most files never name the element, and a file that does not
+is asked one `contains`.
+
 ## A Twig filter is declared by a construction in a dependency's body
 
 `new TwigFilter('t', 't')` in an extension's `getFilters()` is the only statement anywhere that the

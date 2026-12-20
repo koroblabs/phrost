@@ -287,6 +287,12 @@ pub(crate) fn configured(root: &str) -> ProjectSkeleton {
                 key: "variables".into(),
                 element: "render element".into(),
             }),
+            inline: Some(crate::InlineElement {
+                type_key: "#type".into(),
+                type_value: "inline_template".into(),
+                template_key: "#template".into(),
+                context_key: "#context".into(),
+            }),
         });
     skeleton
         .returns_mut()

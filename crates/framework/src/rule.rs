@@ -674,6 +674,25 @@ pub struct RenderArray {
     pub file_name: Option<TemplateFileName>,
     /// Where the registry the arrays render from declares each template's variables, when it does.
     pub declared_in: Option<DeclaredVariables>,
+    /// The element that renders a template written in the array itself, when there is one.
+    pub inline: Option<InlineElement>,
+}
+
+/// A render array carrying its template as a string rather than naming one: Drupal's
+/// `['#type' => 'inline_template', '#template' => '{{ url }}', '#context' => ['url' => $url]]`.
+///
+/// The string is a template and the context literal beside it hands over its variables, so both are
+/// read where they are written, with no project saying anything.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InlineElement {
+    /// The key naming the element: `#type`.
+    pub type_key: &'static str,
+    /// The element's name under it: `inline_template`.
+    pub type_value: &'static str,
+    /// The key holding the template's text: `#template`.
+    pub template_key: &'static str,
+    /// The key holding the variables, keyed by name: `#context`.
+    pub context_key: &'static str,
 }
 
 /// A registry declaring the variables of the templates a [`RenderArray`] renders: an array a function

@@ -1,18 +1,25 @@
-//! A Twig template written inside a PHP file: the body of a heredoc whose label says it is one.
+//! A Twig template written inside a PHP file: the body of a heredoc whose label says it is one, or
+//! the string a framework's inline element renders.
 //!
 //! `protected string $template = <<<TWIG ... TWIG;` and `'#template' => <<<TWIG` are how a project
-//! keeps a short template beside the code that renders it -- Drupal's `inline_template` element is
-//! made for it -- and the label is the only statement of the language, as it is for every editor that
-//! injects one. So the label decides and nothing else does: `TWIG`, bare or quoted.
+//! keeps a short template beside the code that renders it, and the label is the only statement of
+//! the language, as it is for every editor that injects one: `TWIG`, bare or quoted. The other
+//! statement is the element itself -- Drupal's `['#type' => 'inline_template', '#template' => '...',
+//! '#context' => [...]]` says the string is a template and the literal beside it its variables, in
+//! whatever quotes it is written.
 //!
 //! Every reader of a template takes the text and offsets into it, so the template is handed over as
 //! the **whole file's text with everything outside the body blanked** -- same length, newlines in
 //! place. An offset into the file is then the same offset into the template, and nothing above this
 //! translates a position, the arrangement Blade's masking already has.
 
-use std::{ops::Range, path::Path};
+use std::{borrow::Cow, ops::Range, path::Path};
 
-use phrost_index::RenderSite;
+use phrost_hir::{
+    FileHir,
+    body::{ArrayElementKind, ExprData, LiteralKind},
+};
+use phrost_index::{RenderKind, RenderSite};
 use phrost_model::{FileId, TextSize};
 
 use super::{TwigCandidate, TwigMissingAttribute, TwigSymbol, variables::Typed};
@@ -21,23 +28,41 @@ use crate::{configuration::ConfigProblem, view::IndexView};
 /// The label that marks a heredoc's body as a Twig template.
 const LABEL: &str = "TWIG";
 
+/// A template written in the file: where its body is, and the variables the element rendering it
+/// hands over beside it, when an inline element does.
+struct Embedded {
+    body: Range<usize>,
+    context: Option<RenderSite>,
+}
+
 impl<'a> IndexView<'a> {
     /// The current file's text with only the Twig heredoc `offset` is inside left readable, if it is
     /// inside one.
     pub fn embedded_twig_at(&self, offset: TextSize) -> Option<String> {
         let file = self.current()?;
+        let found = self.embedded_at(offset)?;
+        Some(Self::masked(file.text(), found.body))
+    }
+
+    /// The template written in the current file that `offset` is inside.
+    fn embedded_at(&self, offset: TextSize) -> Option<Embedded> {
+        // Asked on every hover and goto: a position outside every string is in no template, and
+        // saying so costs no walk.
+        if !self.current()?.hir().inside_string(offset) {
+            return None;
+        }
         let at = usize::from(offset);
-        Self::twig_bodies(file.text(), file.hir())
+        self.embedded()
             .into_iter()
-            .find(|body| body.start <= at && at <= body.end)
-            .map(|body| Self::masked(file.text(), body))
+            .find(|found| found.body.start <= at && at <= found.body.end)
     }
 
     /// What the name at `offset` inside a Twig heredoc is, with its variables what the class keeping
     /// the template writes into the property a project named.
     pub fn embedded_twig_symbol_at(&self, offset: TextSize) -> Option<TwigSymbol> {
-        let template = self.embedded_twig_at(offset)?;
-        let typed = self.embedded_typed(&template, usize::from(offset));
+        let found = self.embedded_at(offset)?;
+        let template = Self::masked(self.current()?.text(), found.body.clone());
+        let typed = self.embedded_typed(&template, found);
         self.twig_symbol_in(&typed, usize::from(offset))
     }
 
@@ -47,8 +72,9 @@ impl<'a> IndexView<'a> {
         offset: TextSize,
         limit: usize,
     ) -> Option<(Range<usize>, Vec<TwigCandidate>)> {
-        let template = self.embedded_twig_at(offset)?;
-        let typed = self.embedded_typed(&template, usize::from(offset));
+        let found = self.embedded_at(offset)?;
+        let template = Self::masked(self.current()?.text(), found.body.clone());
+        let typed = self.embedded_typed(&template, found);
         self.twig_completions_in(&typed, usize::from(offset), limit)
     }
 
@@ -60,21 +86,30 @@ impl<'a> IndexView<'a> {
         };
         let mut problems = Vec::new();
         let mut missing = Vec::new();
-        for body in Self::twig_bodies(file.text(), file.hir()) {
-            let template = Self::masked(file.text(), body.clone());
+        for found in self.embedded() {
+            let template = Self::masked(file.text(), found.body.clone());
             problems.extend(self.twig_problems(&template));
             if !self.skeleton.returns().twig_loaders().is_empty() {
-                let typed = self.embedded_typed(&template, body.start);
+                let typed = self.embedded_typed(&template, found);
                 missing.extend(self.twig_missing_attributes_in(&typed, &template));
             }
         }
         (problems, missing)
     }
 
-    /// The template `template` read with the variables of the class keeping it at `at`.
-    fn embedded_typed<'v>(&'v self, template: &'v str, at: usize) -> Typed<'v, 'a> {
+    /// The template `template` read with the variables handed over where it is written: the
+    /// element's context beside it, and the writes of the class keeping it.
+    fn embedded_typed<'v>(&'v self, template: &'v str, found: Embedded) -> Typed<'v, 'a> {
+        let mut sites: Vec<(FileId, Cow<'a, RenderSite>, Box<str>)> = self
+            .inline_sites(found.body.start, true)
+            .into_iter()
+            .map(|(file, site, prefix)| (file, Cow::Borrowed(site), prefix))
+            .collect();
+        if let (Some(context), Some(file)) = (found.context, self.current_file_id()) {
+            sites.push((file, Cow::Owned(context), Box::default()));
+        }
         // A template inside a file has no path of its own to be rendered by.
-        Typed::of(self, Path::new(""), template).with_sites(self.inline_sites(at, true))
+        Typed::of(self, Path::new(""), template).with_sites(sites)
     }
 
     /// The files whose writes hand variables to a Twig heredoc of the current file, which have to be
@@ -154,10 +189,140 @@ impl<'a> IndexView<'a> {
         let Some(file) = self.current() else {
             return Vec::new();
         };
-        Self::twig_bodies(file.text(), file.hir())
+        self.embedded()
             .into_iter()
-            .map(|body| Self::masked(file.text(), body))
+            .map(|found| Self::masked(file.text(), found.body))
             .collect()
+    }
+
+    /// Every template written in the current file, in the order the bodies begin.
+    fn embedded(&self) -> Vec<Embedded> {
+        let Some(file) = self.current() else {
+            return Vec::new();
+        };
+        let (text, hir) = (file.text(), file.hir());
+        let mut found: Vec<Embedded> = Self::twig_bodies(text, hir)
+            .into_iter()
+            .map(|body| Embedded {
+                body,
+                context: None,
+            })
+            .collect();
+        for rule in self.skeleton.returns().render_arrays() {
+            let Some(element) = &rule.inline else {
+                continue;
+            };
+            // Most files name no inline element, and the walk over every expression is the cost.
+            if !text.contains(&*element.type_value) {
+                continue;
+            }
+            for (_, expr) in hir.expressions() {
+                let ExprData::ArrayLiteral { elements, .. } = expr else {
+                    continue;
+                };
+                let Some((template, context)) =
+                    Self::inline_element(text, hir, element, hir.expr_list(*elements))
+                else {
+                    continue;
+                };
+                // A heredoc labelled as a template is one already; the element only adds its
+                // variables. Any other string literal is one because the element renders it.
+                if let Some(heredoc) = found.iter_mut().find(|known| {
+                    template.start() <= TextSize::try_from(known.body.start).unwrap_or_default()
+                        && TextSize::try_from(known.body.end).unwrap_or_default() <= template.end()
+                }) {
+                    heredoc.context = context;
+                } else if let Some(body) = Self::quoted_body(text, hir, template) {
+                    found.push(Embedded { body, context });
+                }
+            }
+        }
+        found.sort_by_key(|known| known.body.start);
+        found
+    }
+
+    /// The template's value and the context literal beside it, when `elements` are an inline
+    /// element's: its type key naming it, and a template key.
+    fn inline_element(
+        text: &str,
+        hir: &FileHir,
+        element: &phrost_index::InlineElement,
+        entries: &[phrost_hir::ExprId],
+    ) -> Option<(phrost_model::TextRange, Option<RenderSite>)> {
+        let mut named = false;
+        let mut template = None;
+        let mut context = None;
+        for &entry in entries {
+            let ExprData::ArrayElement {
+                kind: ArrayElementKind::LiteralKey { name, .. },
+                value,
+                ..
+            } = hir.expr(entry)
+            else {
+                continue;
+            };
+            let value_data = hir.expr(*value);
+            match name.as_str() {
+                key if key == &*element.type_key => {
+                    named = matches!(value_data, ExprData::Literal { kind: LiteralKind::String, range, .. }
+                        if Self::unquoted_literal(text, *range) == Some(&*element.type_value));
+                }
+                key if key == &*element.template_key => template = Some(value_data.range()),
+                key if key == &*element.context_key => {
+                    if let ExprData::ArrayLiteral { elements, range } = value_data {
+                        let keys = hir
+                            .expr_list(*elements)
+                            .iter()
+                            .filter_map(|&entry| match hir.expr(entry) {
+                                ExprData::ArrayElement {
+                                    kind: ArrayElementKind::LiteralKey { name, .. },
+                                    ..
+                                } => Some(name.as_str().into()),
+                                _ => None,
+                            })
+                            .collect::<Box<[Box<str>]>>();
+                        context = Some(RenderSite {
+                            template: Box::default(),
+                            data: range.start(),
+                            keys,
+                            kind: RenderKind::Array,
+                            class: None,
+                            inherits: false,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        named.then_some((template?, context))
+    }
+
+    /// The text between the quotes of a string literal at `range`, when that text is the string's
+    /// value: no escape, and in double quotes no interpolation. A template written with either is
+    /// one Twig reads differently from the source, and offsets into it would not be the file's.
+    fn quoted_body(
+        text: &str,
+        hir: &FileHir,
+        range: phrost_model::TextRange,
+    ) -> Option<Range<usize>> {
+        hir.string_at(range.start())?;
+        let written = text.get(usize::from(range.start())..usize::from(range.end()))?;
+        let quote = written.chars().next()?;
+        let inner = written
+            .strip_prefix(quote)?
+            .strip_suffix(quote)
+            .filter(|_| quote == '\'' || quote == '"')?;
+        if inner.contains('\\') || (quote == '"' && inner.contains('$')) {
+            return None;
+        }
+        let start = usize::from(range.start()) + 1;
+        Some(start..start + inner.len())
+    }
+
+    /// A string literal's text without its quotes.
+    fn unquoted_literal(text: &str, range: phrost_model::TextRange) -> Option<&str> {
+        let written = text.get(usize::from(range.start())..usize::from(range.end()))?;
+        written.strip_prefix(['\'', '"'])?.strip_suffix(['\'', '"'])
     }
 
     /// Where the body of every heredoc labelled [`LABEL`] is: from the line after `<<<TWIG` to the

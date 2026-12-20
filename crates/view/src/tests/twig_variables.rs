@@ -148,6 +148,12 @@ fn world() -> World {
                 key: "variables".into(),
                 element: "render element".into(),
             }),
+            inline: Some(phrost_index::InlineElement {
+                type_key: "#type".into(),
+                type_value: "inline_template".into(),
+                template_key: "#template".into(),
+                context_key: "#context".into(),
+            }),
         });
         contracts.add_twig_loader(phrost_index::TwigLoader {
             templates: "template".into(),

@@ -66,8 +66,8 @@ pub use self::{
     owners::{Declarer, OwnerCatalog},
     reached::{Reached, Reaches},
     renders::{
-        DeclaredIn, RenderArrayRule, RenderKind, RenderSite, SHARED, TwigInline, enclosing_body,
-        written_key,
+        DeclaredIn, InlineElement, RenderArrayRule, RenderKind, RenderSite, SHARED, TwigInline,
+        enclosing_body, written_key,
     },
     returned_paths::{ReturnedKey, ReturnedRow},
     returns::{

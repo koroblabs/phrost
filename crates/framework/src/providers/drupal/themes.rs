@@ -31,7 +31,9 @@
 //! is what makes the length gate do the work here.
 
 use super::templates;
-use crate::rule::{ArrayKeyBinding, DeclaredVariables, PlaceEntry, RenderArray, TemplateFileName};
+use crate::rule::{
+    ArrayKeyBinding, DeclaredVariables, InlineElement, PlaceEntry, RenderArray, TemplateFileName,
+};
 
 /// A name this provider chose. Nothing below the seam knows what it means.
 pub(super) const THEMES: &str = "theme";
@@ -87,6 +89,12 @@ pub(super) static RENDER_ARRAYS: &[RenderArray] = &[RenderArray {
         function_suffix: "_theme",
         key: "variables",
         element: "render element",
+    }),
+    inline: Some(InlineElement {
+        type_key: "#type",
+        type_value: "inline_template",
+        template_key: "#template",
+        context_key: "#context",
     }),
 }];
 

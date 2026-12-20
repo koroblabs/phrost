@@ -82,6 +82,18 @@ pub struct RenderArrayRule {
     pub file_name: Option<(Box<str>, char, char)>,
     /// Where a registry declares the templates' variables. See [`RenderKind::Declared`].
     pub declared_in: Option<DeclaredIn>,
+    /// The element rendering a template the array itself carries as a string.
+    pub inline: Option<InlineElement>,
+}
+
+/// A render array carrying its template as a string: the key and name of the element, and the keys
+/// holding the template's text and its variables.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct InlineElement {
+    pub type_key: Box<str>,
+    pub type_value: Box<str>,
+    pub template_key: Box<str>,
+    pub context_key: Box<str>,
 }
 
 /// A registry declaring the variables of the templates a render array renders: a function whose name

@@ -684,6 +684,12 @@ impl Workspace {
                         key: declared.key.into(),
                         element: declared.element.into(),
                     }),
+                    inline: array.inline.map(|inline| phrost_index::InlineElement {
+                        type_key: inline.type_key.into(),
+                        type_value: inline.type_value.into(),
+                        template_key: inline.template_key.into(),
+                        context_key: inline.context_key.into(),
+                    }),
                 });
         }
         // The array arguments a derived key reads the entries of. Into the same set the

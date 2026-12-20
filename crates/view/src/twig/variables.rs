@@ -16,6 +16,7 @@
 //! arguments, a declared type), then what each array or call rendering the template hands it, then
 //! what every template has. A macro sees only its arguments.
 
+use std::borrow::Cow;
 use std::{cell::Cell, ops::Range, path::Path};
 
 use phrost_hir::{FileHir, FileHirBuilder};
@@ -264,7 +265,7 @@ pub(super) struct Typed<'v, 'a> {
     includers: std::cell::OnceCell<Vec<Includer<'v, 'a>>>,
     /// Every site rendering this template whose file is lowered beside it, with the prefix its keys
     /// carry.
-    sites: Vec<(FileId, &'a RenderSite, Box<str>)>,
+    sites: Vec<(FileId, Cow<'a, RenderSite>, Box<str>)>,
     /// A body nothing is written in: the walk is outside every class, as a template is.
     hir: FileHir,
     depth: Cell<u8>,
@@ -303,7 +304,7 @@ impl<'v, 'a> Typed<'v, 'a> {
                     true => Box::default(),
                     false => rule.prefix.clone(),
                 };
-                (file, site, prefix)
+                (file, Cow::Borrowed(site), prefix)
             })
             .collect();
         Self {
@@ -475,7 +476,7 @@ impl<'v, 'a> Typed<'v, 'a> {
         }
         // A site handing the value over first, and the registry's declaration only where none does:
         // the value is what a reader following the variable is after.
-        let declared = |site: &&RenderSite| site.kind.is_declaration();
+        let declared = |site: &Cow<'a, RenderSite>| site.kind.is_declaration();
         let ordered = self
             .sites
             .iter()
@@ -632,7 +633,10 @@ impl<'v, 'a> Typed<'v, 'a> {
     /// The same template, with its variables handed over by `sites` rather than by what renders the
     /// file it was read from: a template a class keeps in a property, whose variables are that
     /// class's writes.
-    pub(super) fn with_sites(mut self, sites: Vec<(FileId, &'a RenderSite, Box<str>)>) -> Self {
+    pub(super) fn with_sites(
+        mut self,
+        sites: Vec<(FileId, Cow<'a, RenderSite>, Box<str>)>,
+    ) -> Self {
         self.sites = sites;
         self
     }
