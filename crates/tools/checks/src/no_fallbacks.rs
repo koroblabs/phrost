@@ -205,10 +205,24 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         file: "crates/lsp/src/workspace/mod.rs",
-        why: "opening a buffer, reading a file the editor does not hold, the byte filter in front \
-              of a reference sweep, the project's configuration read once at bootstrap for the \
-              classes it names, and the running executable's own stamp -- which is what keeps a \
-              rebuilt server from reusing rows a different build derived",
+        why: "the byte filter in front of a reference sweep, and the running executable's own \
+              stamp -- which is what keeps a rebuilt server from reusing rows a different build \
+              derived",
+    },
+    Allowed {
+        file: "crates/lsp/src/workspace/discovery.rs",
+        why: "the project's templates and configuration read once at bootstrap for the words and \
+              classes they name, which no PHP file states",
+    },
+    Allowed {
+        file: "crates/lsp/src/workspace/ingest.rs",
+        why: "indexing a file discovery found, and reading the stored index back from disk",
+    },
+    Allowed {
+        file: "crates/lsp/src/workspace/reading.rs",
+        why: "the text of a file the editor does not hold, for a request that has to analyse it \
+              or turn its ranges into positions -- the source a closed file's answer comes from, \
+              not a stand-in for one the index lacks",
     },
     Allowed {
         file: "crates/lsp/src/workspace/composer.rs",
