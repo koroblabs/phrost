@@ -620,6 +620,18 @@ like a stub that does not work, and only a sentence can say which.
   array converted to a string, and `preg_replace(..., $this->file)` on an `SplFileInfo` was
   `?array`. **Worth reporting upstream.**
 
+- **`ini_get` reads as a string for every option PHP itself registers**, not only the six the set
+  lists. An option exists unless the extension that registers it is absent, and the engine, `main/`
+  and the four extensions PHP cannot be built without (`standard`, `date`, `pcre`, `Core`) are never
+  absent: `ini_get('post_max_size')` is a string on every PHP there is. The list is what
+  `ini_get_all()` reports for those, read from PHP 8.6 with every other extension's options taken
+  away, and then cut to the options PHP 8.0 already had -- an option added since reads `false` on an
+  older runtime, which is the very case the `false` is for. `opcache.*`, `session.*`, `phar.*` and
+  `ffi.*` stay `string|false`, since each is an extension a build may leave out, and so does a name
+  no build registers any more -- `safe_mode`, which two WordPress call sites still ask about, reads
+  `false` on every PHP since 5.4 and is exactly what the `false` should catch. Eleven findings on
+  Symfony and WordPress were the core options. **Worth reporting upstream.**
+
 ## Known defects, left as vendored
 
 `phrost check third_party/php-prelude` reports 42 beside the two lint categories, and every one of them is a defect in the vendored
