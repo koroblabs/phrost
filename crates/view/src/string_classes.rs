@@ -62,10 +62,8 @@ impl IndexView<'_> {
 
     /// The class the text between a string's quotes names, when the index holds one.
     fn class_spelled(&self, inside: phrost_model::TextRange) -> Option<crate::SymbolLocation> {
-        let written = self
-            .current()?
-            .text()
-            .get(usize::from(inside.start())..usize::from(inside.end()))?;
+        let text = self.current()?.text();
+        let written = text.get(usize::from(inside.start())..usize::from(inside.end()))?;
 
         // A double-quoted string may interpolate, and one that does is not a name. The cheap test
         // is the one that matters: a `$` anywhere in it means the text at rest is not the text at
@@ -80,7 +78,7 @@ impl IndexView<'_> {
         // reference to whichever global `Name` the project or its dependencies' test data
         // declares, and goto and hover on an array key landed in PHP_CodeSniffer's fixtures.
         if !names_the_class(&written, located.fqn.as_str())
-            || self.reads_as_a_word(&written, located.file)
+            || self.reads_as_a_word(&written, located.file, written_as_a_key(text, inside))
         {
             return None;
         }
@@ -189,7 +187,9 @@ impl IndexView<'_> {
             .filter_map(|inside| {
                 let written = text.get(usize::from(inside.start())..usize::from(inside.end()))?;
                 if !names_the_class(written, wanted)
-                    || declared_in.is_some_and(|file| self.reads_as_a_word(written, file))
+                    || declared_in.is_some_and(|file| {
+                        self.reads_as_a_word(written, file, written_as_a_key(text, inside))
+                    })
                 {
                     return None;
                 }
@@ -213,7 +213,17 @@ impl IndexView<'_> {
     /// `'DateTime'` are not written by accident. And only a dependency's: the language's own
     /// `'Exception'` and a global class the project declares itself are what a string is written
     /// to name.
-    fn reads_as_a_word(&self, written: &str, declared_in: phrost_model::FileId) -> bool {
+    ///
+    /// Or anybody's, where the string is a key: `$data['Foo']` and `['Foo' => 1]` are an array's
+    /// own vocabulary, and PHP reads no class out of either. Symfony declares a global `Foo` in one
+    /// test fixture, so goto on a resource bundle's key in another test went to it -- and since a
+    /// rename walks the same rule, renaming that class would have rewritten the key.
+    fn reads_as_a_word(
+        &self,
+        written: &str,
+        declared_in: phrost_model::FileId,
+        keyed: bool,
+    ) -> bool {
         let bare = written.trim_start_matches('\\');
         let one_word = !bare.contains(['\\', '_'])
             && !bare
@@ -221,11 +231,44 @@ impl IndexView<'_> {
                 .skip(1)
                 .any(|letter| letter.is_ascii_uppercase());
         one_word
-            && self
-                .skeleton
-                .file(declared_in)
-                .is_some_and(|file| file.origin() == phrost_model::SourceOrigin::Vendor)
+            && (keyed
+                || self
+                    .skeleton
+                    .file(declared_in)
+                    .is_some_and(|file| file.origin() == phrost_model::SourceOrigin::Vendor))
     }
+}
+
+/// Whether the string whose text spans `inside` is written as an array's key: the key of an entry,
+/// `=>` after its closing quote, or the index of a subscript -- `[` before its opening quote and
+/// `]` after the closing one, with the `[` applied to a value rather than opening a list:
+/// `$data['Foo']`, `$this->rows['Foo']`, `f()['Foo']`, and not `return ['Foo'];`.
+fn written_as_a_key(text: &str, inside: phrost_model::TextRange) -> bool {
+    let (Some(before), Some(after)) = (
+        text.get(..usize::from(inside.start()).saturating_sub(1)),
+        text.get(usize::from(inside.end()) + 1..),
+    ) else {
+        return false;
+    };
+    let after = after.trim_start();
+    if after.starts_with("=>") {
+        return true;
+    }
+    let Some(applied_to) = before.trim_end().strip_suffix('[') else {
+        return false;
+    };
+    let applied_to = applied_to.trim_end();
+    after.starts_with(']')
+        && match applied_to.chars().last() {
+            Some(')' | ']' | '}') => true,
+            Some(last) if last.is_alphanumeric() || last == '_' => {
+                // A variable, a property or a constant -- and not a keyword such as `return`.
+                let lead =
+                    applied_to.trim_end_matches(|ch: char| ch.is_alphanumeric() || ch == '_');
+                lead.ends_with('$') || lead.ends_with("->") || lead.ends_with("::")
+            }
+            _ => false,
+        }
 }
 
 /// Whether a string's text names the class the index spells `fqn`.

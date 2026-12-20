@@ -320,3 +320,38 @@ if (! function_exists('App\Support\enum_val@here@ue')) {
         "#]],
     );
 }
+
+/// A key is the array's own word, whoever declares a global class spelled like it: a subscript and
+/// an entry's key are left out of goto and of a rename, and a value -- a list's entry, an argument
+/// -- still names the class.
+#[test]
+fn a_projects_global_one_word_class_is_not_named_by_a_key() {
+    check(
+        r#"
+//- /tests/Fixtures/Bundle.php
+<?php
+class B@class@undle {}
+
+//- /tests/ReaderTest.php
+<?php
+namespace Tests;
+
+final class ReaderTest
+{
+    public function read(\ArrayAccess $data, array $rows): array
+    {
+        $seen = $data['Bundle'] . $rows['Bundle'] . $this->read($data, $rows)['Bundle'];
+        $labels = ['Bundle' => $seen];
+        class_exists('Bundle');
+        return ['Bundle', $labels];
+    }
+}
+"#,
+        "class",
+        expect![[r#"
+            tests/Fixtures/Bundle.php 2:7-2:13
+            tests/ReaderTest.php 10:23-10:29
+            tests/ReaderTest.php 11:18-11:24
+        "#]],
+    );
+}
