@@ -84,6 +84,7 @@ mod literal_returns;
 mod locals;
 mod location;
 mod merged_records;
+pub mod missing_method;
 mod named_arguments;
 mod names;
 mod namespace_paths;

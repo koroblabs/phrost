@@ -202,6 +202,8 @@ mod action_organize_imports;
 mod action_promote;
 mod action_unused_import;
 mod actions;
+mod actions_across_files;
+mod adding_a_missing_method;
 mod an_anonymous_classs_arguments;
 mod an_argument_against_a_name_that_names_nothing;
 mod an_argument_against_a_template;

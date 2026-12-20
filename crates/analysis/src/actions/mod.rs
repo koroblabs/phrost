@@ -21,6 +21,7 @@ mod prose;
 mod subject;
 
 mod accessors;
+mod add_method;
 mod annotation;
 mod constant;
 mod constructor;
@@ -229,6 +230,7 @@ const OFFERS: &[&dyn Offer] = &[
     &nullsafe::NullsafeCall,
     &unused_import::RemoveUnusedImport,
     &widen_param_tag::WidenParamTag,
+    &add_method::AddMissingMethod,
     // Last, so the menu reads specific fixes first and the whole file after them.
     &fix_all::FixAll,
 ];

@@ -1,68 +1,11 @@
 //! A `@param` narrower than what its callers pass, widened where only the tag refuses the value.
 
-use std::fmt::Write as _;
+use expect_test::expect;
 
-use expect_test::{Expect, expect};
-use phrost_harness::{World, with_open_scopes};
-use phrost_testkit::FixtureSpec;
-use phrost_view::IndexView;
+use super::{actions::check, actions_across_files};
 
-use super::actions::check;
-
-/// The widening offers at the marker, with the other files' text supplied the way the server
-/// supplies it, each shown as the line it leaves in the file it edits.
-fn check_across(fixture: &str, marker: &str, expect: Expect) {
-    let spec = FixtureSpec::parse(fixture);
-    let world = World::build(&spec);
-    let position = spec.markers().position(marker);
-    let file = world.file_id(&position.path);
-    let read = |other| Some(std::sync::Arc::<str>::from(world.text_of(other)));
-
-    let rendered = with_open_scopes(&world, Some(file), |open| {
-        let view = IndexView::in_file(world.skeleton(), open, file);
-        let request = crate::ActionRequest {
-            view: &view,
-            at: phrost_model::TextRange::empty(position.offset),
-            only: &[crate::ActionKind::QuickFix],
-            asked: Default::default(),
-            other_files: Some(crate::OtherFiles(&read)),
-        };
-        let mut out = String::new();
-        for action in crate::code_actions(&request) {
-            if !action.title.starts_with("Let @param") {
-                continue;
-            }
-            let _ = writeln!(out, "- {}", action.title);
-            let edits = action.edits.iter().map(|edit| (file, edit)).chain(
-                action
-                    .elsewhere
-                    .iter()
-                    .flat_map(|other| other.edits.iter().map(move |edit| (other.file, edit))),
-            );
-            for (target, edit) in edits {
-                let text = world.text_of(target);
-                let (start, end) = (
-                    usize::from(edit.range.start()),
-                    usize::from(edit.range.end()),
-                );
-                let applied = format!("{}{}{}", &text[..start], edit.text, &text[end..]);
-                let at = applied[..start].rfind('\n').map_or(0, |at| at + 1);
-                let to = applied[at..].find('\n').map_or(applied.len(), |to| at + to);
-                let _ = writeln!(
-                    out,
-                    "    in {} leaves `{}`",
-                    world.path_of(target),
-                    applied[at..to].trim()
-                );
-            }
-        }
-        if out.is_empty() {
-            out.push_str("- (nothing on offer)\n");
-        }
-        out
-    });
-    spec.markers().assert_all_used();
-    expect.assert_eq(&rendered);
+fn check_across(fixture: &str, marker: &str, expect: expect_test::Expect) {
+    actions_across_files::check_across(fixture, marker, "Let @param", expect);
 }
 
 #[test]
@@ -101,7 +44,9 @@ final class Page
         "here",
         expect![[r#"
             - Let @param $choices take array<int|string, string>
-                in src/Picker.php leaves `* @param array<int|string, string> $choices`
+                in src/Picker.php:
+                | ···· * @param array<int|string, string> $choices
+                | ···· */
         "#]],
     );
 }
