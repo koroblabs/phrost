@@ -174,3 +174,31 @@ fn a_filter_a_function_and_a_test_are_called_by_name() {
     "#]]
     .assert_eq(&rendered);
 }
+
+/// The filters an `apply` tag names, with the variables their arguments read -- and the body still
+/// read as the template it is.
+#[test]
+fn the_filters_an_apply_tag_names_are_called() {
+    let text = "{% apply upper|escape(strategy)|trim %}{{ name|lower }}{% endapply %}";
+    let reading = crate::read(text);
+    let rendered = reading
+        .called
+        .iter()
+        .map(|called| format!("{:?} {:?}\n", called.kind, &text[called.name.clone()]))
+        .chain(
+            reading
+                .chains
+                .iter()
+                .map(|chain| format!("reads {:?}\n", &text[chain.root.clone()])),
+        )
+        .collect::<String>();
+    expect![[r#"
+        Filter "upper"
+        Filter "escape"
+        Filter "trim"
+        Filter "lower"
+        reads "strategy"
+        reads "name"
+    "#]]
+    .assert_eq(&rendered);
+}

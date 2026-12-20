@@ -1548,8 +1548,8 @@ single edit away. Measured over all 1 338 templates of the reference checkout --
 contrib's -- before it shipped: **zero**, and a probe buffer of four misspellings reported all four.
 The first cut also reported `{{ input() }}` under `{% from 'forms.twig' import field as input %}`,
 which is a macro written as a call; a name a `from` binds is left alone wherever in the template it
-is imported. Not read: the filters of an `{% apply %}` tag, which the template reader does not yet
-see, so a misspelling there stays silent.
+is imported. The filters of an `{% apply %}` tag are read too (two templates on the checkout write
+one), and with them their arguments' variables, which hover and goto answer for now.
 
 - **`array $tags = null` is two rules, and which one depends on whether the parameter promotes.** On
   an ordinary parameter the default makes the type nullable -- deprecated since 8.4, and the file

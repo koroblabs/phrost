@@ -622,9 +622,33 @@ impl<'a> Reader<'a> {
                     self.open_frame("embed", end);
                 }
             }
-            "apply" | "autoescape" | "sandbox" | "spaceless" | "guard" | "deprecated" | "flush"
+            // `{% apply upper|escape('html') %}`: filters, each called by name and none applied to a
+            // value the tag reads -- the body is what they filter.
+            "apply" => {
+                while let Some(filter) = cursor
+                    .peek()
+                    .filter(|token| token.kind == TokenKind::Name)
+                    .cloned()
+                {
+                    cursor.next();
+                    self.reading.called.push(Called {
+                        name: filter.range.clone(),
+                        kind: CalledKind::Filter,
+                    });
+                    if cursor.peek().is_some_and(|token| self.word(token) == "(") {
+                        cursor.next();
+                        self.items(&mut cursor, ")");
+                    }
+                    if !cursor.peek().is_some_and(|token| self.word(token) == "|") {
+                        break;
+                    }
+                    cursor.next();
+                }
+                self.open_frame("apply", end);
+            }
+            "autoescape" | "sandbox" | "spaceless" | "guard" | "deprecated" | "flush"
             | "verbatim" | "else" => {
-                // Filters, strategies and plain markers: no variable is read.
+                // Strategies and plain markers: no variable is read.
                 if let Some(&(tag, _)) = CONTAINERS.iter().find(|(tag, _)| *tag == word) {
                     self.open_frame(tag, end);
                 }
