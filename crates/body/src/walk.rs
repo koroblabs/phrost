@@ -716,10 +716,20 @@ pub(crate) fn visit_guarding_ifs(
             // The same claim, from the clause that decides whether the body runs: the *last* of
             // them, since PHP evaluates a comma-separated list and takes the value of the last.
             StmtData::For {
-                conditions, body, ..
+                conditions,
+                step,
+                body,
+                ..
             } => {
                 if let Some(&last) = hir.expr_list(*conditions).last()
                     && let Some(range) = branch_range(hir, *body)
+                    && range.contains_inclusive(offset)
+                {
+                    visit(hir, last, range, true);
+                }
+                // And over the step, which runs after the body with the condition held.
+                if let Some(&last) = hir.expr_list(*conditions).last()
+                    && let Some(range) = expression_range(hir, *step)
                     && range.contains_inclusive(offset)
                 {
                     visit(hir, last, range, true);
@@ -765,6 +775,15 @@ pub(crate) fn visit_guarding_ifs(
 }
 
 /// The span a branch's statements cover, or `None` for an empty branch.
+/// The span a list of expressions covers, first to last -- a `for`'s step.
+pub(crate) fn expression_range(hir: &FileHir, exprs: IdSlice<ExprId>) -> Option<TextRange> {
+    let list = hir.expr_list(exprs);
+    Some(TextRange::new(
+        hir.expr(*list.first()?).range().start(),
+        hir.expr(*list.last()?).range().end(),
+    ))
+}
+
 pub(crate) fn branch_range(hir: &FileHir, statements: IdSlice<StmtId>) -> Option<TextRange> {
     let list = hir.stmt_list(statements);
     let first = list.first()?;

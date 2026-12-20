@@ -16,6 +16,8 @@ impl BodyFacts {
                 } => {
                     if let Some(over) = branch_range(hir, *then_branch) {
                         one.if_guards.push(Guard {
+                            holds_from: None,
+                            voided_by_writes_in: None,
                             condition: *condition,
                             against: None,
                             over,
@@ -25,6 +27,8 @@ impl BodyFacts {
                     }
                     if let Some(over) = branch_range(hir, *else_branch) {
                         one.if_guards.push(Guard {
+                            holds_from: None,
+                            voided_by_writes_in: None,
                             condition: *condition,
                             against: None,
                             over,
@@ -41,6 +45,8 @@ impl BodyFacts {
                 } => {
                     if let Some(over) = branch_range(hir, *body) {
                         one.if_guards.push(Guard {
+                            holds_from: None,
+                            voided_by_writes_in: None,
                             condition: *condition,
                             against: None,
                             over,
@@ -50,12 +56,33 @@ impl BodyFacts {
                     Self::if_guards(hir, one, *body);
                 }
                 StmtData::For {
-                    conditions, body, ..
+                    conditions,
+                    step,
+                    body,
+                    ..
                 } => {
+                    let body_range = branch_range(hir, *body);
                     if let Some(&last) = hir.expr_list(*conditions).last()
-                        && let Some(over) = branch_range(hir, *body)
+                        && let Some(over) = body_range
                     {
                         one.if_guards.push(Guard {
+                            holds_from: Some(over.start()),
+                            voided_by_writes_in: None,
+                            condition: last,
+                            against: None,
+                            over,
+                            positive: true,
+                        });
+                    }
+                    // The step runs after the body, with the condition having held at its start.
+                    if let Some(&last) = hir.expr_list(*conditions).last()
+                        && let Some(over) = expression_range(hir, *step)
+                    {
+                        one.if_guards.push(Guard {
+                            holds_from: Some(over.start()),
+                            // An empty body writes nothing, and the step's own writes are what
+                            // the condition is tested on next.
+                            voided_by_writes_in: body_range,
                             condition: last,
                             against: None,
                             over,
@@ -130,12 +157,16 @@ impl BodyFacts {
         let matched = literal_bool(hir, subject);
         let guard = |condition: ExprId, positive: bool| match matched {
             Some(matched) => Guard {
+                holds_from: None,
+                voided_by_writes_in: None,
                 condition,
                 against: None,
                 over,
                 positive: positive == matched,
             },
             None => Guard {
+                holds_from: None,
+                voided_by_writes_in: None,
                 condition: subject,
                 against: Some(condition),
                 over,
@@ -176,6 +207,8 @@ impl BodyFacts {
                 right,
                 ..
             } => one.operand_guards.push(Guard {
+                holds_from: None,
+                voided_by_writes_in: None,
                 condition: *left,
                 against: None,
                 over: hir.expr(*right).range(),
@@ -189,6 +222,8 @@ impl BodyFacts {
             } => {
                 if let Some(then_branch) = then_branch {
                     one.operand_guards.push(Guard {
+                        holds_from: None,
+                        voided_by_writes_in: None,
                         condition: *condition,
                         against: None,
                         over: hir.expr(*then_branch).range(),
@@ -196,6 +231,8 @@ impl BodyFacts {
                     });
                 }
                 one.operand_guards.push(Guard {
+                    holds_from: None,
+                    voided_by_writes_in: None,
                     condition: *condition,
                     against: None,
                     over: hir.expr(*else_branch).range(),
@@ -235,6 +272,8 @@ impl BodyFacts {
                     for &earlier in &list[..index] {
                         for &condition in hir.expr_list(hir.match_arm(earlier).conditions) {
                             one.operand_guards.push(Guard {
+                                holds_from: None,
+                                voided_by_writes_in: None,
                                 condition,
                                 against: None,
                                 over: reached,
@@ -244,6 +283,8 @@ impl BodyFacts {
                     }
                     if let [only] = hir.expr_list(hir.match_arm(arm).conditions) {
                         one.operand_guards.push(Guard {
+                            holds_from: None,
+                            voided_by_writes_in: None,
                             condition: *only,
                             against: None,
                             over,

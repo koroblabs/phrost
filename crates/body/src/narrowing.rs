@@ -79,8 +79,11 @@ impl Scope {
             };
             // Innermost last, exactly as `narrowing_at` ranks them: the nearest branch is the one
             // the write sits in, and the one whose complement describes the path around it.
+            if self.voided_by_a_later_write(hir, &guard, subject) {
+                continue;
+            }
             if let Some(proved) = guard.proves(hir, subject, !guard.positive, flags) {
-                found = Some((range.end(), range.start(), proved));
+                found = Some((guard.holds_from(hir), range.start(), proved));
             }
         }
 
@@ -221,10 +224,13 @@ impl Scope {
                 budget: FLAG_DEPTH,
                 asserts,
             };
+            if self.voided_by_a_later_write(hir, &guard, subject) {
+                continue;
+            }
             if let Some(proved) = self.remembered_guard(hir, guard, subject, hash, flags) {
                 // Innermost last, so a later guard replaces an outer one: two nested `instanceof`
                 // on the same name means the inner is the more specific claim.
-                found = Some((range.end(), ValuePath::of(proved.root(at))));
+                found = Some((guard.holds_from(hir), ValuePath::of(proved.root(at))));
             }
         }
 
@@ -392,6 +398,23 @@ impl Scope {
     /// name the binding *is* that join -- whose path through no write already reads the name past
     /// the call. Applied again, `sort($c); if ($x) { $c = 'a'; } else { $c = 'b'; }` read `$c` as the
     /// array `sort` leaves over both strings written after it.
+    /// Whether `guard` holds only where a span written after it left `subject` alone, and that span
+    /// writes it -- see [`crate::facts::Guard::voided_by_writes_in`].
+    fn voided_by_a_later_write(
+        &self,
+        hir: &FileHir,
+        guard: &crate::facts::Guard,
+        subject: Subject<'_>,
+    ) -> bool {
+        let Some(span) = guard.voided_by_writes_in else {
+            return false;
+        };
+        crate::facts::BodyFacts::of(hir)
+            .writes_that_may_root_at(self.body(), subject.written_root())
+            .filter(|site| span.contains_range(site.range))
+            .any(|site| subject.may_be_written_by(site))
+    }
+
     pub(crate) fn may_be_assigned_between(
         &self,
         hir: &FileHir,

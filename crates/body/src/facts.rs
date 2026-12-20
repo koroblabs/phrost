@@ -28,7 +28,9 @@ use phrost_model::{Name, TextRange, TextSize};
 
 use crate::{
     reach::{Reach, handles},
-    walk::{NeverReturns, any_call_leaves, branch_range, leaves, visit_expression},
+    walk::{
+        NeverReturns, any_call_leaves, branch_range, expression_range, leaves, visit_expression,
+    },
 };
 
 mod arms;
@@ -151,6 +153,27 @@ pub(crate) struct Guard {
     pub(crate) against: Option<ExprId>,
     pub(crate) over: TextRange,
     pub(crate) positive: bool,
+    /// Where the claim starts to hold, when that is not where the condition ends.
+    ///
+    /// A `for` runs its step between the condition's text and the body's, but *after* the body:
+    /// `for ($c = $n->up; $c !== null; $c = $c->up) { $c->m(); }` tests the `$c` the step wrote.
+    /// Ranked from the condition's end, the step's write was the later of the two and the body read
+    /// the step's `?N`. `None` for every guard whose condition is the last thing before its span.
+    pub(crate) holds_from: Option<TextSize>,
+    /// A span whose writes to the subject void the claim, though they are written after it.
+    ///
+    /// The step of a `for` runs after the body, so the condition that held at the body's start
+    /// holds at the step only if the body left the value alone -- and the body's text is later than
+    /// the step's, where no ranking by position would see it.
+    pub(crate) voided_by_writes_in: Option<TextRange>,
+}
+
+impl Guard {
+    /// Where the claim starts to hold, which is what a guard is ranked against a write by.
+    pub(crate) fn holds_from(&self, hir: &FileHir) -> TextSize {
+        self.holds_from
+            .unwrap_or_else(|| hir.expr(self.condition).range().end())
+    }
 }
 
 /// Whether a shared branch runs once -- a `catch` -- or again on every pass of a loop, and then what
