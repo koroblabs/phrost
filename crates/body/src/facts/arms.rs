@@ -403,7 +403,17 @@ impl BodyFacts {
                         Some(holding) if *index < holding => arms[*index..holding]
                             .iter()
                             .all(|arm| !arm.leaves_with_break.holds(hir, never)),
-                        Some(_) | None => true,
+                        Some(_) => true,
+                        // A `case` label. PHP evaluates labels only while looking for the arm to
+                        // enter, and falling through from one arm into the next skips the next
+                        // label -- so no body has run when any label is read. A write in one reaches
+                        // a label only by coming round a loop both are in, which is the carried
+                        // write's rule (`carried_from_above`) and not this one. Symfony's
+                        // `SessionHandlerFactory` rewrites its DSN as a connection in one arm and
+                        // falls through, and the nine `str_starts_with($connection, ...)` labels
+                        // below it each read the connection.
+                        None if construct.contains(offset) => false,
+                        None => true,
                     };
                     if (!reached && construct.contains_inclusive(offset))
                         || leaves.holds(hir, never)

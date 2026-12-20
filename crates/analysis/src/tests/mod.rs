@@ -14,6 +14,7 @@ mod a_call_through_a_value;
 mod a_call_written_in_another_case;
 mod a_callable_pair_over_a_variable;
 mod a_callback_a_framework_spells_with_a_prefix;
+mod a_case_label_past_a_fallthrough;
 mod a_chain_that_names_a_catalog_key;
 mod a_chain_written_with_a_nullsafe;
 mod a_claim_with_words_before_the_name;

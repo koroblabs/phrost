@@ -540,7 +540,49 @@ impl Scope {
             return None;
         }
         let at = created?;
+        // Nor for one declared as something that may be a string, where the write is to an offset
+        // of the string and leaves it one: `$dsn[3] = '-'` past an `is_string($dsn)` guard on a
+        // `mixed` made the DSN an array, and the parser it was handed next a wrong argument. What
+        // the parameter held where the write begins is the answer, narrowed by every guard above
+        // it -- a `string|array` stays both, and only a bare `mixed` gives up the array it was
+        // read as before, which was a guess about a value that may just as well be a string.
+        if let Some((Some(declared), _, _)) = self.parameter(hir, name)
+            && Self::admits_a_string(hir, declared)
+            && let Some(param) = hir
+                .param_list(self.params())
+                .iter()
+                .map(|&id| hir.param(id))
+                .find(|param| param.name.as_str() == name)
+        {
+            let before = crate::path::OperandSite {
+                value: ValuePath::of(PathRoot::Local(param.name.clone())),
+                at,
+            };
+            return Some((
+                at,
+                ValuePath::of(PathRoot::EitherOf {
+                    operands: vec![before],
+                    unless: crate::path::Unless::Nothing,
+                }),
+            ));
+        }
         Some((at, ValuePath::of(PathRoot::Builtin(BuiltinTy::Array))))
+    }
+
+    /// Whether a written type leaves room for a string, whose offsets an element write sets.
+    fn admits_a_string(hir: &FileHir, ty: phrost_hir::TypeRefId) -> bool {
+        use phrost_hir::TypeRefData;
+        match hir.type_ref(ty) {
+            TypeRefData::Builtin(builtin) => {
+                matches!(builtin, BuiltinTy::String | BuiltinTy::Mixed)
+            }
+            TypeRefData::Nullable(inner) => Self::admits_a_string(hir, *inner),
+            TypeRefData::Union(parts) => hir
+                .type_ref_list(*parts)
+                .iter()
+                .any(|&part| Self::admits_a_string(hir, part)),
+            _ => false,
+        }
     }
 
     /// Whether an assignment writes a literal `null`: `$out = null` and the inner half of

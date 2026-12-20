@@ -331,9 +331,12 @@ fn reaching_cases(
             Some(holding) if index < holding => list[index..holding]
                 .iter()
                 .all(|&between| !leaves(hir, hir.switch_case(between).body, true, never)),
-            // This arm, a later one, or a position outside the arms altogether -- none of which
-            // this rule settles.
-            Some(_) | None => true,
+            Some(_) => true,
+            // A label: PHP reads labels only while choosing the arm to enter, so no body has run
+            // when one is read.
+            None if construct.contains(offset) => false,
+            // A position outside the arms altogether, which this rule does not settle.
+            None => true,
         };
         let sibling = match reached {
             true => Sibling::shared(construct),
