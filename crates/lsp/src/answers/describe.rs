@@ -25,7 +25,24 @@ impl Backend {
         };
         let offset = convert::offset_of(&text, &index, position.position);
 
-        Ok(hover(&workspace.view(file), offset).map(|info| Hover {
+        // A template written in a `<<<TWIG` heredoc, read as one.
+        let view = workspace.view(file);
+        if let Some(template) = view.embedded_twig_at(offset) {
+            let path = workspace.path_of(file);
+            return Ok(view
+                .twig_symbol_at(path, &template, usize::from(offset))
+                .and_then(|found| {
+                    Some(Hover {
+                        contents: HoverContents::Markup(MarkupContent {
+                            kind: MarkupKind::Markdown,
+                            value: super::twig::describe(&workspace, &view, &found),
+                        }),
+                        range: Some(super::twig::span_of(&text, &index, &found)?),
+                    })
+                }));
+        }
+
+        Ok(hover(&view, offset).map(|info| Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,
                 value: markdown::render_hover(&info),
@@ -54,7 +71,36 @@ impl Backend {
             return Ok(None);
         };
         let offset = convert::offset_of(&text, &index, position.position);
-        let list = completions(&workspace.view(file), offset);
+        // What a template written in a `<<<TWIG` heredoc can read where the cursor is.
+        let view = workspace.view(file);
+        if let Some(template) = view.embedded_twig_at(offset) {
+            let path = workspace.path_of(file);
+            let Some((replaced, items)) = view.twig_completions(
+                path,
+                &template,
+                usize::from(offset),
+                super::configuration::CONFIGURED_KEYS,
+            ) else {
+                return Ok(None);
+            };
+            let replace = convert::range_of(
+                &text,
+                &index,
+                phrost_model::TextRange::new(
+                    phrost_model::TextSize::try_from(replaced.start).unwrap_or_default(),
+                    phrost_model::TextSize::try_from(replaced.end).unwrap_or_default(),
+                ),
+            );
+            return Ok(Some(CompletionResponse::List(CompletionList {
+                is_incomplete: items.len() == super::configuration::CONFIGURED_KEYS,
+                items: items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(rank, item)| super::twig::item(item, rank, replace))
+                    .collect(),
+            })));
+        }
+        let list = completions(&view, offset);
         // Whether this client will read `$0` as a cursor or as two literal characters. Asked of the
         // client rather than assumed, because assuming produces `getFoo($0)` in the buffer.
         let snippets = self

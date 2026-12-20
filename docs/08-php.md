@@ -1531,6 +1531,23 @@ are left: a view's `data`, a form's `form` (`'render element'`, not read), a pre
 writes. Every one of the 783 renders something, so a report of "undefined" there would be wrong
 every time.
 
+## A heredoc labelled `TWIG` is a template, and the label is the only statement of it
+
+`protected string $template = <<<TWIG ... TWIG;` is how the reference project keeps 55 notification
+bodies beside the classes that send them, rendered through Drupal's `inline_template`. Nothing in
+the tree says the string is Twig -- the label does, the way every editor that injects a language
+reads it -- so the label decides, bare or quoted, and nothing else does. The template is handed to
+the readers as the whole file's text with everything outside the body blanked, the same length, so
+every offset is the file's own and nothing translates a position: hover, goto, completion and the
+template checks work inside the body unchanged. Two traps found writing it. The lexer's parts of a
+heredoc begin **past the indentation** the closing line takes off, so "is there a string where the
+body starts" answers no for every indented heredoc; ask whether a part lies in the body. And a
+`// <<<TWIG` in a comment is an opener to a text scan, and everything after it up to the next
+closing line -- class header, property, another heredoc -- became one template that still answered
+the probe correctly, because Twig found the same filter in the larger text; only printing which
+lines each template keeps told the two apart. Over the 55 real ones: no finding, and a misspelt
+filter put in one by hand reported at its line.
+
 ## A Twig filter is declared by a construction in a dependency's body
 
 `new TwigFilter('t', 't')` in an extension's `getFilters()` is the only statement anywhere that the

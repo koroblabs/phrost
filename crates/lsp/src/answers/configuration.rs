@@ -182,7 +182,7 @@ impl Backend {
 /// One real project holds 1 856 service ids and 1 350 route names, and an empty prefix matches every
 /// one of them. The same reasoning the PHP side records: the caller says what it can afford and
 /// tells the client the list is partial.
-const CONFIGURED_KEYS: usize = 200;
+pub(super) const CONFIGURED_KEYS: usize = 200;
 
 /// What one position in a configuration buffer refers to, with the file's text for converting
 /// positions back.

@@ -33,6 +33,7 @@ mod doc_contradictions;
 mod doc_property;
 pub(crate) mod docblocks;
 pub(crate) mod early_reads;
+mod embedded_templates;
 pub(crate) mod foreach;
 pub(crate) mod function;
 pub(crate) mod implementations;
@@ -322,6 +323,7 @@ const SEMANTIC: &[&dyn Check] = &[
     &twice::TwiceDeclared,
     &visibility::InaccessibleMember,
     &service_locator::ServiceLocatorCall,
+    &embedded_templates::EmbeddedTemplates,
 ];
 
 /// Checks the file this view is about.

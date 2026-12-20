@@ -162,6 +162,7 @@ mod a_table_keyed_by_a_list;
 mod a_tag_no_tool_reads;
 mod a_tagged_column_and_a_count_in_a_list;
 mod a_template_a_trait_declares;
+mod a_template_in_a_twig_heredoc;
 mod a_test_closure_a_suite_configures;
 mod a_theme_hook_a_render_array_names;
 mod a_throw_a_call_carries_up;

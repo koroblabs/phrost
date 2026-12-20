@@ -66,7 +66,7 @@ impl IndexView<'_> {
     ///
     /// Judged by the rule a key written in PHP is, for the reason the configuration reader gives:
     /// two constructors of one rule is how one comes to miss what the other has.
-    pub(crate) fn twig_problems(&self, text: &str) -> Vec<ConfigProblem> {
+    pub fn twig_problems(&self, text: &str) -> Vec<ConfigProblem> {
         let contracts = self.skeleton.returns();
         let loaders = contracts.twig_loaders();
         let Some(first) = loaders.first() else {

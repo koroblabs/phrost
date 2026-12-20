@@ -100,6 +100,26 @@ impl Backend {
         let offset = convert::offset_of(&text, &index, position.position);
         let view = workspace.view(file);
 
+        // Inside a `<<<TWIG` heredoc the text is a template, and only a template's reading of it
+        // means anything -- the PHP tree sees one string.
+        if let Some(template) = view.embedded_twig_at(offset) {
+            let path = workspace.path_of(file);
+            let Some(found) = view.twig_symbol_at(path, &template, usize::from(offset)) else {
+                return Ok(None);
+            };
+            let clicked = super::twig::span_of(&text, &index, &found);
+            return Ok(
+                super::twig::jump(&workspace, path, &text, &index, &found).and_then(|found| {
+                    self.navigation(vec![LocationLink {
+                        origin_selection_range: clicked,
+                        target_uri: found.uri.clone(),
+                        target_range: found.range,
+                        target_selection_range: found.range,
+                    }])
+                }),
+            );
+        }
+
         // A key that names something declared outside the project's PHP -- a route, a permission.
         // Asked first, and not as a fallback: the two are disjoint, because a cursor is either on
         // such a key or it is not.

@@ -89,6 +89,7 @@ mod a_guard_on_a_class_named_by_its_name;
 mod a_guard_on_a_flag_holds_where_the_flag_does;
 mod a_guard_over_a_null_default;
 mod a_held_key_rules_out_the_empty_shape;
+mod a_heredoc_labelled_twig_is_a_template;
 mod a_join_keeps_what_the_skipped_path_held;
 mod a_join_of_one_kind_settles_a_kind_test;
 mod a_join_over_a_value_no_path_describes;

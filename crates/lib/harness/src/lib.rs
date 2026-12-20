@@ -312,6 +312,20 @@ impl World {
             .set_twig_includes(template, names.iter().map(|&name| name.into()).collect());
     }
 
+    /// States that the project loads Twig templates, filed under catalogs of these names, with no
+    /// globals -- what a layer that cannot name the index needs before a template is checked.
+    pub fn add_twig_loader(&mut self, templates: &str, aliases: &str, namespaces: &str) {
+        self.skeleton
+            .returns_mut()
+            .add_twig_loader(phrost_index::TwigLoader {
+                templates: templates.into(),
+                aliases: aliases.into(),
+                namespaces: namespaces.into(),
+                unwalked: Box::default(),
+                globals: Box::default(),
+            });
+    }
+
     pub fn set_house_style(&mut self, style: &str) {
         self.skeleton.set_house_style(Some(style));
     }

@@ -7,6 +7,7 @@
 
 mod attributes;
 mod callables;
+mod embedded;
 mod names;
 mod variables;
 
