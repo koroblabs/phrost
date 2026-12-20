@@ -17,12 +17,10 @@
 //! keeps exactly what that test would. `0` and `[]` go too and are not taken off, because the type
 //! language has no operand to remove for them.
 //!
-//! The key rule is the part worth stating. `array_filter` *preserves* keys, and the only shape this
-//! layer has for "an array of one thing" is [`Held::ListOf`], which answers `int` when asked what
-//! iterating it yields. Rebuilding an `array<string, ?Foo>` as one would turn a correct string key
-//! into a wrong int key -- so the transform is refused unless the container already said `int`,
-//! which every `array_map` over a list does. A miss rather than a wrong answer, which is the same
-//! direction `literal_returns` takes beside it.
+//! The key rule is the part worth stating. `array_filter` *preserves* keys. [`Held::ListOf`] answers
+//! `int` when asked what iterating it yields, so rebuilding an `array<string, ?Foo>` as one would
+//! turn a correct string key into a wrong int key; it is rebuilt as a [`Held::MapOf`] around its own
+//! key instead, and a container whose key nothing states is left as declared.
 
 use phrost_hir::FileHir;
 use phrost_model::{BuiltinTy, TextSize};
@@ -66,23 +64,21 @@ impl IndexView<'_> {
             },
             _ => return held,
         };
-        // See the module note: a key the container states is kept as it was. A table this layer
-        // built itself carries its key with it -- `array_filter(['controller' => $a, 'name' =>
-        // $b ?: null])` is an `array<non-falsy-string, ?string>` -- and is rebuilt around it;
-        // anything else is rebuilt as a `ListOf`, which says `int`, only where the key was one.
-        // Through `kind_of_held`, which is the reader that knows a builtin's three spellings: a
-        // `list<?Row>` written in this file answers its key as a `Held::Written` pointing at the
-        // docblock's own `int`, and comparing against `Held::Builtin` matched none of them.
+        // See the module note: the key is kept as it was. An `int` one rebuilds as a `ListOf`,
+        // which says `int`; any other -- a table this layer built, `array<string, ?Row>` written
+        // on a parameter -- as a `MapOf` around the same key. A container whose key nothing
+        // states keeps its declaration. Through `kind_of_held`, which is the reader that knows a
+        // builtin's three spellings: a `list<?Row>` written in this file answers its key as a
+        // `Held::Written` pointing at the docblock's own `int`, and comparing against
+        // `Held::Builtin` matched none of them.
         let keyed = match &held {
             Held::MapOf { key, .. } => Some((**key).clone()),
-            _ => None,
+            _ => match self.iteration_key_of_held(offset, hir, &held) {
+                None => return held,
+                Some(key) if self.kind_of_held(hir, &key) == Some(BuiltinTy::Int) => None,
+                Some(key) => Some(key),
+            },
         };
-        if keyed.is_none() {
-            let key = self.iteration_key_of_held(offset, hir, &held);
-            if key.and_then(|key| self.kind_of_held(hir, &key)) != Some(BuiltinTy::Int) {
-                return held;
-            }
-        }
         let Some(element) = self.element_of_held(offset, hir, &held) else {
             return held;
         };

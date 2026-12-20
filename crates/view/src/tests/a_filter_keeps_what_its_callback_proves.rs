@@ -46,9 +46,11 @@ namespace Yard;
  * @param list<Crate|null> $crates
  * @param list<int|false> $offsets
  * @param list<string|int> $labels
+ * @param array<string, ?Crate> $byName
  */
-function sort_out(array $crates, array $offsets, array $labels): void
+function sort_out(array $crates, array $offsets, array $labels, array $byName): void
 {
+    $n@named@amed = array_filter($byName, fn ($crate) => $crate !== null);
     $p@present@resent = array_filter($crates, fn ($crate) => $crate !== null);
     $k@kinds@inds = array_filter($crates, static function ($crate) {
         return $crate instanceof Crate;
@@ -62,6 +64,7 @@ function sort_out(array $crates, array $offsets, array $labels): void
 "#,
         &[
             Query::variable_type("a closure ruling null out", "present"),
+            Query::variable_type("keyed by strings, which it keeps", "named"),
             Query::variable_type("a long-hand closure testing the class", "kinds"),
             Query::variable_type("a first-class type predicate", "offsets"),
             Query::variable_type("a type predicate named by a string", "labels"),
@@ -72,6 +75,8 @@ function sort_out(array $crates, array $offsets, array $labels): void
         expect![[r#"
             a closure ruling null out
             - Crate[]
+            keyed by strings, which it keeps
+            - array<string, Crate>
             a long-hand closure testing the class
             - Crate[]
             a first-class type predicate

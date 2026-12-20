@@ -5,10 +5,9 @@
 //! `array_values(array_unique(array_filter(array_map($cb, $types))))`, which is how PHP spells
 //! *map and drop the misses*, answered `?string[]` where the author had declared `string[]`.
 //!
-//! The key is what decides whether the reading is allowed. `array_filter` preserves keys, and the
-//! only container this layer can build is `Held::ListOf`, which answers `int` when asked what
-//! iterating it yields -- so an array whose keys are strings is left alone rather than rebuilt into
-//! one claiming integers.
+//! `array_filter` preserves keys, so the rebuilt container keeps the key it was declared with: a
+//! list as a list, an array keyed by strings as a table around the same key -- not a `ListOf`,
+//! which would claim integers.
 
 use expect_test::expect;
 
@@ -64,7 +63,7 @@ class Rows
             Query::variable_type("filtered, so no null", "kept"),
             Query::variable_type("the same list unfiltered", "unfiltered"),
             Query::variable_type("a callback decides, so nothing is known", "callback"),
-            Query::variable_type("string keys, so the rebuild is refused", "keyed"),
+            Query::variable_type("string keys, kept", "keyed"),
         ],
         expect![[r#"
             filtered, so no null
@@ -73,8 +72,8 @@ class Rows
             - ?Row
             a callback decides, so nothing is known
             - ?Row
-            string keys, so the rebuild is refused
-            - ?Row
+            string keys, kept
+            - Row
         "#]],
     );
 }
