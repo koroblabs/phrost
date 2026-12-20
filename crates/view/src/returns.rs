@@ -231,6 +231,10 @@ impl IndexView<'_> {
         // return, and the guard is the same work either way. Each sentinel is asked only where the
         // declaration does not already admit it.
         let (null, reach) = self.reachable_sentinel(hir, &held, declared)?;
+        // One report per return, and [`Self::rejected_return`] makes the stronger one here.
+        if self.rejected_past_its_sentinels(at, hir, value, &held, declared) {
+            return None;
+        }
         let certain = match reach {
             crate::references::SentinelReach::Impossible => return None,
             crate::references::SentinelReach::Possible => false,
@@ -277,6 +281,62 @@ impl IndexView<'_> {
         None
     }
 
+    /// Whether a value that may be a sentinel is refused by the declaration in every other state
+    /// too: with null and `false` taken off, what is left is an object, every alternative of it is
+    /// rejected, and the declaration is one kind of value that is not an object.
+    ///
+    /// Objects against a non-object kind only, because that is where the judgement's `Rejected`
+    /// is a `TypeError` -- a final class with no `__toString` into `string`, an entity into `array`
+    /// -- and nothing weaker. Opened to every value, it also reported what the sentinel had been
+    /// sheltering: `string` against `non-falsy-string`, which is a refinement nobody proved rather
+    /// than a value PHP refuses, `Model` against `Authenticatable&Model`, and a `void` call's
+    /// result -- 17 findings on four corpora, none of them a run that fails.
+    fn rejected_past_its_sentinels(
+        &self,
+        at: phrost_model::TextSize,
+        hir: &FileHir,
+        value: ExprId,
+        held: &crate::resolve::Held,
+        declared: Expectation,
+    ) -> bool {
+        let Some(rest) = self.without_null(held.clone()) else {
+            return false;
+        };
+        let rest = self.of_kind(at, hir, rest, phrost_model::BuiltinTy::False, false, true);
+        if self.null_reach_of(hir, &rest) != crate::references::SentinelReach::Impossible
+            || self.false_reach_of(hir, &rest) != crate::references::SentinelReach::Impossible
+        {
+            return false;
+        }
+        let alternatives = self.alternatives(hir, &rest);
+        if alternatives.is_empty()
+            || !alternatives
+                .iter()
+                .all(|one| self.class_of_held(at, hir, one).is_some())
+        {
+            return false;
+        }
+        let declared_kind = match declared {
+            Expectation::Stored(ty) => self.stored_kind(ty),
+            Expectation::Written(id) => Self::written_kind(hir, id),
+        };
+        if !declared_kind.is_some_and(|kind| {
+            !matches!(
+                kind,
+                phrost_model::BuiltinTy::Object
+                    | phrost_model::BuiltinTy::Mixed
+                    | phrost_model::BuiltinTy::Callable
+                    | phrost_model::BuiltinTy::Iterable
+            )
+        }) {
+            return false;
+        }
+        self.fit_written_value(at, hir, value, &rest, declared) == Fit::Rejected
+            && alternatives
+                .iter()
+                .all(|one| self.fit_written_value(at, hir, value, one, declared) == Fit::Rejected)
+    }
+
     /// The declaration's verdict on one returned expression, or nothing when it is not provably
     /// wrong.
     fn rejected_return(
@@ -305,7 +365,18 @@ impl IndexView<'_> {
             != crate::references::SentinelReach::Impossible
             || self.false_reach_of(hir, &held) != crate::references::SentinelReach::Impossible;
         if sentinel_reaches {
-            return None;
+            // Unless what arrives when it is *not* the sentinel is wrong too -- `?Img` out of a
+            // function declared `string` -- which is a `TypeError` on every run rather than on the
+            // one that gets nothing, and the stronger of the two things to say.
+            return self
+                .rejected_past_its_sentinels(at, hir, value, &held, declared)
+                .then(|| IncompatibleReturn {
+                    range,
+                    declared: self.render_expectation(hir, declared),
+                    returned: self
+                        .render_held(at, hir, &held, Naming::Short)
+                        .unwrap_or_else(|| "a value of another type".to_owned()),
+                });
         }
         // `self` and `static` are the class the code is written in, which the judgement cannot see
         // and answers `Unknown` for. Here it can: a value of a class that refuses the enclosing one

@@ -111,6 +111,7 @@ mod a_null_test_settled_by_the_type;
 mod a_null_the_author_wrote;
 mod a_null_the_parameter_takes;
 mod a_nullable_value_returned;
+mod a_nullable_value_wrong_in_every_other_state;
 mod a_parameter_list_php_refuses;
 mod a_parameter_that_repeats_nothing;
 mod a_partial_application;

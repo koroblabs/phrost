@@ -66,7 +66,7 @@ impl IndexView<'_> {
     }
 
     /// What kind of value a written type is, as a type predicate would see it.
-    pub(super) fn written_kind(hir: &FileHir, id: TypeRefId) -> Option<BuiltinTy> {
+    pub(crate) fn written_kind(hir: &FileHir, id: TypeRefId) -> Option<BuiltinTy> {
         match hir.type_ref(id) {
             TypeRefData::Builtin(builtin) => Some(builtin.unrefined()),
             // `list<Foo>` is an array as surely as `array` is: the arguments say what is in it and
