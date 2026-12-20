@@ -12,9 +12,12 @@
 use mago_span::HasSpan;
 use mago_syntax::cst::{ArrayElement, BinaryOperator, Expression, Literal, UnaryPrefixOperator};
 use phrost_hir::{ConstantValueData, TypeRefData, TypeRefId, body::ArithmeticOp};
-use phrost_model::BuiltinTy;
+use phrost_model::{BuiltinTy, RelativeTy};
 
 use crate::lowerer::Lowerer;
+
+/// The most entries a table is read part by part -- see `constant_table_parts`.
+const TABLE_ENTRIES: usize = 256;
 
 impl Lowerer<'_, '_> {
     /// The builtin a constant's value is, or `None` to leave the declaration untyped.
@@ -427,6 +430,10 @@ impl Lowerer<'_, '_> {
         &mut self,
         value: &Expression<'_>,
     ) -> Option<ConstantValueData> {
+        // A table read part by part where its settled reading would lose a nested row to `array`.
+        if let Some(table) = self.constant_table_beyond_settled(value) {
+            return Some(table);
+        }
         if let Some(settled) = self.constant_value_type(value) {
             return Some(ConstantValueData::Settled(settled));
         }
@@ -441,6 +448,10 @@ impl Lowerer<'_, '_> {
             Expression::Parenthesized(inner) => self.constant_value_parts(inner.expression),
             Expression::ConstantAccess(access) => Some(self.named_constant(&access.name)),
             Expression::Identifier(identifier) => Some(self.named_constant(identifier)),
+            Expression::Access(mago_syntax::cst::Access::ClassConstant(access)) => {
+                self.class_constant_part(access)
+            }
+            Expression::Array(_) | Expression::LegacyArray(_) => self.constant_table_parts(value),
             Expression::UnaryPrefix(unary) => {
                 let operator = match unary.operator {
                     UnaryPrefixOperator::Negation(_) => Some(ArithmeticOp::Subtract),
@@ -476,6 +487,132 @@ impl Lowerer<'_, '_> {
             }
             _ => None,
         }
+    }
+
+    /// The parts a table is read from, where they say more than its settled type does: an array
+    /// literal the settled reading can only call `array<K, array>` or `array`, because a value in it
+    /// names a class's constant or an enum's case -- `'code' => ['ABC', Status::Draft]`. `None` for
+    /// anything else, and for a table the settled reading reads whole.
+    pub(crate) fn constant_table_beyond_settled(
+        &mut self,
+        value: &Expression<'_>,
+    ) -> Option<ConstantValueData> {
+        let literal = match value {
+            Expression::Parenthesized(inner) => inner.expression,
+            other => other,
+        };
+        if !matches!(literal, Expression::Array(_) | Expression::LegacyArray(_)) {
+            return None;
+        }
+        // Asked of the syntax rather than of the settled reading, which does not refuse such a
+        // table: it reads a nested row it cannot settle as the plain `array` it was, and answers.
+        if !Self::names_a_class_constant(literal) {
+            return None;
+        }
+        self.constant_table_parts(literal)
+    }
+
+    /// Whether a value names a class's constant or an enum's case anywhere inside it -- not a
+    /// `::class`, which is a string the settled reading already says.
+    fn names_a_class_constant(value: &Expression<'_>) -> bool {
+        match value {
+            Expression::Parenthesized(inner) => Self::names_a_class_constant(inner.expression),
+            Expression::Access(mago_syntax::cst::Access::ClassConstant(access)) => {
+                matches!(&access.constant,
+                    mago_syntax::cst::ClassLikeConstantSelector::Identifier(name)
+                        if !phrost_syntax::identifier_text(name.value).eq_ignore_ascii_case("class"))
+            }
+            Expression::Array(array) => Self::any_element_names_one(&array.elements),
+            Expression::LegacyArray(array) => Self::any_element_names_one(&array.elements),
+            _ => false,
+        }
+    }
+
+    fn any_element_names_one(
+        elements: &mago_syntax::cst::TokenSeparatedSequence<'_, ArrayElement<'_>>,
+    ) -> bool {
+        elements.iter().any(|one| match one {
+            ArrayElement::Value(value) => Self::names_a_class_constant(value.value),
+            ArrayElement::KeyValue(pair) => Self::names_a_class_constant(pair.value),
+            _ => false,
+        })
+    }
+
+    /// An array literal read entry by entry, each value the part it is and each key the one PHP
+    /// files it under: written, or the next integer for an entry written without. Refused whole at
+    /// a computed key, a spread, or a value no part can carry, so what is kept is never half a table;
+    /// and past [`TABLE_ENTRIES`], where a table is a dataset and the settled reading of it is the
+    /// useful one.
+    fn constant_table_parts(&mut self, value: &Expression<'_>) -> Option<ConstantValueData> {
+        let elements = match value {
+            Expression::Array(array) => &array.elements,
+            Expression::LegacyArray(array) => &array.elements,
+            Expression::Parenthesized(inner) => return self.constant_table_parts(inner.expression),
+            _ => return None,
+        };
+        if elements.len() > TABLE_ENTRIES {
+            return None;
+        }
+        let mut next: i64 = 0;
+        let mut entries: Vec<(phrost_model::Name, ConstantValueData)> =
+            Vec::with_capacity(elements.len());
+        for one in elements.iter() {
+            let (key, value) = match one {
+                ArrayElement::Value(value) => {
+                    let key = next.to_string();
+                    next += 1;
+                    (key, value.value)
+                }
+                ArrayElement::KeyValue(pair) => {
+                    let key = crate::expression::array::literal_key_text(pair.key)?;
+                    // PHP's next index is one past the largest integer key so far; a string that
+                    // is an integer's canonical spelling is that integer.
+                    if let Ok(number) = key.parse::<i64>()
+                        && number.to_string() == key
+                        && number >= next
+                    {
+                        next = number.saturating_add(1);
+                    }
+                    (key, pair.value)
+                }
+                ArrayElement::Variadic(_) | ArrayElement::Missing(_) => return None,
+            };
+            let key = self.interner.name(&key);
+            let part = self.constant_value_parts(value)?;
+            // A repeated key holds what was written last, as PHP's does.
+            match entries.iter_mut().find(|(seen, _)| *seen == key) {
+                Some(seen) => seen.1 = part,
+                None => entries.push((key, part)),
+            }
+        }
+        (!entries.is_empty()).then(|| ConstantValueData::Table(entries.into()))
+    }
+
+    /// `Status::Draft`, `self::LIMIT`, `parent::MAX`: the class as a written type and the name.
+    /// `::class` is not one -- it is a string, which the settled reading already says.
+    fn class_constant_part(
+        &mut self,
+        access: &mago_syntax::cst::ClassConstantAccess<'_>,
+    ) -> Option<ConstantValueData> {
+        let mago_syntax::cst::ClassLikeConstantSelector::Identifier(constant) = &access.constant
+        else {
+            return None;
+        };
+        let name = phrost_syntax::identifier_text(constant.value);
+        if name.eq_ignore_ascii_case("class") {
+            return None;
+        }
+        let class = match access.class {
+            Expression::Self_(_) => TypeRefData::Relative(RelativeTy::SelfTy),
+            Expression::Static(_) => TypeRefData::Relative(RelativeTy::Static),
+            Expression::Parent(_) => TypeRefData::Relative(RelativeTy::Parent),
+            Expression::Identifier(identifier) => TypeRefData::Named(self.name_ref(identifier)),
+            _ => return None,
+        };
+        Some(ConstantValueData::ClassConstant {
+            class: self.builder.add_type_ref(class),
+            name: self.interner.name(&name),
+        })
     }
 
     fn named_constant(

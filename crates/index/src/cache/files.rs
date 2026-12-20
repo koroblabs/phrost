@@ -138,6 +138,14 @@ pub(super) fn write(
     // After those: what a constant's value stated, which a warm start never reads.
     out.list(file.constants(), |out, row| {
         out.u32(row.symbol());
+        match row.member() {
+            Some((owner, name)) => {
+                out.u8(1);
+                out.str(owner.as_str());
+                out.str(name.as_str());
+            }
+            None => out.u8(0),
+        }
         write_constant_value(out, row.value());
     });
     // And last: the properties a class states in an array it writes -- a kept default or a body,
@@ -314,6 +322,18 @@ fn write_constant_value(out: &mut Writer<'_>, value: &crate::constant::ConstantV
                 write_constant_value(out, operand);
             }
         }
+        ConstantValue::ClassConstant { class, name } => {
+            out.u8(4);
+            out.u32(class.as_raw());
+            out.str(name.as_str());
+        }
+        ConstantValue::Table(entries) => {
+            out.u8(5);
+            out.list(entries, |out, (key, value)| {
+                out.str(key.as_str());
+                write_constant_value(out, value);
+            });
+        }
     }
 }
 
@@ -351,6 +371,18 @@ fn read_constant_value(
             ConstantValue::Arithmetic(operator, pair(input, interner)?)
         }
         3 => ConstantValue::Bitwise(pair(input, interner)?),
+        4 => ConstantValue::ClassConstant {
+            class: phrost_ty::TypeId::from_raw(input.u32()?),
+            name: interner.name(input.str()?),
+        },
+        5 => ConstantValue::Table(
+            input
+                .list(|input| {
+                    let key = interner.name(input.str()?);
+                    Some((key, read_constant_value(input, interner, depth)?))
+                })?
+                .into_boxed_slice(),
+        ),
         _ => return None,
     })
 }
@@ -473,8 +505,15 @@ pub(super) fn read(
         .into_boxed_slice();
     let constants = input
         .list(|input| {
+            let symbol = input.u32()?;
+            let member = match input.u8()? {
+                0 => None,
+                1 => Some((interner.name(input.str()?), interner.name(input.str()?))),
+                _ => return None,
+            };
             Some(crate::constant::ConstantRow {
-                symbol: input.u32()?,
+                symbol,
+                member,
                 value: read_constant_value(input, interner, CONSTANT_VALUE_DEPTH)?,
             })
         })?

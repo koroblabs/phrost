@@ -49,6 +49,10 @@ pub struct FileHir {
     /// Every class constant whose docblock writes a `@var`, with what it writes and the value the
     /// declaration gives it -- see [`ConstantVarTag`]. Only for a file lowered with its bodies.
     constant_var_tags: Vec<ConstantVarTag>,
+    /// What a class constant's value is built from, where its type has nothing -- see
+    /// [`crate::ConstantValueData`]. Beside the members rather than on each, because almost every
+    /// constant has a type and the few that do not should not cost the rest a field.
+    member_values: Vec<(MemberId, crate::ConstantValueData)>,
     name_refs: Arena<NameRefId, NameRefData>,
     docblocks: Arena<DocblockId, DocblockData>,
     trait_adaptations: Arena<TraitAdaptationId, TraitAdaptationData>,
@@ -417,6 +421,15 @@ impl FileHir {
         &self.type_refs[id]
     }
 
+    /// What a class constant's value is built from, when its type has nothing. See
+    /// [`crate::ConstantValueData`].
+    pub fn member_value(&self, member: MemberId) -> Option<&crate::ConstantValueData> {
+        self.member_values
+            .iter()
+            .find(|(id, _)| *id == member)
+            .map(|(_, value)| value)
+    }
+
     /// Every class constant with a `@var`, in declaration order. See [`ConstantVarTag`].
     pub fn constant_var_tags(&self) -> &[ConstantVarTag] {
         &self.constant_var_tags
@@ -634,6 +647,7 @@ impl FileHirBuilder {
                 literal_types: Vec::new(),
                 written_values: Vec::new(),
                 constant_var_tags: Vec::new(),
+                member_values: Vec::new(),
                 name_refs: Arena::new(),
                 docblocks: Arena::new(),
                 trait_adaptations: Arena::new(),
@@ -750,6 +764,11 @@ impl FileHirBuilder {
     pub fn add_written_value(&mut self, literal: ExprId, value: phrost_model::LiteralTy) {
         let id = self.add_literal_type_ref(value);
         self.hir.written_values.push((literal, id));
+    }
+
+    /// Records what a class constant's value is built from. See [`crate::ConstantValueData`].
+    pub fn add_member_value(&mut self, member: MemberId, value: crate::ConstantValueData) {
+        self.hir.member_values.push((member, value));
     }
 
     /// Records a class constant's `@var`. See [`ConstantVarTag`].

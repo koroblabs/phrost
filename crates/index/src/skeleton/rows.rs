@@ -95,7 +95,26 @@ impl FileSkeleton {
 
     /// The stated type of the constant a declared symbol refers to.
     pub fn constant_of(&self, symbol: u32) -> Option<&crate::constant::ConstantRow> {
-        self.constants.iter().find(|row| row.symbol == symbol)
+        self.constants
+            .iter()
+            .find(|row| row.member.is_none() && row.symbol == symbol)
+    }
+
+    /// What a class's constant's value is built from, where it is parts -- see
+    /// [`ConstantRow::member`](crate::constant::ConstantRow::member).
+    pub fn class_constant_value(
+        &self,
+        owner: &str,
+        name: &str,
+    ) -> Option<&crate::constant::ConstantValue> {
+        self.constants
+            .iter()
+            .find(|row| {
+                row.member.as_ref().is_some_and(|(declared, constant)| {
+                    declared.as_str().eq_ignore_ascii_case(owner) && constant.as_str() == name
+                })
+            })
+            .map(|row| &row.value)
     }
 
     /// What this file's declarations documented themselves as throwing.

@@ -14,6 +14,7 @@ mod a_branch_naming_the_keys;
 mod a_branch_picked_by_a_template;
 mod a_chain_keyed_like_its_argument;
 mod a_class_a_framework_runs;
+mod a_constant_table_naming_another_constant;
 mod a_constant_table_read_by_key;
 mod a_container_of_the_value_passed;
 mod a_left_out_argument;

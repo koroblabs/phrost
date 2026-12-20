@@ -16,8 +16,14 @@ use crate::types::TypeLowerer;
 /// none: reading it back at the use would be the disk read §1.2 refuses.
 #[derive(Debug)]
 pub struct ConstantRow {
-    /// Index into the file's declared symbols, the identity the catalog hands out.
+    /// Index into the file's declared symbols, the identity the catalog hands out. Zero for a
+    /// class's constant, which [`Self::member`] names instead.
     pub(crate) symbol: u32,
+    /// The declaring class, fully qualified, and the constant's name -- for a class's constant,
+    /// stored only where its value is parts no single file can settle: `const MAP = ['a' =>
+    /// [Status::Draft]]`, `const LIMIT = Other::MAX`. Every other class constant's type is its
+    /// member row's.
+    pub(crate) member: Option<(Name, Name)>,
     pub(crate) value: ConstantValue,
 }
 
@@ -37,6 +43,14 @@ pub enum ConstantValue {
     Arithmetic(ArithmeticOp, Box<[ConstantValue; 2]>),
     /// `&`, `|`, `^`, and `~x` as `x & x`.
     Bitwise(Box<[ConstantValue; 2]>),
+    /// A class's constant or an enum's case: the class as a type -- named, or relative to the class
+    /// the value is read through -- and the constant's name.
+    ClassConstant {
+        class: TypeId,
+        name: Name,
+    },
+    /// An array, each value under the key PHP files it under.
+    Table(Box<[(Name, ConstantValue)]>),
 }
 
 impl ConstantRow {
@@ -46,6 +60,11 @@ impl ConstantRow {
 
     pub fn value(&self) -> &ConstantValue {
         &self.value
+    }
+
+    /// The declaring class and the name, for a class's constant.
+    pub fn member(&self) -> Option<(&Name, &Name)> {
+        self.member.as_ref().map(|(owner, name)| (owner, name))
     }
 
     /// One row per declared constant whose value names a type or is built from parts that may.
@@ -77,10 +96,47 @@ impl ConstantRow {
                 };
                 Some(ConstantRow {
                     symbol: u32::try_from(index).expect("fewer than 4G symbols in one file"),
+                    member: None,
                     value,
                 })
             })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .chain(Self::of_members(interner, types, scope, hir))
             .collect()
+    }
+
+    /// One row per class constant whose value is parts: see [`Self::member`].
+    fn of_members(
+        interner: &mut Interner,
+        types: &mut TypeTable,
+        scope: &FileScope,
+        hir: &FileHir,
+    ) -> Vec<ConstantRow> {
+        let mut found = Vec::new();
+        for (id, class) in hir.classes() {
+            let owner = scope
+                .symbol_of(DeclarationSource::Class(id))
+                .map_or_else(|| class.name.clone(), |symbol| symbol.fqn.clone());
+            for &member in hir.member_list(class.members) {
+                let Some(parts) = hir.member_value(member) else {
+                    continue;
+                };
+                let mut lower = TypeLowerer {
+                    hir,
+                    namespace: scope.scope_of(class.namespace),
+                    interner,
+                    types,
+                };
+                let value = ConstantValue::of(parts, scope, &mut lower);
+                found.push(ConstantRow {
+                    symbol: 0,
+                    member: Some((owner.clone(), hir.member(member).name.clone())),
+                    value,
+                });
+            }
+        }
+        found
     }
 }
 
@@ -112,6 +168,21 @@ impl ConstantValue {
                     Self::of(right, scope, lower),
                 ]))
             }
+            ConstantValueData::ClassConstant { class, name } => Self::ClassConstant {
+                class: lower.lower(*class),
+                name: lower.interner.name(name.as_str()),
+            },
+            ConstantValueData::Table(entries) => Self::Table(
+                entries
+                    .iter()
+                    .map(|(key, part)| {
+                        (
+                            lower.interner.name(key.as_str()),
+                            Self::of(part, scope, lower),
+                        )
+                    })
+                    .collect(),
+            ),
         }
     }
 }
@@ -127,7 +198,14 @@ impl lspkit_memsize::MemSize for ConstantValue {
     /// the slices and boxes that hold it.
     fn heap_size(&self) -> usize {
         match self {
-            Self::Ty(_) => 0,
+            Self::Ty(_) | Self::ClassConstant { .. } => 0,
+            Self::Table(entries) => {
+                std::mem::size_of_val(&**entries)
+                    + entries
+                        .iter()
+                        .map(|(_, value)| value.heap_size())
+                        .sum::<usize>()
+            }
             Self::Constant(names) => std::mem::size_of_val(&**names),
             Self::Arithmetic(_, operands) | Self::Bitwise(operands) => {
                 std::mem::size_of_val(&**operands)

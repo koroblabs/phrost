@@ -45,6 +45,7 @@ mod a_compound_assignment;
 mod a_conditional_naming_its_own_template;
 mod a_conditional_on_a_left_out_argument;
 mod a_conditional_whose_test_is_a_union;
+mod a_constant_table_naming_a_case;
 mod a_constant_table_read_by_key;
 mod a_constructor_binding_a_template_by_position;
 mod a_constructor_flag_decides_what_the_instance_holds;

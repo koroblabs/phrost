@@ -716,12 +716,18 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             // The value first, which is what the constant is; a `@var` where the value names
             // nothing -- `const PHP_EOL = PHP_EOL;` is how the stubs write every constant the
             // engine fills in, and the tag is the only place its type can be said.
-            let ty = self
-                .constant_value_type(item.value)
-                .or_else(|| self.doc_type(constant_start, crate::docblock::DocTag::Var));
+            // A table whose rows name a class's constant is read part by part, ahead of the
+            // settled reading that would call every row `array`.
+            let table = self.constant_table_beyond_settled(item.value);
+            let ty = match table {
+                Some(_) => None,
+                None => self
+                    .constant_value_type(item.value)
+                    .or_else(|| self.doc_type(constant_start, crate::docblock::DocTag::Var)),
+            };
             let value = match ty {
                 Some(_) => None,
-                None => self.constant_value_parts(item.value),
+                None => table.or_else(|| self.constant_value_parts(item.value)),
             };
             self.builder.add_constant(ConstantData {
                 name,

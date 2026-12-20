@@ -126,7 +126,7 @@ class Host
             each listed case
             - App\Stage
             a list mixing a case with a string
-            - (no type)
+            - Stage|non-falsy-string
         "#]],
     );
 }

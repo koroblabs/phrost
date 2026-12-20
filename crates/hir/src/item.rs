@@ -750,6 +750,15 @@ pub enum ConstantValueData {
     /// `&`, `|` or `^` over two parts -- an int for two ints and a string for two strings -- and `~x`
     /// as `x & x`, which PHP settles by the same rule.
     Bitwise(Box<[ConstantValueData; 2]>),
+    /// `Status::Draft`, `self::LIMIT`: a class's constant or an enum's case, the class lowered like
+    /// any written name so a relative one means what it means on a return type. Which declaration
+    /// it reaches -- and whether it is a case, which is its enum -- is the index's to say.
+    ClassConstant { class: TypeRefId, name: Name },
+    /// An array literal holding a part the syntax does not settle alone, each value with the key
+    /// PHP files it under: written, or the next integer for one written without. A table of
+    /// `'code' => [Status::Draft, 'label']` is read whole, where the settled reading could only say
+    /// `array` for every row.
+    Table(Box<[(Name, ConstantValueData)]>),
 }
 
 /// What a method's docblock proves once it has returned.

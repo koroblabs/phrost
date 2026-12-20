@@ -768,21 +768,50 @@ impl<'p> Lowerer<'_, 'p> {
             // constant is -- which is the ordinary case, because typed constants arrived in 8.3.
             // Read per item and not once above: `const A = 1, B = 'two';` is one declaration and
             // two values.
-            let refined =
-                type_ref.and_then(|hint| self.constant_hint_refined(hint, item.value, overridable));
-            let from_value = match type_ref {
+            // A table whose rows name a class's constant or an enum's case is read part by part --
+            // see `constant_table_beyond_settled` -- ahead of the settled reading, which would call
+            // every row `array`. With no hint, or with the bare `array` one PHP 8.3 lets a constant
+            // write, which the table refines the way a docblock refines it on a parameter. A list
+            // of the enclosing enum's own cases keeps the reading made for it.
+            let own_case = Self::names_an_own_case(item.value, cases);
+            let bare_array = type_ref.is_some_and(|hint| {
+                matches!(
+                    self.builder.type_ref(hint),
+                    phrost_hir::TypeRefData::Builtin(phrost_model::BuiltinTy::Array)
+                )
+            });
+            let listed = match (type_ref, own_case) {
+                (None, false) => self.own_cases_listed(item.value, cases),
+                _ => None,
+            };
+            let table = match (type_ref, own_case, listed) {
+                (None, false, None) => self.constant_table_beyond_settled(item.value),
+                (Some(_), _, _) if bare_array => self.constant_table_beyond_settled(item.value),
+                _ => None,
+            };
+            let refined = match table {
                 Some(_) => None,
+                None => type_ref
+                    .and_then(|hint| self.constant_hint_refined(hint, item.value, overridable)),
+            };
+            let from_value = match (type_ref, &table) {
+                (Some(_), _) | (None, Some(_)) => None,
                 // A case of the enclosing enum first: the value *is* an instance of it, which no
                 // builtin can say. `self::Draft` and `static::Draft` both reach it, and the class
                 // is whichever one the constant is written in -- which is what `Relative` means.
-                None => match Self::names_an_own_case(item.value, cases) {
+                (None, None) => match own_case {
                     true => Some(self.builder.add_type_ref(phrost_hir::TypeRefData::Relative(
                         phrost_model::RelativeTy::SelfTy,
                     ))),
-                    false => self
-                        .own_cases_listed(item.value, cases)
-                        .or_else(|| self.constant_value_type(item.value)),
+                    false => listed.or_else(|| self.constant_value_type(item.value)),
                 },
+            };
+            // What the value is built from where nothing above typed it: the table, or another
+            // constant -- `const LIMIT = Other::MAX;`, `self::BASE * 2`.
+            let parts = match (type_ref, from_value) {
+                (None, None) => table.or_else(|| self.constant_value_parts(item.value)),
+                (Some(_), _) => table,
+                _ => None,
             };
             let id = self.builder.add_member(MemberData {
                 has_default: false,
@@ -815,6 +844,9 @@ impl<'p> Lowerer<'_, 'p> {
                 from_docblock: false,
                 ty_from_value: from_value.is_some(),
             });
+            if let Some(parts) = parts {
+                self.builder.add_member_value(id, parts);
+            }
             if let Some(var) = var_tag {
                 let value = self.value_literal(item.value);
                 self.builder

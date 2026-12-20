@@ -338,13 +338,17 @@ pub fn dump_skeleton(
         // A constant's stated type, for the reason a function's signature is dumped above: a stored
         // type a stale re-ingest or a codec that dropped it would get wrong without a word.
         for row in entry.constants() {
-            let Some(symbol) = entry.scope().symbols().get(row.symbol() as usize) else {
-                continue;
+            let name = match row.member() {
+                Some((owner, name)) => format!("{owner}::{name}"),
+                None => match entry.scope().symbols().get(row.symbol() as usize) {
+                    Some(symbol) => symbol.fqn.to_string(),
+                    None => continue,
+                },
             };
             let _ = writeln!(
                 out,
                 "  constant {}: {}",
-                symbol.fqn,
+                name,
                 render_constant_value(skeleton, row.value())
             );
         }
@@ -1125,6 +1129,17 @@ fn render_constant_value(
             "({} bitwise {})",
             render_constant_value(skeleton, &operands[0]),
             render_constant_value(skeleton, &operands[1])
+        ),
+        ConstantValue::ClassConstant { class, name } => {
+            format!("{}::{name}", skeleton.types().render_qualified(*class))
+        }
+        ConstantValue::Table(entries) => format!(
+            "[{}]",
+            entries
+                .iter()
+                .map(|(key, value)| format!("{key} => {}", render_constant_value(skeleton, value)))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }

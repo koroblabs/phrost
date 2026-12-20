@@ -684,6 +684,31 @@ finding moved on any project, and none was expected -- most reads of these const
 and operands, which the coverage dump does not list. `cold == warm` on WordPress; `check` with
 `--jobs 1` unchanged.
 
+**Class constants, and tables, since.**
+`private const array MAP = ['CRS_1' => ['ALL0206', PremierUnit::Trades], ...]` and
+`foreach (self::MAP as $id => [$code, $unit])` left both locals untyped on the reference project,
+and a finding about the array built from them rendered its key as `int|string` where PHPStan says
+`string`. Two gaps in one: a class constant's value was never kept as parts at all, and a table
+whose rows named an enum's case read every row as the plain `array` -- the settled table reader does
+not refuse such a row, it _answers_ `array<string, array>`, which is why the test for "read it as
+parts" is asked of the syntax (`names_a_class_constant`) rather than of the settled reading's
+failure. Two more parts: `ClassConstant { class, name }`, the class lowered as a written type so
+`self::`/`parent::` mean the declaring class and its parent, and `Table(key -> part)`, keys as PHP
+files them (the next integer after the largest so far). A class constant's parts live in a side
+table on `FileHir` and as `ConstantRow`s keyed by class and name -- not on `MemberRow`, the cost the
+paragraph above declined -- and only where the value is parts. A bare `array` hint is refined by the
+table the way a docblock refines it on a parameter. The view turns a table into `Held::Record` up to
+64 entries and into `ListOf`/`MapOf` of the joined rows past it; an enum case is its enum, which is
+also what makes `[self::Draft, 'live']` a `Stage|non-falsy-string` rather than nothing. PHPStan's
+reading is the oracle: `self::MAP` is the value's type, and `@var` on a constant only answers
+through `static::`, so the tag is not read here either.
+
+Measured on 236 constant tables of the reference project: 33 name a case or a constant. No finding
+moved on six projects except that key, now `array<string, ?int>` -- PHPStan at level 8 word for
+word. Index +0.3 MB (104.2 -> 104.5, 158 more distinct types, nearly all `vendor/`),
+`check --jobs 1` within noise, every request budget at the same p95. The coverage dump is blind to
+all of it, for the reason above: a destructured `foreach` local is not an assignment.
+
 ## A package's IDE stub shadowed the class the autoloader loads
 
 Eloquent Power Joins ships `vendor/kirschbaum-development/eloquent-power-joins/.stubs.php`: an IDE

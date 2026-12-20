@@ -523,6 +523,21 @@ impl<'a> IndexView<'a> {
             return Some(Held::Class(self.members_owner(class_fqn)?));
         }
 
+        // A constant whose value no file settles alone -- a table naming an enum's case, another
+        // class's constant -- is read off the parts its declaration stored.
+        if member.row.kind == MemberKind::ClassConstant
+            && member.row.doc_ty.is_none()
+            && member.row.ty.is_none_or(|ty| {
+                matches!(
+                    self.skeleton.types().get(ty),
+                    phrost_ty::TypeRef::Builtin(phrost_model::BuiltinTy::Array)
+                )
+            })
+            && let Some(held) = self.class_constant_parts_held(class_fqn, name)
+        {
+            return Some(held);
+        }
+
         // Who wrote the declaration decides what `self` means. A trait's method behaves as if it had
         // been written in the composing class, which is PHP's rule and not an approximation of it.
         let mut declaring = match &member.provenance {
