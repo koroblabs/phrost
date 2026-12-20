@@ -208,8 +208,63 @@ final class Shelf
             - Extract $find
                 leaves `return $this->find($code);`
                 leaves `return $find;`
-            - Let @param $code take string|Label|null
-                leaves `* @param string|Label|null $code`
+            - Let @param $code take string|\App\Label|null
+                leaves `* @param string|\App\Label|null $code`
+        "#]],
+    );
+}
+
+#[test]
+fn a_class_from_another_namespace_is_written_qualified_in_the_tag() {
+    check_across(
+        r#"
+//- /src/Models/Order.php
+<?php
+namespace App\Models;
+
+final class Order {}
+
+//- /src/Billing/Invoice.php
+<?php
+namespace App\Billing;
+
+final class Invoice {}
+
+//- /src/Billing/Printer.php
+<?php
+namespace App\Billing;
+
+final class Printer
+{
+    /**
+     * @param Invoice $document
+     */
+    public function print($document): void
+    {
+    }
+}
+
+//- /src/Desk.php
+<?php
+namespace App;
+
+use App\Billing\Printer;
+use App\Models\Order;
+
+final class Desk
+{
+    public function handle(Printer $printer, Order $order): void
+    {
+        $printer->print($or@here@der);
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            - Let @param $document take Invoice|\App\Models\Order
+                in src/Billing/Printer.php:
+                | ···· * @param Invoice|\App\Models\Order $document
+                | ···· */
         "#]],
     );
 }

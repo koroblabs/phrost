@@ -192,3 +192,115 @@ final class Welcome
         "#]],
     );
 }
+
+#[test]
+fn a_superglobal_argument_does_not_name_the_parameter() {
+    check(
+        r#"
+//- /src/Intake.php
+<?php
+namespace App;
+
+final class Intake
+{
+    public function take(): void
+    {
+        $this->rec@here@ord($_POST);
+    }
+}
+"#,
+        expect![[r#"
+            - Add method record() to Intake
+                in src/Intake.php:
+                | ····}
+                |
+                | ····private function record(array $arg1)
+                | ····{
+                | ····}
+                | }
+        "#]],
+    );
+}
+
+#[test]
+fn a_self_call_inside_a_static_closure_adds_a_static_method() {
+    check(
+        r#"
+//- /src/Totals.php
+<?php
+namespace App;
+
+final class Totals
+{
+    public function all(array $rows): array
+    {
+        return array_map(static fn ($row) => self::ro@here@und($row), $rows);
+    }
+}
+"#,
+        expect![[r#"
+            - Add method round() to Totals
+                in src/Totals.php:
+                | ····}
+                |
+                | ····private static function round($row)
+                | ····{
+                | ····}
+                | }
+        "#]],
+    );
+}
+
+#[test]
+fn a_class_the_target_file_imports_under_the_same_name_roots_the_hint() {
+    check(
+        r#"
+//- /src/Invoice.php
+<?php
+namespace App;
+
+final class Invoice {}
+
+//- /src/Archive/Invoice.php
+<?php
+namespace App\Archive;
+
+final class Invoice {}
+
+//- /src/Mailer.php
+<?php
+namespace App;
+
+use App\Archive\Invoice as Invoice;
+
+final class Mailer
+{
+    public function send(): void
+    {
+    }
+}
+
+//- /src/Billing.php
+<?php
+namespace App;
+
+final class Billing
+{
+    public function run(Mailer $mailer, Invoice $invoice): void
+    {
+        $mailer->at@here@tach($invoice);
+    }
+}
+"#,
+        expect![[r#"
+            - Add method attach() to Mailer
+                in src/Mailer.php:
+                | ····}
+                |
+                | ····public function attach(\App\Invoice $invoice)
+                | ····{
+                | ····}
+                | }
+        "#]],
+    );
+}

@@ -62,9 +62,10 @@ impl Workspace {
 
     /// The text of any indexed file, read from disk if it is not open.
     ///
-    /// Used only to turn a target range into a client position. A single read of one file is not the
-    /// request-time scanning the design rules out, and the alternative — keeping every indexed
-    /// file's text resident — is exactly the weight being avoided.
+    /// Used to turn a target range into a client position, and to hand a code action the text of
+    /// the other file its edit lands in. A single read of one file is not the request-time scanning
+    /// the design rules out, and the alternative — keeping every indexed file's text resident — is
+    /// exactly the weight being avoided.
     pub fn text_for_positions(&self, file: FileId) -> Option<(Arc<str>, LineIndex)> {
         if let Some(text) = self.document_text(file) {
             return Some(text);

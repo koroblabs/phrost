@@ -141,8 +141,20 @@ impl IndexView<'_> {
         })
     }
 
-    /// Whether the method around `offset` is static, or `None` outside any method.
+    /// Whether there is no `$this` at `offset` because the method around it is static, or a
+    /// `static` closure is -- `self::m()` inside `static fn () => ...` in an instance method is a
+    /// static call, and an instance `m` would fail there with `Non-static method ... cannot be
+    /// called statically` (measured on PHP 8.5). `None` outside any method.
     fn in_static_method(hir: &phrost_hir::FileHir, offset: TextSize) -> Option<bool> {
+        if hir.closures_around(offset).any(|(kind, _)| {
+            matches!(
+                kind,
+                phrost_hir::body::ClosureKind::StaticClosure
+                    | phrost_hir::body::ClosureKind::StaticArrowFunction
+            )
+        }) {
+            return Some(true);
+        }
         hir.classes()
             .flat_map(|(_, class)| hir.member_list(class.members).iter().copied())
             .map(|id| hir.member(id))
@@ -166,7 +178,13 @@ impl IndexView<'_> {
             && tail
                 .chars()
                 .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-        (is_name && tail != "this").then(|| tail.to_owned())
+        // `$this`, and the superglobals: PHP refuses each as a parameter's name (`Cannot
+        // re-assign auto-global variable _POST`, on 8.5).
+        const REFUSED: [&str; 10] = [
+            "this", "GLOBALS", "_SERVER", "_GET", "_POST", "_FILES", "_COOKIE", "_SESSION",
+            "_REQUEST", "_ENV",
+        ];
+        (is_name && !REFUSED.contains(&tail)).then(|| tail.to_owned())
     }
 
     /// The native type a parameter can declare for what `argument` passes, written as it has to
@@ -240,7 +258,7 @@ impl IndexView<'_> {
         };
         let written = match named {
             Some(one) if one.as_str().eq_ignore_ascii_case(class.as_str()) => "self".to_owned(),
-            Some(one) => Self::class_written_for(&one, class),
+            Some(one) => self.class_written_for(&one, class),
             None => match self.kind_of_held(hir, &held)? {
                 BuiltinTy::Int => "int".to_owned(),
                 BuiltinTy::Float => "float".to_owned(),
@@ -260,13 +278,24 @@ impl IndexView<'_> {
         })
     }
 
-    /// `named` as a parameter declared in `class`'s file writes it: short within one namespace,
-    /// rooted otherwise -- the target file's imports are not in hand, and a rooted name needs none.
-    fn class_written_for(named: &Name, class: &Name) -> String {
+    /// `named` as a declaration in `class`'s file writes it: short within one namespace, rooted
+    /// otherwise -- a rooted name needs no import -- and rooted too where that file imports
+    /// another class under the same short name, which the short one would then mean.
+    fn class_written_for(&self, named: &Name, class: &Name) -> String {
         let namespace = |fqn: &str| fqn.rsplit_once('\\').map_or("", |(ns, _)| ns).to_owned();
         let named = named.as_str().trim_start_matches('\\');
-        match namespace(named).eq_ignore_ascii_case(&namespace(class.as_str())) {
-            true => phrost_model::short_name(named).to_owned(),
+        let short = phrost_model::short_name(named);
+        let shadowed = self.class_location(class.as_str()).is_none_or(|location| {
+            self.skeleton.file(location.file).is_none_or(|file| {
+                file.scope()
+                    .scope_at(location.name_range.start())
+                    .imports()
+                    .lookup(phrost_hir::ImportKind::ClassLike, short)
+                    .is_some()
+            })
+        });
+        match !shadowed && namespace(named).eq_ignore_ascii_case(&namespace(class.as_str())) {
+            true => short.to_owned(),
             false => format!("\\{named}"),
         }
     }

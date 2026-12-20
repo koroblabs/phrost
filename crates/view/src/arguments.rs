@@ -543,6 +543,10 @@ pub struct IncompatibleArgument {
     /// project's own code, has no docblock, has no `@param` narrower than its hint, or the hint
     /// refuses the value too.
     pub widen_tag_of: Option<crate::SymbolLocation>,
+    /// What widening the tag adds, with class names qualified: the refused half when only part
+    /// of a union is refused, the whole value otherwise. `Some` exactly when
+    /// [`Self::widen_tag_of`] is.
+    pub widen_with: Option<String>,
 }
 
 impl IndexView<'_> {
@@ -722,6 +726,38 @@ impl IndexView<'_> {
                     continue;
                 }
 
+                let refused_held = self.refused_operands(at, hir, &judged, |operand| {
+                    param.rejects(types, |expected| {
+                        let Some(expected) = self.bound_expectation(templates.as_ref(), expected)
+                        else {
+                            return phrost_ty::compat::Fit::Unknown;
+                        };
+                        self.fit_written_value(at, hir, argument.value, operand, expected)
+                    })
+                });
+                let widen_tag_of = match argument.spread {
+                    true => None,
+                    false => self.tag_alone_refuses(
+                        at,
+                        hir,
+                        call,
+                        param,
+                        argument.value,
+                        &judged,
+                        templates.as_ref(),
+                    ),
+                };
+                // Qualified, because it is written into the callee's docblock -- usually in another
+                // file and another namespace, where a short name would name a class that is not
+                // there.
+                let widen_with = widen_tag_of.as_ref().and_then(|_| {
+                    self.render_held(
+                        argument.range.start(),
+                        hir,
+                        refused_held.as_ref().unwrap_or(&given),
+                        Naming::Portable,
+                    )
+                });
                 out.push(IncompatibleArgument {
                     range: argument.range,
                     parameter: param.name().clone(),
@@ -748,32 +784,11 @@ impl IndexView<'_> {
                         )
                         .unwrap_or_else(|| "a value of another type".to_owned()),
                     spread: argument.spread,
-                    widen_tag_of: match argument.spread {
-                        true => None,
-                        false => self.tag_alone_refuses(
-                            at,
-                            hir,
-                            call,
-                            param,
-                            argument.value,
-                            &judged,
-                            templates.as_ref(),
-                        ),
-                    },
-                    refused_part: self
-                        .refused_operands(at, hir, &judged, |operand| {
-                            param.rejects(types, |expected| {
-                                let Some(expected) =
-                                    self.bound_expectation(templates.as_ref(), expected)
-                                else {
-                                    return phrost_ty::compat::Fit::Unknown;
-                                };
-                                self.fit_written_value(at, hir, argument.value, operand, expected)
-                            })
-                        })
-                        .and_then(|refused| {
-                            self.render_held(argument.range.start(), hir, &refused, Naming::Short)
-                        }),
+                    widen_with: widen_with.filter(|_| widen_tag_of.is_some()),
+                    widen_tag_of,
+                    refused_part: refused_held.and_then(|refused| {
+                        self.render_held(argument.range.start(), hir, &refused, Naming::Short)
+                    }),
                 });
             }
         }
@@ -781,6 +796,10 @@ impl IndexView<'_> {
             found.given = Self::given_against(&found.declared, std::mem::take(&mut found.given));
             found.refused_part = found
                 .refused_part
+                .take()
+                .map(|part| Self::given_against(&found.declared, part));
+            found.widen_with = found
+                .widen_with
                 .take()
                 .map(|part| Self::given_against(&found.declared, part));
         }

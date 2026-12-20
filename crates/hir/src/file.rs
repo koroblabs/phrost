@@ -279,6 +279,27 @@ impl FileHir {
         all[first..last].iter().map(|(_, closure)| *closure)
     }
 
+    /// Every closure and arrow function whose range holds `offset`, with its kind -- outermost
+    /// or innermost in no particular order.
+    ///
+    /// A scan of the file's expressions, for the rare question asked once per request rather than
+    /// per position: whether a `static` one cuts `$this` off (a closure inherits it from where it is
+    /// written, so one static closure on the way out is enough), or whether a write runs in the
+    /// body around it at all.
+    pub fn closures_around(
+        &self,
+        offset: phrost_model::TextSize,
+    ) -> impl Iterator<Item = (crate::body::ClosureKind, phrost_model::TextRange)> + '_ {
+        self.exprs
+            .entries()
+            .filter_map(move |(_, expr)| match expr {
+                ExprData::Closure { kind, range, .. } if range.contains(offset) => {
+                    Some((*kind, *range))
+                }
+                _ => None,
+            })
+    }
+
     pub fn body(&self, id: BodyId) -> &BodyData {
         &self.bodies[id]
     }

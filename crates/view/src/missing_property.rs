@@ -59,6 +59,18 @@ impl IndexView<'_> {
             return None;
         }
         let (location, members) = self.editable_class(class, &[ClassKind::Class])?;
+        // A readonly class's properties must be typed, may not be static, and are written once
+        // from inside the class -- an untyped or static declaration is a fatal error there
+        // (`Readonly property A::$x must have type`, on 8.5), so nothing is offered.
+        if self
+            .skeleton
+            .file(location.file)?
+            .classes()
+            .iter()
+            .any(|declared| declared.fqn() == &location.fqn && declared.is_readonly())
+        {
+            return None;
+        }
         let methods: Vec<TextRange> = members
             .iter()
             .filter(|(kind, _)| *kind == MemberKind::Method)
@@ -99,7 +111,15 @@ impl IndexView<'_> {
                     if name.as_str() == access.name.as_str()
             )
         };
+        // Inside this class itself: another class in the file has a `$this` of its own, and so
+        // does an anonymous class written inside this one.
         let through_this = |site: &&phrost_body::AssignmentSite| {
+            if !self
+                .enclosing_class(site.target_range.start())
+                .is_some_and(|enclosing| enclosing.as_str().eq_ignore_ascii_case(class.as_str()))
+            {
+                return false;
+            }
             let target = self.text_in(site.target_range).unwrap_or_default();
             let prefix = match is_static {
                 true => ["self::", "static::"].as_slice(),
@@ -125,9 +145,7 @@ impl IndexView<'_> {
         });
         let in_constructor = own
             && !is_static
-            && written.is_some_and(|site| {
-                Self::enclosing_method_named(hir, site.target_range.start(), "__construct")
-            });
+            && written.is_some_and(|site| Self::set_by_constructor(hir, site.target_range));
         let name = access.name.as_str();
         let declared = match hint {
             Some(hint) if in_constructor => match hint.nullable {
@@ -155,18 +173,30 @@ impl IndexView<'_> {
         })
     }
 
-    /// Whether the innermost method around `offset` is called `name`.
-    fn enclosing_method_named(
-        hir: &phrost_hir::FileHir,
-        offset: phrost_model::TextSize,
-        name: &str,
-    ) -> bool {
+    /// Whether the write at `target` runs on every construction: a statement of its own at the
+    /// top of the constructor's body, rather than inside a branch, a loop or a closure -- a write
+    /// under `if ($b)` leaves the property unset on the other runs, and a typed property read
+    /// unset is an `Error`.
+    fn set_by_constructor(hir: &phrost_hir::FileHir, target: TextRange) -> bool {
         hir.classes()
             .flat_map(|(_, class)| hir.member_list(class.members).iter().copied())
             .map(|id| hir.member(id))
             .filter(|member| member.kind == phrost_hir::MemberKind::Method)
-            .filter(|member| member.full_range.contains(offset))
+            .filter(|member| member.full_range.contains_range(target))
             .min_by_key(|member| member.full_range.len())
-            .is_some_and(|member| member.name.as_str().eq_ignore_ascii_case(name))
+            .filter(|member| member.name.as_str().eq_ignore_ascii_case("__construct"))
+            .and_then(|member| member.body)
+            .is_some_and(|body| {
+                hir.stmt_list(hir.body(body).statements)
+                    .iter()
+                    .map(|id| hir.stmt(*id))
+                    .any(|stmt| {
+                        matches!(stmt, phrost_hir::body::StmtData::Expr { range, .. }
+                            if range.contains_range(target))
+                            && !hir
+                                .closures_around(target.start())
+                                .any(|(_, closure)| stmt.range().contains_range(closure))
+                    })
+            })
     }
 }

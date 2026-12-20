@@ -31,6 +31,7 @@ pub fn render_file_hir(hir: &FileHir, lines: &LineIndex) -> String {
         lines: Some(lines),
         spelling: Spelling::Verbatim,
         relative: None,
+        names: None,
     };
 
     // Printed only when set, the way every other optional piece here is: a `strict_types=0` line
@@ -70,6 +71,7 @@ pub fn render_type_ref(hir: &FileHir, id: crate::ids::TypeRefId) -> String {
         lines: None,
         spelling: Spelling::Verbatim,
         relative: None,
+        names: None,
     }
     .type_ref(id)
 }
@@ -86,6 +88,7 @@ pub fn render_type_ref_short(hir: &FileHir, id: crate::ids::TypeRefId) -> String
         lines: None,
         spelling: Spelling::Reader,
         relative: None,
+        names: None,
     }
     .type_ref(id)
 }
@@ -112,6 +115,25 @@ pub fn render_type_ref_short_relative(
         lines: None,
         spelling: Spelling::Reader,
         relative: Some(resolve),
+        names: None,
+    }
+    .type_ref(id)
+}
+
+/// The same, with every class name spelled by `names` -- for text that leaves this file, where a
+/// name written against its imports would mean something else or nothing.
+pub fn render_type_ref_spelled(
+    hir: &FileHir,
+    id: crate::ids::TypeRefId,
+    relative: &dyn Fn(RelativeTy) -> Option<String>,
+    names: &dyn Fn(NameRefId) -> String,
+) -> String {
+    Renderer {
+        hir,
+        lines: None,
+        spelling: Spelling::Reader,
+        relative: Some(relative),
+        names: Some(names),
     }
     .type_ref(id)
 }
@@ -123,6 +145,7 @@ pub fn render_params(hir: &FileHir, params: lspkit_arena::IdSlice<crate::ids::Pa
         lines: None,
         spelling: Spelling::Verbatim,
         relative: None,
+        names: None,
     }
     .params(params)
 }
@@ -140,6 +163,7 @@ pub fn render_params_short(
         lines: None,
         spelling: Spelling::Reader,
         relative: None,
+        names: None,
     }
     .params(params)
 }
@@ -165,6 +189,9 @@ struct Renderer<'a> {
     /// `None` leaves `self`, `static` and `parent` as they were written, which is what a canonical
     /// snapshot of the tree needs.
     relative: Option<&'a dyn Fn(RelativeTy) -> Option<String>>,
+    /// How a written class name is to be spelled, for a reader who needs the name to mean the same
+    /// thing outside this file. `None` spells it as the source does.
+    names: Option<&'a dyn Fn(NameRefId) -> String>,
 }
 
 impl Renderer<'_> {
@@ -722,6 +749,9 @@ impl Renderer<'_> {
     /// of bug where lowering forgets an anchor and the def-map then resolves against imports it
     /// should have skipped.
     fn name_ref(&self, id: NameRefId) -> String {
+        if let Some(spell) = self.names {
+            return spell(id);
+        }
         let NameRefData { path, anchor, .. } = self.hir.name_ref(id);
         if self.spelling == Spelling::Reader {
             // The anchor goes with the namespace it anchors. `\\` and `namespace\\` say where to

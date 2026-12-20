@@ -168,3 +168,91 @@ final class Meter
         "#]],
     );
 }
+
+#[test]
+fn a_readonly_class_is_left_alone() {
+    check(
+        r#"
+//- /src/Point.php
+<?php
+namespace App;
+
+final readonly class Point
+{
+    public function __construct(public int $x) {}
+
+    public function label(): string
+    {
+        return (string) $this->na@here@me;
+    }
+}
+"#,
+        expect![[r#"
+            - (nothing on offer)
+        "#]],
+    );
+}
+
+#[test]
+fn a_write_under_a_branch_of_the_constructor_is_nullable() {
+    check(
+        r#"
+//- /src/Tracer.php
+<?php
+namespace App;
+
+final class Tracer
+{
+    public function __construct(bool $verbose)
+    {
+        if ($verbose) {
+            $this->le@here@vel = 3;
+        }
+    }
+}
+"#,
+        expect![[r#"
+            - Add property $level to Tracer
+                in src/Tracer.php:
+                | {
+                | ····private ?int $level = null;
+                |
+                | ····public function __construct(bool $verbose)
+        "#]],
+    );
+}
+
+#[test]
+fn a_write_in_another_class_of_the_file_says_nothing_about_this_one() {
+    check(
+        r#"
+//- /src/Pair.php
+<?php
+namespace App;
+
+final class Left
+{
+    public function __construct()
+    {
+        $this->size = 5;
+    }
+}
+
+final class Right
+{
+    public function show(): string
+    {
+        return (string) $this->si@here@ze;
+    }
+}
+"#,
+        expect![[r#"
+            - Add property $size to Right
+                in src/Pair.php:
+                | {
+                | ····private $size;
+                |
+                | ····public function show(): string
+        "#]],
+    );
+}

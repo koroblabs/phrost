@@ -60,7 +60,9 @@ impl Offer for WidenParamTag {
             else {
                 continue;
             };
-            let refused = argument.refused_part.as_deref().unwrap_or(&argument.given);
+            let Some(refused) = argument.widen_with.as_deref() else {
+                continue;
+            };
             let Some(widened) = Widened::of(&tag.text, refused) else {
                 continue;
             };

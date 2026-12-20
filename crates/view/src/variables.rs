@@ -24,6 +24,11 @@ pub(crate) enum Naming {
     Short,
     /// Written out in full, with the leading separator a docblock needs: `\Drupal\Core\...`.
     Qualified,
+    /// Qualified, and a type this file *wrote* resolved against its imports too, rather than
+    /// repeated as spelled -- for text written into another file, where `Order` from a signature
+    /// here would name a class of that file's namespace. A written name that resolves to nothing
+    /// makes the whole rendering `None`: there is no portable spelling of it.
+    Portable,
 }
 
 impl Naming {
@@ -34,7 +39,7 @@ impl Naming {
             // Leading, because a docblock is read against the *file's* namespace and a name written
             // without it resolves relatively -- the trap §8 records for the completion scanner,
             // where a stripped `\Drupal` became `Drupal\app_core\Drupal` and named nothing.
-            Self::Qualified => format!("\\{}", fqn.trim_start_matches('\\')),
+            Self::Qualified | Self::Portable => format!("\\{}", fqn.trim_start_matches('\\')),
         }
     }
 }
@@ -558,10 +563,8 @@ impl IndexView<'_> {
             // one tells a reader nothing they cannot see. Written and stored are two spellings of
             // one type, and this rule living on only one of them is what let a card say `self`
             // where type-definition landed on `Profile`.
-            Held::Written(id) => Some(phrost_hir::render::render_type_ref_short_relative(
-                hir,
-                *id,
-                &|relative| {
+            Held::Written(id) => {
+                let relative = |relative| {
                     let class = match relative {
                         phrost_model::RelativeTy::SelfTy | phrost_model::RelativeTy::Static => {
                             self.enclosing_class(offset)?
@@ -571,8 +574,26 @@ impl IndexView<'_> {
                         }
                     };
                     Some(naming.write(class.as_str()))
-                },
-            )),
+                };
+                if naming != Naming::Portable {
+                    return Some(phrost_hir::render::render_type_ref_short_relative(
+                        hir, *id, &relative,
+                    ));
+                }
+                let unresolved = std::cell::Cell::new(false);
+                let rendered =
+                    phrost_hir::render::render_type_ref_spelled(hir, *id, &relative, &|name| {
+                        let data = hir.name_ref(name);
+                        match self.resolve_written_name(offset, data.path.as_str(), data.anchor) {
+                            Some(location) => naming.write(location.fqn.as_str()),
+                            None => {
+                                unresolved.set(true);
+                                String::new()
+                            }
+                        }
+                    });
+                (!unresolved.get()).then_some(rendered)
+            }
             Held::Stored { ty, scope } => Some(self.render_stored(*ty, scope.as_ref(), naming)),
             // The null is what the ternary added, so it is rendered the way the language writes it --
             // which for a boolean literal is `false|null`, because `?false` is not a type PHP can
