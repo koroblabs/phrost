@@ -31,6 +31,9 @@ pub(super) enum CatalogValue {
     Shape(phrost_model::BuiltinTy),
     /// The key is registered and nothing more is known about it.
     Named,
+    /// The key is registered, names nothing the index holds, and has a line to describe it: an
+    /// option of PHP's own `php.ini`.
+    Described(Box<str>),
 }
 
 /// Where a key is declared, in a file the index does not hold.
@@ -254,8 +257,19 @@ impl ReturnContracts {
     pub fn catalog_shape_of(&self, catalog: &str, key: &str) -> Option<phrost_model::BuiltinTy> {
         match self.catalogs.get(catalog)?.get(key)? {
             CatalogValue::Shape(shape) => Some(*shape),
-            CatalogValue::Class(_) | CatalogValue::Place(_) | CatalogValue::Named => None,
+            CatalogValue::Class(_)
+            | CatalogValue::Place(_)
+            | CatalogValue::Named
+            | CatalogValue::Described(_) => None,
         }
+    }
+
+    /// Records one key of one catalog that names nothing the index holds, with what to say about it.
+    pub fn catalog_described(&mut self, catalog: &str, key: &str, detail: &str) {
+        self.catalogs
+            .entry(catalog.into())
+            .or_default()
+            .insert(key.into(), CatalogValue::Described(detail.into()));
     }
 
     /// Records that one key of one catalog is declared at one place.
@@ -293,7 +307,10 @@ impl ReturnContracts {
     pub fn catalog_placed_at(&self, catalog: &str, key: &str) -> Option<&Place> {
         match self.catalogs.get(catalog)?.get(key)? {
             CatalogValue::Place(place) => Some(place),
-            CatalogValue::Class(_) | CatalogValue::Shape(_) | CatalogValue::Named => None,
+            CatalogValue::Class(_)
+            | CatalogValue::Shape(_)
+            | CatalogValue::Named
+            | CatalogValue::Described(_) => None,
         }
     }
 
@@ -308,6 +325,7 @@ impl ReturnContracts {
             // The shape its configuration gives it, which is the whole of what is known about a
             // value: `array` beside `serializer.formats`.
             Some(CatalogValue::Shape(shape)) => Some(shape.as_str()),
+            Some(CatalogValue::Described(detail)) => Some(&**detail),
             // Registered, and there is nothing to say about it. A caller shows the key alone, which
             // is honest -- inventing a description would be describing what nothing declared.
             Some(CatalogValue::Named) | None => None,

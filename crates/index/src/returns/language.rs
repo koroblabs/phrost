@@ -37,6 +37,7 @@ const UNPRODUCED_FALSE: &[(&str, &str)] = &[
 impl ReturnContracts {
     /// Installs what the language guarantees. Unconditional: every project has PHP.
     pub fn install_language_contracts(&mut self) {
+        self.install_ini_options();
         for (class, method) in UNPRODUCED_FALSE {
             // A real `false`, not an unreachable one: `PDO::ERRMODE_SILENT` produces it, and a
             // project that sets it is entitled to be told this was decided for it.
