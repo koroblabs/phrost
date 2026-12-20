@@ -94,7 +94,7 @@ fn callee_of(hir: &FileHir, expr: ExprId) -> Option<(Callee, lspkit_arena::IdSli
             ..
         } => Some((
             Callee::Member {
-                receiver: ValuePath::of(crate::path::class_path_root(*class)),
+                receiver: ValuePath::of(crate::path::class_path_root(hir, *class)),
                 name: method.clone(),
             },
             *args,
@@ -503,7 +503,7 @@ fn collect_passed(
             ..
         } => (
             Callee::Member {
-                receiver: ValuePath::of(crate::path::class_path_root(*class)),
+                receiver: ValuePath::of(crate::path::class_path_root(hir, *class)),
                 name: method.clone(),
             },
             args,

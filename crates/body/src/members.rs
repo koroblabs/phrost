@@ -175,7 +175,7 @@ fn site_of(hir: &FileHir, expr: ExprId) -> Option<MemberSite> {
             name_range,
             ..
         } => (
-            ValuePath::of(crate::path::class_path_root(*class)),
+            ValuePath::of(crate::path::class_path_root(hir, *class)),
             name.clone(),
             SiteKind::Property,
             *name_range,
@@ -188,7 +188,7 @@ fn site_of(hir: &FileHir, expr: ExprId) -> Option<MemberSite> {
             name_range,
             ..
         } => (
-            ValuePath::of(crate::path::class_path_root(*class)),
+            ValuePath::of(crate::path::class_path_root(hir, *class)),
             name.clone(),
             SiteKind::Method,
             *name_range,
@@ -201,7 +201,7 @@ fn site_of(hir: &FileHir, expr: ExprId) -> Option<MemberSite> {
             name_range,
             ..
         } => (
-            ValuePath::of(crate::path::class_path_root(*class)),
+            ValuePath::of(crate::path::class_path_root(hir, *class)),
             name.clone(),
             SiteKind::ClassConstant,
             *name_range,
@@ -221,7 +221,7 @@ fn site_of(hir: &FileHir, expr: ExprId) -> Option<MemberSite> {
             match receiver {
                 CallableReceiver::Value(value) => path_of(hir, *value)?,
                 CallableReceiver::Class(class) => {
-                    ValuePath::of(crate::path::class_path_root(*class))
+                    ValuePath::of(crate::path::class_path_root(hir, *class))
                 }
             },
             name.clone(),

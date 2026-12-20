@@ -1361,7 +1361,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
             } => {
                 let mut inner = match receiver {
                     CallableReceiver::Value(value) => path_of(hir, *value)?,
-                    CallableReceiver::Class(class) => ValuePath::of(class_path_root(*class)),
+                    CallableReceiver::Class(class) => ValuePath::of(class_path_root(hir, *class)),
                 };
                 inner.steps.push(PathStep::MethodReturn {
                     name: name.clone(),
@@ -1427,7 +1427,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                 ..
             } => {
                 steps.push(PathStep::Property(name.clone()));
-                ValuePath::of(class_path_root(*class))
+                ValuePath::of(class_path_root(hir, *class))
             }
             ExprData::StaticCall {
                 class,
@@ -1442,7 +1442,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                     others: ArgumentsKey::of(hir, current, *args, literal_arguments),
                     call: CallSource::of(current),
                 });
-                ValuePath::of(class_path_root(*class))
+                ValuePath::of(class_path_root(hir, *class))
             }
             ExprData::ClassConstAccess {
                 class,
@@ -1453,10 +1453,10 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                 // PHP accepts `Foo::CLASS`. Everything else is a real constant, and for an enum
                 // that constant is a case, which is an instance of the enum.
                 if name.as_str().eq_ignore_ascii_case("class") {
-                    ValuePath::of(PathRoot::ClassName(*class))
+                    ValuePath::of(PathRoot::ClassName(written_class(hir, *class)))
                 } else {
                     steps.push(PathStep::ClassConstant(name.clone()));
-                    ValuePath::of(class_path_root(*class))
+                    ValuePath::of(class_path_root(hir, *class))
                 }
             }
             // `/** @var T $a */ $a = ...`: the annotation is what the author said the variable
@@ -1570,7 +1570,7 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
     }
 }
 
-pub(crate) fn class_path_root(target: ClassTarget) -> PathRoot {
+pub(crate) fn class_path_root(hir: &FileHir, target: ClassTarget) -> PathRoot {
     match target {
         ClassTarget::Relative {
             relative: phrost_model::RelativeTy::Parent,
@@ -1583,8 +1583,42 @@ pub(crate) fn class_path_root(target: ClassTarget) -> PathRoot {
         // `static::` is late static binding: the class the call was made through, which is what a
         // guard on `$this` proves.
         ClassTarget::Relative { .. } => PathRoot::This,
-        named => PathRoot::Class(named),
+        named => PathRoot::Class(written_class(hir, named)),
     }
+}
+
+/// A class target with a written name replaced by the first name in the file written the same way
+/// in the same namespace, which resolves to the same class by construction.
+///
+/// A path is compared by value, and a written name is an *occurrence*: `Box::$shared` in a guard
+/// and `Box::$shared` in the branch it guards held two different `NameRefId`s, so the guard proved
+/// something about a slot nothing ever read again. `self::$shared` matched and the class written
+/// by name did not -- a divergence along a spelling, which is the form, and the same reason the
+/// call identity hashes what a class is *written as*. The namespace is part of the key because a
+/// file may declare several, and `Box` in each can be a different class.
+pub(crate) fn written_class(hir: &FileHir, target: ClassTarget) -> ClassTarget {
+    let ClassTarget::Named(name) = target else {
+        return target;
+    };
+    let first = hir.derived(phrost_hir::Derived::WrittenClassNames, |hir| {
+        let mut seen = std::collections::HashMap::new();
+        let mut first = std::collections::HashMap::new();
+        for (id, data) in hir.name_refs() {
+            let key = (
+                data.path.as_str().to_ascii_lowercase(),
+                data.anchor,
+                data.kind,
+                data.in_docblock,
+                hir.namespace_at(data.range.start()),
+            );
+            let canonical = *seen.entry(key).or_insert(id);
+            if canonical != id {
+                first.insert(id, canonical);
+            }
+        }
+        first
+    });
+    ClassTarget::Named(first.get(&name).copied().unwrap_or(name))
 }
 
 /// A member named at a `->` or `::` in a body, and what it was named on.

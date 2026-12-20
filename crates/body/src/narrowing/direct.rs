@@ -461,7 +461,7 @@ pub(crate) fn proved_directly(
         } => asserted_argument_of(
             hir,
             Callee::Member {
-                receiver: ValuePath::of(crate::path::class_path_root(*class)),
+                receiver: ValuePath::of(crate::path::class_path_root(hir, *class)),
                 name: method.clone(),
             },
             *args,

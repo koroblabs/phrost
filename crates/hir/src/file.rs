@@ -492,10 +492,13 @@ pub enum Derived {
     Coalesces = 3,
     /// Where an access is read through a null on purpose -- `isset`, `empty`, `??` -- by range.
     NullSuppressed = 4,
+    /// For each class name written in code, the first one written the same way in the same
+    /// namespace -- what a path roots a static receiver at, so two `Box::$shared` are one slot.
+    WrittenClassNames = 5,
 }
 
 impl Derived {
-    const COUNT: usize = 5;
+    const COUNT: usize = 6;
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

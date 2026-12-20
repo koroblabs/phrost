@@ -368,7 +368,7 @@ pub(crate) fn site_of(hir: &FileHir, expr: ExprId) -> Option<CallSite> {
             ..
         } => (
             CallTarget::Member {
-                receiver: ValuePath::of(class_path_root(*class)),
+                receiver: ValuePath::of(class_path_root(hir, *class)),
                 name: name.clone(),
             },
             *args,
