@@ -42,6 +42,7 @@ mod panics;
 mod project_diagnostics;
 mod project_wide_operations;
 mod readiness_and_progress;
+mod references_without_the_declaration;
 mod startup;
 mod tokens;
 mod unused_declarations;

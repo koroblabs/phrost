@@ -163,7 +163,7 @@ impl Backend {
 
         // The target is decided from the cursor before anything is swept, so the search is for one
         // declaration rather than for a name -- two classes called `Repo` are two answers.
-        let (target, needles) = {
+        let (target, needles, declared) = {
             let workspace = self.workspace.read().await;
             let Some((text, lines)) = workspace.document_text(file) else {
                 return Ok(None);
@@ -175,7 +175,14 @@ impl Backend {
                 .as_ref()
                 .map(|target| target.sweep_query(&view))
                 .unwrap_or_default();
-            (target, needles)
+            // What to leave out when the client asked for the uses alone. Every editor's "find
+            // references" lists the declaration only if it asked to, and one that did not got the
+            // declaration anyway, as the first of the results.
+            let declared = match (&target, params.context.include_declaration) {
+                (Some(target), false) => phrost_analysis::declared_at(&view, target),
+                _ => Vec::new(),
+            };
+            (target, needles, declared)
         };
         let Some(target) = target else {
             return Ok(None);
@@ -194,6 +201,7 @@ impl Backend {
         let mut positions = Positions::over(&workspace);
         let mut out: Vec<Location> = found
             .into_iter()
+            .filter(|reference| !declared.contains(&(reference.file, reference.range)))
             .filter_map(|reference| positions.locate(reference.file, reference.range))
             .collect();
 
@@ -203,7 +211,9 @@ impl Backend {
                 .into_iter()
                 .filter_map(|(path, range)| positions.locate_path(&path, range)),
         );
-        out.extend(super::catalog_declaration(&workspace, &target));
+        if params.context.include_declaration {
+            out.extend(super::catalog_declaration(&workspace, &target));
+        }
 
         Ok(Some(out))
     }

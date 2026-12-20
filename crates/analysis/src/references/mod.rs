@@ -772,42 +772,7 @@ fn declaration_in(view: &IndexView<'_>, target: &ReferenceTarget) -> Vec<TextRan
     let Some(current) = view.current_file_id() else {
         return Vec::new();
     };
-    let located = match target {
-        ReferenceTarget::Function(fqn) => vec![view.function_location(fqn.as_str())],
-        ReferenceTarget::Constant(fqn) => vec![view.constant_location(fqn.as_str())],
-        ReferenceTarget::Class(fqn) | ReferenceTarget::ClassUnderItsOwnName(fqn) => {
-            vec![view.class_location(fqn.as_str())]
-        }
-        ReferenceTarget::Member {
-            declared_by,
-            kind,
-            name,
-        } => vec![view.member_location(declared_by.as_str(), *kind, name.as_str())],
-        // One file can hold several of a family's declarations -- an interface and the class
-        // implementing it are written in one file often enough -- so this is a list rather than the
-        // first one found.
-        ReferenceTarget::MemberFamily {
-            declarers,
-            kind,
-            name,
-            ..
-        } => declarers
-            .iter()
-            .map(|declared_by| view.member_location(declared_by.as_str(), *kind, name.as_str()))
-            .collect(),
-        // A local's binding is one of the occurrences, and an alias's `use` line is too, so neither
-        // has anything separate to add.
-        ReferenceTarget::Local { .. }
-        | ReferenceTarget::Alias { .. }
-        | ReferenceTarget::ElementKey { .. }
-        | ReferenceTarget::DeclaredInput { .. }
-        | ReferenceTarget::TraitAlias(_)
-        | ReferenceTarget::Parameter(_) => return Vec::new(),
-        // Declared nowhere, which is the whole of what makes it magic.
-        ReferenceTarget::MagicMember { .. } => return Vec::new(),
-        // Declared in configuration, which is not a file this view is over.
-        ReferenceTarget::CatalogKey { .. } => return Vec::new(),
-    };
+    let located = declarations(view, target);
 
     // And the docblock tags that name the same member beside its declaration: `@property-read
     // string $scheme` over `protected $scheme`. Left out, a rename rewrote the property and kept
@@ -837,6 +802,65 @@ fn declaration_in(view: &IndexView<'_>, target: &ReferenceTarget) -> Vec<TextRan
         .map(|location| location.name_range)
         .chain(tags)
         .collect()
+}
+
+/// Where the target's declarations write its name, in whichever file each is.
+///
+/// What a client asking for references *without* the declaration wants left out -- the protocol's
+/// `includeDeclaration: false`. Only the PHP declarations: a docblock tag naming a member beside
+/// one is a use a rename has to change, not a second declaration.
+pub fn declared_at(
+    view: &IndexView<'_>,
+    target: &ReferenceTarget,
+) -> Vec<(phrost_model::FileId, TextRange)> {
+    declarations(view, target)
+        .into_iter()
+        .flatten()
+        .map(|location| (location.file, location.name_range))
+        .collect()
+}
+
+/// Every declaration of the target, each `None` where the index has no place for it.
+fn declarations(
+    view: &IndexView<'_>,
+    target: &ReferenceTarget,
+) -> Vec<Option<phrost_view::SymbolLocation>> {
+    match target {
+        ReferenceTarget::Function(fqn) => vec![view.function_location(fqn.as_str())],
+        ReferenceTarget::Constant(fqn) => vec![view.constant_location(fqn.as_str())],
+        ReferenceTarget::Class(fqn) | ReferenceTarget::ClassUnderItsOwnName(fqn) => {
+            vec![view.class_location(fqn.as_str())]
+        }
+        ReferenceTarget::Member {
+            declared_by,
+            kind,
+            name,
+        } => vec![view.member_location(declared_by.as_str(), *kind, name.as_str())],
+        // One file can hold several of a family's declarations -- an interface and the class
+        // implementing it are written in one file often enough -- so this is a list rather than the
+        // first one found.
+        ReferenceTarget::MemberFamily {
+            declarers,
+            kind,
+            name,
+            ..
+        } => declarers
+            .iter()
+            .map(|declared_by| view.member_location(declared_by.as_str(), *kind, name.as_str()))
+            .collect(),
+        // A local's binding is one of the occurrences, and an alias's `use` line is too, so neither
+        // has anything separate to add.
+        ReferenceTarget::Local { .. }
+        | ReferenceTarget::Alias { .. }
+        | ReferenceTarget::ElementKey { .. }
+        | ReferenceTarget::DeclaredInput { .. }
+        | ReferenceTarget::TraitAlias(_)
+        | ReferenceTarget::Parameter(_) => Vec::new(),
+        // Declared nowhere, which is the whole of what makes it magic.
+        ReferenceTarget::MagicMember { .. } => Vec::new(),
+        // Declared in configuration, which is not a file this view is over.
+        ReferenceTarget::CatalogKey { .. } => Vec::new(),
+    }
 }
 
 fn member_kind(kind: phrost_model::SymbolKind) -> Option<MemberKind> {

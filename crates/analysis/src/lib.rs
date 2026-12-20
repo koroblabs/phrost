@@ -65,9 +65,9 @@ pub use self::{
         goto_type_definition, hierarchy_head, subtypes_of, supertypes_of,
     },
     references::{
-        ConstructionQuery, ReferenceTarget, SweepQuery, is_reserved_word, is_valid_name,
-        reference_target, references_in, rename_range, rename_refusal, rename_span, rename_target,
-        rename_target_above,
+        ConstructionQuery, ReferenceTarget, SweepQuery, declared_at, is_reserved_word,
+        is_valid_name, reference_target, references_in, rename_range, rename_refusal, rename_span,
+        rename_target, rename_target_above,
     },
     signature::{SignatureHelp, signature_help},
     symbols::{SearchHit, SymbolEntry, document_symbols, workspace_symbols},
