@@ -1,7 +1,8 @@
 //! A render array carrying its template as a string -- Drupal's `inline_template` element -- makes
 //! that string a template in whatever quotes it is written, with the variables the `#context`
 //! literal beside it hands over. A string the element does not render is not one, nor is a string
-//! whose text Twig would read differently from the source: an escape, or a double-quoted `$`.
+//! whose text Twig would read differently from the source: an escape, or a double-quoted `$`. The
+//! value may reach its string through a local, a property's default or a method of the class.
 
 use expect_test::expect;
 use phrost_harness::{OpenScope, World};
@@ -25,9 +26,18 @@ class Address
 
 class Receipt
 {
+    private string $footer = '<small>{{ note }}</small>';
+
+    private function header(): string
+    {
+        return '<header>{{ shop }}</header>';
+    }
+
     public function build(Address $address, int $total): array
     {
         $title = 'Paid';
+        $line = '<li>{{ item }}</li>';
+        $unused = '<li>{{ never }}</li>';
         return [
             'head' => [
                 '#type' => 'inline_template',
@@ -47,9 +57,28 @@ class Receipt
                 '#context' => ['total' => $total],
             ],
             'plain' => ['#markup' => '<i>{{ not_a_template }}</i>'],
+            'line' => [
+                '#type' => 'inline_template',
+                '#template' => $line,
+                '#context' => ['item' => $total],
+            ],
+            'foot' => [
+                '#type' => 'inline_template',
+                '#template' => $this->footer,
+                '#context' => ['note' => $title],
+            ],
+            'top' => [
+                '#type' => 'inline_template',
+                '#template' => $this->header(),
+                '#context' => ['shop' => $address],
+            ],
             'escaped' => [
                 '#type' => 'inline_template',
                 '#template' => '<i>{{ \'it\'s\' }}</i>',
+            ],
+            'joined' => [
+                '#type' => 'inline_template',
+                '#template' => '<i>{{ first }}' . $title . '{{ last }}</i>',
             ],
             'interpolated' => [
                 '#type' => 'inline_template',
@@ -90,7 +119,15 @@ fn an_inline_element_renders_its_string_with_its_context() {
         let kept = template.trim();
         out.push_str(&format!("template: {kept}\n"));
     }
-    for word in ["heading|", "address.city", "city }}", "total|"] {
+    for word in [
+        "heading|",
+        "address.city",
+        "city }}",
+        "total|",
+        "item }}",
+        "note }}",
+        "shop }}",
+    ] {
         let at = text.find(word).unwrap_or(0) + 1;
         let answer = match view.embedded_twig_symbol_at(TextSize::try_from(at).unwrap_or_default())
         {
@@ -123,13 +160,19 @@ fn an_inline_element_renders_its_string_with_its_context() {
         out.push_str(&format!("missing {} on {}\n", missing.name, missing.class));
     }
     expect![[r#"
+        template: <small>{{ note }}</small>
+        template: <header>{{ shop }}</header>
+        template: <li>{{ item }}</li>
         template: <h2>{{ heading|upper }}</h2>
         template: <p>{{ address.city }} {{ address.town }}</p>
         template: <b>{{ total|format_money }}</b>
-        heading| variable: non-falsy-string (handed over at 18:32-18:41)
-        address.city variable: Address (handed over at 23:32-23:41)
+        heading| variable: non-falsy-string (handed over at 27:32-27:41)
+        address.city variable: Address (handed over at 32:32-32:41)
         city }} member getCity: string
-        total| variable: int (handed over at 30:32-30:39)
+        total| variable: int (handed over at 39:32-39:39)
+        item }} variable: int (handed over at 45:32-45:38)
+        note }} variable: non-falsy-string (handed over at 50:32-50:38)
+        shop }} variable: Address (handed over at 55:32-55:38)
         missing town on App\Address
     "#]]
     .assert_eq(&out);

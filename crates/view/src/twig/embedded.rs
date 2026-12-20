@@ -225,15 +225,23 @@ impl<'a> IndexView<'a> {
                 else {
                     continue;
                 };
-                // A heredoc labelled as a template is one already; the element only adds its
-                // variables. Any other string literal is one because the element renders it.
-                if let Some(heredoc) = found.iter_mut().find(|known| {
-                    template.start() <= TextSize::try_from(known.body.start).unwrap_or_default()
-                        && TextSize::try_from(known.body.end).unwrap_or_default() <= template.end()
-                }) {
-                    heredoc.context = context;
-                } else if let Some(body) = Self::quoted_body(text, hir, template) {
-                    found.push(Embedded { body, context });
+                for literal in Self::template_literals(hir, template) {
+                    // A heredoc labelled as a template is one already; the element only adds its
+                    // variables. Any other string literal is one because the element renders it.
+                    if let Some(heredoc) = found.iter_mut().find(|known| {
+                        literal.start() <= TextSize::try_from(known.body.start).unwrap_or_default()
+                            && TextSize::try_from(known.body.end).unwrap_or_default()
+                                <= literal.end()
+                    }) {
+                        heredoc.context = context.clone();
+                    } else if let Some(body) = Self::quoted_body(text, hir, literal)
+                        && !found.iter().any(|known| known.body == body)
+                    {
+                        found.push(Embedded {
+                            body,
+                            context: context.clone(),
+                        });
+                    }
                 }
             }
         }
@@ -248,7 +256,7 @@ impl<'a> IndexView<'a> {
         hir: &FileHir,
         element: &phrost_index::InlineElement,
         entries: &[phrost_hir::ExprId],
-    ) -> Option<(phrost_model::TextRange, Option<RenderSite>)> {
+    ) -> Option<(phrost_hir::ExprId, Option<RenderSite>)> {
         let mut named = false;
         let mut template = None;
         let mut context = None;
@@ -267,7 +275,7 @@ impl<'a> IndexView<'a> {
                     named = matches!(value_data, ExprData::Literal { kind: LiteralKind::String, range, .. }
                         if Self::unquoted_literal(text, *range) == Some(&*element.type_value));
                 }
-                key if key == &*element.template_key => template = Some(value_data.range()),
+                key if key == &*element.template_key => template = Some(*value),
                 key if key == &*element.context_key => {
                     if let ExprData::ArrayLiteral { elements, range } = value_data {
                         let keys = hir
@@ -297,6 +305,107 @@ impl<'a> IndexView<'a> {
         named.then_some((template?, context))
     }
 
+    /// The string literals a template's value is written as, in this file: the literal itself, what
+    /// a local is assigned in the body it is read in, a property's default, and what a method of the
+    /// class returns. Each is the template's text, since the element renders whichever one it is.
+    fn template_literals(hir: &FileHir, value: phrost_hir::ExprId) -> Vec<phrost_model::TextRange> {
+        let literal = |expr: phrost_hir::ExprId| match hir.expr(expr) {
+            ExprData::Literal {
+                kind: LiteralKind::String,
+                range,
+                ..
+            } => Some(*range),
+            _ => None,
+        };
+        match hir.expr(value) {
+            ExprData::Variable { name, range } => {
+                let Some(body) = phrost_index::enclosing_body(hir, range.start()) else {
+                    return Vec::new();
+                };
+                hir.expressions()
+                    .filter_map(|(_, expr)| match expr {
+                        ExprData::Assign {
+                            operator: phrost_hir::body::AssignOp::Plain,
+                            target,
+                            value,
+                            ..
+                        } => match hir.expr(*target) {
+                            ExprData::Variable {
+                                name: assigned,
+                                range,
+                            } if assigned == name && body.contains_range(*range) => literal(*value),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect()
+            }
+            ExprData::PropertyAccess {
+                receiver,
+                name: Some(property),
+                range,
+                ..
+            } if Self::is_this(hir, *receiver) => {
+                let Some(member) = Self::own_member(hir, range.start(), property.as_str()) else {
+                    return Vec::new();
+                };
+                // The default is the one string the declaration writes after its name.
+                hir.string_literals()
+                    .find(|written| {
+                        written.start() >= member.name_range.end()
+                            && member.full_range.contains_range(*written)
+                    })
+                    .into_iter()
+                    .collect()
+            }
+            ExprData::MethodCall {
+                receiver,
+                name: Some(method),
+                range,
+                ..
+            } if Self::is_this(hir, *receiver) => {
+                let Some(body) = Self::own_member(hir, range.start(), method.as_str())
+                    .and_then(|member| member.body)
+                else {
+                    return Vec::new();
+                };
+                hir.stmt_list(hir.body(body).statements)
+                    .iter()
+                    .filter_map(|&statement| match hir.stmt(statement) {
+                        phrost_hir::body::StmtData::Return {
+                            value: Some(value), ..
+                        } => literal(*value),
+                        _ => None,
+                    })
+                    .collect()
+            }
+            // The value itself: a quoted string, or a heredoc the label already made a template.
+            written => vec![written.range()],
+        }
+    }
+
+    /// Whether `expr` is `$this`.
+    fn is_this(hir: &FileHir, expr: phrost_hir::ExprId) -> bool {
+        matches!(hir.expr(expr), ExprData::Variable { name, .. } if name.as_str() == "this")
+    }
+
+    /// The member named `name` of the class whose body `at` is in, declared in this file -- a
+    /// property by its name with or without the `$`.
+    fn own_member<'h>(
+        hir: &'h FileHir,
+        at: TextSize,
+        name: &str,
+    ) -> Option<&'h phrost_hir::MemberData> {
+        let (_, class) = hir
+            .classes()
+            .filter(|(_, class)| class.body_range.contains(at))
+            .min_by_key(|(_, class)| class.body_range.len())?;
+        hir.member_list(class.members)
+            .iter()
+            .map(|&member| hir.member(member))
+            .find(|member| member.name.as_str().trim_start_matches('$') == name)
+    }
+
     /// The text between the quotes of a string literal at `range`, when that text is the string's
     /// value: no escape, and in double quotes no interpolation. A template written with either is
     /// one Twig reads differently from the source, and offsets into it would not be the file's.
@@ -305,7 +414,10 @@ impl<'a> IndexView<'a> {
         hir: &FileHir,
         range: phrost_model::TextRange,
     ) -> Option<Range<usize>> {
-        hir.string_at(range.start())?;
+        // One literal, not an expression beginning and ending with one: `'a' . $b . 'c'`.
+        if hir.string_at(range.start()) != Some(range) {
+            return None;
+        }
         let written = text.get(usize::from(range.start())..usize::from(range.end()))?;
         let quote = written.chars().next()?;
         let inner = written
