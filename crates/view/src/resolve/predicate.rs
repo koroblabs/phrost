@@ -31,6 +31,7 @@ impl IndexView<'_> {
     /// answer. The three spellings each widen it, so none of them answers differently.
     pub(crate) fn kind_of_held(&self, hir: &FileHir, held: &Held) -> Option<BuiltinTy> {
         match held {
+            Held::ClassString(_) => Some(BuiltinTy::NonFalsyString.unrefined()),
             Held::Object(_) => Some(phrost_model::BuiltinTy::Object),
             Held::Builtin(builtin) => Some(builtin.unrefined()),
             Held::Class(_) => Some(BuiltinTy::Object),
@@ -317,6 +318,12 @@ impl IndexView<'_> {
             return SentinelReach::Impossible;
         }
         match held {
+            Held::ClassString(_) => self.held_reach_within(
+                hir,
+                &Held::Builtin(BuiltinTy::NonFalsyString),
+                sentinel,
+                bool_takes_false,
+            ),
             Held::Object(_) => self.held_reach_within(
                 hir,
                 &Held::Builtin(phrost_model::BuiltinTy::Object),
@@ -489,6 +496,7 @@ impl IndexView<'_> {
     /// reader wants completed; it is only the sentinel questions that have to see it as `mixed`.
     fn held_absorbs(&self, hir: &FileHir, held: &Held) -> bool {
         match held {
+            Held::ClassString(_) => false,
             Held::Object(_) => false,
             Held::Builtin(BuiltinTy::Mixed) => true,
             Held::Nullable(inner) => self.held_absorbs(hir, inner),

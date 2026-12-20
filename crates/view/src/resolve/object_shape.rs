@@ -18,6 +18,7 @@ impl IndexView<'_> {
         name: &str,
     ) -> Option<Held> {
         match held {
+            Held::ClassString(_) => None,
             Held::Object(fields) => fields
                 .iter()
                 .find(|(field, _)| field.as_str() == name)

@@ -506,9 +506,15 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
         PathRoot::ClassName(class) => format!("{}::class", class_target(hir, *class)),
         PathRoot::ObjectCast(value) => format!("(object) {}", render(hir, value)),
         PathRoot::Constant(name) => format!("const {}", hir.name_ref(*name).path),
-        PathRoot::Narrowed { of, class, .. } => {
+        PathRoot::Narrowed {
+            of, class, names, ..
+        } => {
             format!(
-                "instanceof {} {}",
+                "{} {} {}",
+                match names {
+                    true => "instanceof or names",
+                    false => "instanceof",
+                },
                 class_target(hir, *class),
                 render(hir, of)
             )

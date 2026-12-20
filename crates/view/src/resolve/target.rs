@@ -215,6 +215,13 @@ impl IndexView<'_> {
             // string names, and none of them can take the annotation away. So the subject is
             // followed at the guard's own position, where the guard does not reach.
             //
+            // `is_subclass_of($name, Shape::class)`, the one guard that *does* say which class a
+            // string names: what it leaves is read as a type, so a narrower class the string
+            // already named survives it.
+            (phrost_body::PathRoot::Narrowed { names: true, .. }, []) if !exactly => {
+                let held = self.resolve_path(offset, hir, path, depth)?;
+                self.class_named_by_held_class_string(offset, hir, &held)
+            }
             // `narrows` answers `None` for every root that is not a guard, which is what makes
             // this the last arm rather than one more shape to enumerate.
             (root, []) if root.narrows().is_some() => {
@@ -376,6 +383,20 @@ impl IndexView<'_> {
         held: &crate::resolve::Held,
     ) -> Option<Name> {
         match held {
+            crate::resolve::Held::ClassString(name) => Some(name.clone()),
+            // `is_subclass_of` on a value that may be either: a `::` reaches the same class
+            // through a name and through an instance of it, so one class answered by every operand
+            // is the class.
+            crate::resolve::Held::OneOf(operands) => {
+                let mut named = operands.iter().map(|operand| match operand {
+                    crate::resolve::Held::Class(name) => Some(name.clone()),
+                    other => self.class_named_by_held_class_string(offset, hir, other),
+                });
+                let first = named.next()??;
+                named
+                    .all(|one| one.as_ref() == Some(&first))
+                    .then_some(first)
+            }
             crate::resolve::Held::Written(id) => self.class_named_by_class_string(offset, hir, *id),
             crate::resolve::Held::Nullable(inner) => {
                 self.class_named_by_held_class_string(offset, hir, inner)
@@ -425,6 +446,7 @@ impl IndexView<'_> {
         use crate::resolve::Held;
         match held {
             Held::Nullable(inner) => self.classes_a_class_string_names(offset, hir, inner),
+            Held::ClassString(name) => Some(vec![name.clone()]),
             Held::OneOf(operands) => {
                 let mut named = Vec::new();
                 for operand in operands.iter() {

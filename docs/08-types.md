@@ -6263,3 +6263,28 @@ entry to `string` and reported the Finder. Measured with the check on: Symfony 7
 reference project's two in a scratch script gone, no other finding moved on six corpora. Flags held
 in a variable settle nothing, since no type here carries an integer's value, and the template's
 bound answers as before.
+
+## A class test that admits a name proved nothing, and it is the test written to check a name
+
+`is_subclass_of($x, Foo::class)` accepts a class name unless told `false`, and `is_a` does when told
+`true`. Reading either as `instanceof` reported three correct lines on the reference project, so the
+fix at the time was to make a test that admits a name prove nothing at all -- which threw away what
+it is mostly written for.
+`$target = $type->getName(); if (is_subclass_of($target, \BackedEnum::class)) { $target::tryFrom($v) }`
+reached no class, and neither did WordPress's `$className::operationsHandler()` behind the same
+guard, which then read as an undefined method on the interface the declaration named.
+
+The claim is now marked `names` (`Proved::Class` and `PathRoot::Narrowed`), and the view, which
+knows the type, decides operand by operand: a string becomes `Held::ClassString` -- a built
+`class-string<Foo>`, since the type table is closed while reading -- an object becomes a `Foo` as an
+`instanceof` would leave it, `mixed` becomes both, and any other kind is gone because the test is
+false for it. A string already naming a subclass keeps the narrower class. PHPStan's dump, for all
+seven shapes, is the oracle. The negative still proves nothing where a name is admitted: a string
+naming some other class was never ruled in or out by the class.
+
+Measured, six projects: two WordPress `undefined-method` and Symfony's and Laravel's `?string` into
+a parameter after the guard gone; one Laravel `possibly-null-argument` appeared and is true --
+`new $table` now reaches the `Model` the guard named, whose `getConnectionName()` is `?string`. And
+one stub defect surfaced the moment the guard started naming the class: the prelude's
+`RedisArray::__construct(string $name, ?array $hosts, ...)` is no phpredis release's signature,
+corrected to `string|array $name_or_hosts`, which also took four Symfony test findings with it.

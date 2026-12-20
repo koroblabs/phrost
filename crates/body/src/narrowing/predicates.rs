@@ -357,8 +357,10 @@ impl Answer {
 ///   `is_subclass_of($className, Foo::class)` is the ordinary way to check a `class-string` before
 ///   `$className::make()`, and reading it as "this value is a `Foo`" reports three correct lines on
 ///   one real checkout. The rule is the same for both and the default is not: a string is admitted
-///   unless a literal `false` is written at the third position, and where one may arrive this proves
-///   nothing about the value.
+///   unless a literal `false` is written at the third position. Where one may arrive the claim is
+///   marked `names` -- an instance, or a `class-string` of the class -- and the type decides which
+///   of its operands is which; the negative then proves nothing, since a string naming something
+///   else was never ruled in or out by the class.
 /// - **`is_subclass_of` being false.** It is false for `Foo` itself, so the negative rules nothing
 ///   out: `!is_subclass_of($x, Foo::class)` leaves `Foo` and everything unrelated at once.
 /// - **A class named by anything but `::class`.** `is_a($x, $className)` and `is_a($x, 'Foo')` name
@@ -386,9 +388,6 @@ pub(crate) fn class_test(
         [value, class, allow] => (value, class, !written_false(hir, *allow)),
         _ => return None,
     };
-    if allows_a_string {
-        return None;
-    }
     let tested = positional_argument(hir, *value)?;
     if !subject.wrote(hir, tested) {
         return None;
@@ -407,8 +406,15 @@ pub(crate) fn class_test(
         return None;
     }
     match (positive, subclass_only) {
-        (true, _) => Some(Proved::Class { of, class: *target }),
+        (true, _) => Some(Proved::Class {
+            of,
+            class: *target,
+            names: allows_a_string,
+        }),
         (false, true) => None,
+        // Not an instance -- but a class name may still have been one of its subclasses, and a
+        // type that held both kinds keeps the string.
+        (false, false) if allows_a_string => None,
         (false, false) => Some(Proved::NotClass {
             of,
             class: *target,
@@ -450,7 +456,11 @@ pub(crate) fn exact_class_comparison(
     let of = path_of(hir, value)?;
     Some(move |positive: bool| {
         Some(match positive == holds_when {
-            true => Proved::Class { of, class },
+            true => Proved::Class {
+                of,
+                class,
+                names: false,
+            },
             false => Proved::NotClass {
                 of,
                 class,

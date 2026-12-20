@@ -270,6 +270,7 @@ impl<'a> IndexView<'a> {
     pub fn member_class(&self, class_fqn: &str, kind: MemberKind, name: &str) -> Option<Name> {
         let held = self.member_held(class_fqn, kind, name)?;
         match &held {
+            Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Stored { ty, scope } => self.class_of_stored(*ty, scope.as_ref()),
             Held::Class(name) | Held::Applied { class: name, .. } => Some(name.clone()),

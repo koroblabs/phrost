@@ -994,7 +994,7 @@ class RedisException extends Exception {}
 
 class RedisArray
 {
-    public function __construct(string $name, ?array $hosts = null, ?array $options = null) {}
+    public function __construct(string|array $name_or_hosts, #[\SensitiveParameter] ?array $options = null) {}
 
     public function __call(string $name, array $argv): mixed {}
 

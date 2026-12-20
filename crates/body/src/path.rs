@@ -822,10 +822,14 @@ pub enum PathRoot {
     /// With the value it is about, because the guard is not the whole answer. A declaration that
     /// named something the class has no relation to still holds -- `assert($mock instanceof Payment)`
     /// on a `MockInterface` leaves a value that is both -- so the reader asks what it was before.
+    ///
+    /// `names` where the guard admitted a class name too, so a string the value held is now a
+    /// `class-string` of the class -- see [`crate::narrowing`]'s `class_test`.
     Narrowed {
         of: Box<ValuePath>,
         at: phrost_model::TextSize,
         class: ClassTarget,
+        names: bool,
     },
 }
 

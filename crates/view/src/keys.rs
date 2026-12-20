@@ -58,6 +58,7 @@ impl IndexView<'_> {
         held: &Held,
     ) -> Vec<ShapeKey> {
         match held {
+            Held::ClassString(_) => Vec::new(),
             Held::Object(_) => Vec::new(),
             // Indexing a `?array{...}` is what the author meant even though PHP would warn about
             // it; the keys are the same either way.

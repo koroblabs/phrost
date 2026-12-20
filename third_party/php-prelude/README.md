@@ -493,6 +493,14 @@ like a stub that does not work, and only a sentence can say which.
   docblock and declared the constructor as throwing itself. A docblock is exactly where somebody
   demonstrates a tag, which is what `Lowerer::doc_is_ignored` already records for `@ignore`.
 
+- `redis.php`, `RedisArray::__construct`: **corrected** to phpredis's own
+  [`redis_array.stub.php`](https://github.com/phpredis/phpredis/blob/develop/redis_array.stub.php),
+  `string|array $name_or_hosts, ?array $options = null`. The set had a three-parameter
+  `string $name, ?array $hosts, ?array $options` that no phpredis release declares, so Symfony's
+  `RedisTrait` -- `new $class($hosts, $params)` once `is_a($class, \RedisArray::class, true)` holds
+  -- read as passing an array where a string was expected. Found the moment that guard started
+  naming the class. Worth reporting upstream.
+
 - `redis.php`, `RedisCluster`: **added**, which is the one edit here that supplies a declaration
   rather than correcting one. The file declares `Redis`, `RedisException`, `RedisArray` and
   `RedisSentinel` and not the cluster client, and `RedisCluster` is named in type hints by anything

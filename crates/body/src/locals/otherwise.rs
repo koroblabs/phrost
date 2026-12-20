@@ -415,7 +415,13 @@ impl Scope {
                 kind: phrost_model::BuiltinTy::Null,
                 settled: true,
             },
-            crate::narrowing::Proved::Class { class, .. } => Otherwise::OfClass(class),
+            crate::narrowing::Proved::Class {
+                class,
+                names: false,
+                ..
+            } => Otherwise::OfClass(class),
+            // An instance or a class name, and which one the path around held is the type's to say.
+            crate::narrowing::Proved::Class { names: true, .. } => Otherwise::Unproved,
             crate::narrowing::Proved::NotClass {
                 class,
                 exactly: false,

@@ -512,6 +512,9 @@ impl IndexView<'_> {
         naming: Naming,
     ) -> Option<String> {
         match held {
+            Held::ClassString(name) => {
+                Some(format!("class-string<{}>", naming.write(name.as_str())))
+            }
             Held::Class(name) => Some(naming.write(name.as_str())),
             // As a docblock writes it, which is where the arguments were written.
             Held::Applied { class, arguments } => Some(format!(

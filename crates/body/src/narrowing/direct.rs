@@ -50,7 +50,11 @@ pub(crate) fn proved_directly(
             .wrote(hir, *value)
             .then(|| path_of(hir, *value))
             .flatten()
-            .map(|of| Proved::Class { of, class: *class }),
+            .map(|of| Proved::Class {
+                of,
+                class: *class,
+                names: false,
+            }),
         // `$x instanceof T` being false names no class of its own -- but it says which of the
         // alternatives the value is not, and where the declaration listed them that leaves one.
         ExprData::Instanceof { value, class, .. } => subject

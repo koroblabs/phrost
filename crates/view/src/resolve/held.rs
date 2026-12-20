@@ -113,6 +113,12 @@ pub(crate) enum Held {
     /// [`phrost_body::PathStep::Invoked`] answers here exactly as it does for a bare `callable` --
     /// no class, no element, never null.
     Callable(Box<Callable>),
+    /// The name of a class or of one of its subclasses: a `class-string<T>` a guard proved rather than
+    /// one a declaration wrote. What `is_subclass_of($name, Shape::class)` leaves of a `string`.
+    ///
+    /// Built for [`Self::OneOf`]'s reason -- the type table is closed while reading, and the class
+    /// may be one this file declares. A string in every respect but the class it names.
+    ClassString(Name),
     /// A value that is one of those, or null. What a `$c ? f() : null` holds.
     ///
     /// A wrapper rather than a flag, because the null is the only thing it adds: everything asked of

@@ -215,7 +215,15 @@ pub(crate) enum Proved {
     ///
     /// Carries the path, because what the guard proves is not the whole of what the value is: a
     /// declaration that named something unrelated still holds, and the value is then both.
-    Class { of: ValuePath, class: ClassTarget },
+    ///
+    /// `names` where the test admits a class name as well as an instance -- `is_subclass_of`, and
+    /// `is_a` told `true` -- so the value is an instance of the class or a `class-string` of it, and
+    /// which of the two is the type's to say.
+    Class {
+        of: ValuePath,
+        class: ClassTarget,
+        names: bool,
+    },
     /// `if ($x)`, `if ($x !== null)`, `isset($x)`. Whatever the value was, it is not null.
     ///
     /// Carries the path because resolving it means asking about that value again, from before the
@@ -657,7 +665,7 @@ impl Proved {
     /// `if (!$a) return; elseif (!$a->isX()) return;` asks `isX`'s tag about a non-null `$a`.
     pub(crate) fn about(self, of: ValuePath) -> Self {
         match self {
-            Self::Class { class, .. } => Self::Class { of, class },
+            Self::Class { class, names, .. } => Self::Class { of, class, names },
             Self::Unchanged { .. } => Self::Unchanged { of },
             Self::NotClass { class, exactly, .. } => Self::NotClass { of, class, exactly },
             Self::OneOfClasses { classes, .. } => Self::OneOfClasses { of, classes },
@@ -767,10 +775,11 @@ impl Proved {
     /// a guard does not reach its own position.
     pub(crate) fn root(self, at: TextSize) -> PathRoot {
         match self {
-            Self::Class { of, class } => PathRoot::Narrowed {
+            Self::Class { of, class, names } => PathRoot::Narrowed {
                 of: Box::new(of),
                 at,
                 class,
+                names,
             },
             Self::NotNull { of, refused } => PathRoot::NotNull {
                 of: Box::new(of),

@@ -139,6 +139,7 @@ impl IndexView<'_> {
     /// difference matters, because `$word[0]` is a string and everything else's element is not.
     fn holds_a_string(&self, hir: &FileHir, held: &Held) -> bool {
         match held {
+            Held::ClassString(_) => true,
             Held::Object(_) => false,
             // What the string holds is no matter: a character of it is a string either way.
             Held::Builtin(builtin) if builtin.is_string() => true,
@@ -208,6 +209,7 @@ impl IndexView<'_> {
             return Some(Self::one_of(values));
         }
         match held {
+            Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Nullable(inner) => self.every_shape_value(offset, hir, inner),
             Held::Record(fields) => (!fields.is_empty())
@@ -331,6 +333,9 @@ impl IndexView<'_> {
         }
 
         match held {
+            Held::ClassString(_) => {
+                self.keyed_of_held(offset, hir, &Held::Builtin(BuiltinTy::NonFalsyString), key)
+            }
             Held::Object(_) => None,
             Held::Nullable(inner) => self.keyed_of_held(offset, hir, inner, key),
             // Exactly as a stored shape answers, and a miss stays a miss for the same reason:

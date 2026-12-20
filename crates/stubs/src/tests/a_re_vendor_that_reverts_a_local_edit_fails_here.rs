@@ -107,6 +107,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         pcre.php +60 -4
         pdo.php +244 -0
         phar.php +680 -0
+        redis.php +1 -1
         reflection.php +971 -3
         session.php +191 -0
         simple-xml.php +172 -0
@@ -121,7 +122,7 @@ fn the_local_delta_is_the_one_that_was_recorded() {
         zlib.php +138 -0
         swoole.php is in upstream and not in the vendored set
 
-        29 files differ, 9779 lines ours
+        30 files differ, 9780 lines ours
     "#]]
     .assert_eq(&rendered);
 }

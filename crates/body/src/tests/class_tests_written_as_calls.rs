@@ -96,9 +96,10 @@ class Repo
     );
 }
 
-/// `is_a($name, Foo::class, true)` accepts a class *name*, so what it proves is about a string.
+/// `is_a($name, Foo::class, true)` accepts a class *name*, so what it proves is that the value is an
+/// instance or names the class -- and which of the two is the type's to say, not the body's.
 #[test]
-fn a_third_argument_makes_the_subject_a_name_and_is_refused() {
+fn a_third_argument_makes_the_subject_an_instance_or_a_name() {
     check(
         r#"<?php
 class Base {}
@@ -113,7 +114,7 @@ class Repo
 }
 "#,
         "value",
-        expect!["object"],
+        expect!["instanceof or names Base $value"],
     );
 }
 
@@ -140,9 +141,10 @@ class Repo
 
 /// `is_subclass_of` admits a class name unless told otherwise, and checking a `class-string` before
 /// `$className::make()` is what it is mostly written for. Three correct lines on one real checkout
-/// were reported by reading this as a claim about the value.
+/// were reported by reading this as "the value is a `Foo`", so the claim is marked as one that may
+/// be about a name: the view makes a string operand a `class-string<Foo>`.
 #[test]
-fn is_subclass_of_says_nothing_about_a_value_that_may_be_a_class_name() {
+fn is_subclass_of_says_an_instance_or_a_name() {
     check(
         r#"<?php
 class Base {}
@@ -157,6 +159,6 @@ class Repo
 }
 "#,
         "value",
-        expect!["object"],
+        expect!["instanceof or names Base $value"],
     );
 }

@@ -282,12 +282,22 @@ impl IndexView<'_> {
             // two are not alternatives: `assert($mock instanceof Payment)` on a value the signature
             // typed as `MockInterface` leaves something that answers to both, and replacing the
             // interface would take away every method the mock framework put there.
-            PathRoot::Narrowed { of, at, class } => {
+            PathRoot::Narrowed {
+                of,
+                at,
+                class,
+                names,
+            } => {
                 let named = self.class_of_target(offset, hir, *class)?;
-                match self.resolve_path(*at, hir, of, budget.checked_sub(1)?) {
-                    Some(held) => self.also_of_class(offset, hir, held, &named),
+                let before = self.resolve_path(*at, hir, of, budget.checked_sub(1)?);
+                match (before, names) {
+                    (Some(held), false) => self.also_of_class(offset, hir, held, &named),
                     // Nothing said what it was before, so the guard is the whole answer.
-                    None => Held::Class(named),
+                    (None, false) => Held::Class(named),
+                    (Some(held), true) => self.instance_or_name(offset, hir, held, named),
+                    (None, true) => {
+                        Self::one_of(vec![Held::ClassString(named.clone()), Held::Class(named)])
+                    }
                 }
             }
             // A closure literal. What it gives back is read here rather than at the invocation,
@@ -1143,5 +1153,67 @@ fn root_alone(path: &phrost_body::ValuePath) -> phrost_body::ValuePath {
         root: path.root.clone(),
         steps: Vec::new(),
         may_be_absent: false,
+    }
+}
+
+impl IndexView<'_> {
+    /// What `is_subclass_of($x, Foo::class)` leaves of a value it may have read as a class name:
+    /// each operand that is a string now names `Foo` or a subclass, each object is a `Foo` as an
+    /// `instanceof` would say, and `mixed` may be either. Any other kind -- an `int`, an array --
+    /// makes the test false, so it is gone. PHPStan's reading, operand for operand.
+    fn instance_or_name(
+        &self,
+        offset: TextSize,
+        hir: &FileHir,
+        held: Held,
+        named: phrost_model::Name,
+    ) -> Held {
+        let operands = match self.union_operands(offset, hir, &held) {
+            Some(operands) => operands.into_iter().map(|operand| operand.held).collect(),
+            None => vec![held.clone()],
+        };
+        let mut kept = Vec::new();
+        let mut objects = Vec::new();
+        for operand in operands {
+            match self.kind_of_held(hir, &operand) {
+                // A string already naming a subclass keeps the narrower claim.
+                Some(BuiltinTy::String) => kept.push(
+                    match self.class_named_by_held_class_string(offset, hir, &operand) {
+                        Some(below)
+                            if below.as_str().eq_ignore_ascii_case(named.as_str())
+                                || self.descends_from(
+                                    below.as_str(),
+                                    named.as_str(),
+                                    crate::resolve::HIERARCHY_DEPTH,
+                                ) =>
+                        {
+                            operand
+                        }
+                        _ => Held::ClassString(named.clone()),
+                    },
+                ),
+                Some(BuiltinTy::Mixed) => {
+                    kept.push(Held::ClassString(named.clone()));
+                    kept.push(Held::Class(named.clone()));
+                }
+                Some(BuiltinTy::Object) | None => objects.push(operand),
+                Some(_) => {}
+            }
+        }
+        if !objects.is_empty() {
+            kept.push(self.also_of_class(offset, hir, Self::one_of(objects), &named));
+        }
+        let mut distinct: Vec<Held> = Vec::new();
+        for one in kept {
+            if !distinct.contains(&one) {
+                distinct.push(one);
+            }
+        }
+        match distinct.is_empty() {
+            // Nothing the value could be passes the test, so the branch is not reached; what the
+            // guard names is still the least surprising answer inside it.
+            true => self.also_of_class(offset, hir, held, &named),
+            false => Self::one_of(distinct),
+        }
     }
 }

@@ -80,6 +80,7 @@ impl IndexView<'_> {
         }
 
         match held {
+            Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Class(fqn) => self.iterated_element(fqn.as_str()),
             // A bare builtin says nothing, and it names no class to ask.
@@ -238,6 +239,7 @@ impl IndexView<'_> {
         held: &Held,
     ) -> Option<Held> {
         match held {
+            Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Nullable(inner) => self.iteration_key_of_held(offset, hir, inner),
             Held::ListOf(_) => Some(Held::Builtin(BuiltinTy::Int)),
