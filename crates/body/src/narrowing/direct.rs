@@ -253,6 +253,11 @@ pub(crate) fn proved_directly(
             {
                 return Some(proved);
             }
+            if !carries
+                && let Some(proved) = kept_or_rebound(hir, condition, subject, *operator, flags)
+            {
+                return Some(proved);
+            }
 
             // An assignment to the subject on the right rebinds it, so whatever the left proved is
             // about the value it held *before* and does not carry across:

@@ -257,6 +257,9 @@ pub(crate) enum Proved {
     /// resolves each operand's own narrowing and unions the answers. Both are right and they are
     /// not the same reading -- see `OneOfClasses` for why several `instanceof` need the first.
     EitherOf(Vec<Proved>),
+    /// The value as it was where the guard was written, nothing proved about it: one operand of an
+    /// [`Self::EitherOf`] whose path left the value alone -- see [`kept_or_rebound`].
+    Unchanged { of: ValuePath },
     /// `if (is_string($x))` and the rest of PHP's type predicates.
     Kind {
         of: ValuePath,
@@ -438,6 +441,7 @@ impl Proved {
             | Self::NotIdenticalTo { of, .. }
             | Self::SlotIs { of, .. }
             | Self::LooselyEqualTo { of, .. }
+            | Self::Unchanged { of }
             | Self::AssertedArgument { of, .. } => swap(of),
         }
     }
@@ -622,6 +626,7 @@ impl Proved {
             | Self::SlotIs { of, .. }
             | Self::LooselyEqualTo { of, .. }
             | Self::SentinelsRefusedBy { of, .. }
+            | Self::Unchanged { of }
             | Self::AssertedArgument { of, .. }
             | Self::AssertedMember { of, .. } => Some(of),
             Self::Asserted { receiver, .. } => Some(receiver),
@@ -642,6 +647,7 @@ impl Proved {
     pub(crate) fn about(self, of: ValuePath) -> Self {
         match self {
             Self::Class { class, .. } => Self::Class { of, class },
+            Self::Unchanged { .. } => Self::Unchanged { of },
             Self::NotClass { class, exactly, .. } => Self::NotClass { of, class, exactly },
             Self::OneOfClasses { classes, .. } => Self::OneOfClasses { of, classes },
             // Each operand re-anchored, because the disjunction is about whatever the other claim
@@ -793,10 +799,18 @@ impl Proved {
                 operands: operands
                     .into_iter()
                     .map(|proved| crate::path::OperandSite {
-                        value: ValuePath::of(proved.root(at)),
+                        value: match proved {
+                            Self::Unchanged { of } => of,
+                            proved => ValuePath::of(proved.root(at)),
+                        },
                         at,
                     })
                     .collect(),
+                unless: crate::path::Unless::Nothing,
+            },
+            // Only ever an operand of the one above; alone, the value read where it was written.
+            Self::Unchanged { of } => PathRoot::EitherOf {
+                operands: vec![crate::path::OperandSite { value: of, at }],
                 unless: crate::path::Unless::Nothing,
             },
             Self::Kind {
@@ -1009,6 +1023,75 @@ pub(crate) fn either_of_claims(
         return None;
     }
     Some(Proved::EitherOf(claims))
+}
+
+/// A disjunction whose last operand rebinds the subject: `if ($r->passthru || $r =
+/// self::inner($r))`.
+///
+/// Neither operand proves anything on its own, so [`either_of_claims`] declines -- and yet the
+/// branch knows exactly what the value is. Either an operand before the assignment held, and the
+/// value is what it was (or what that operand proved of it), or every one of them failed, the
+/// assignment ran, and it is what the assignment's truth proves of what it wrote. Symfony's
+/// `AsyncResponse` writes this to fall back to an inner response, and the `?self` it assigned was
+/// reported as a possible null in the branch that only runs when it is not.
+///
+/// The same at the other polarity: `!A && !($r = ...)` failing, past a guard that leaves.
+///
+/// Only the last operand may write, and the ones before it may not: past a write the value is what
+/// the write made of it, and an operand after one would be a claim about that, not about the value
+/// the guard was written over.
+pub(crate) fn kept_or_rebound(
+    hir: &FileHir,
+    condition: ExprId,
+    subject: Subject<'_>,
+    joined_by: LogicalOp,
+    flags: Flags,
+) -> Option<Proved> {
+    let negated = matches!(joined_by, LogicalOp::And);
+    let mut leaves = Vec::new();
+    leaves_of(hir, condition, joined_by, &mut leaves);
+    let (last, before) = leaves.split_last()?;
+    if before.is_empty() || before.iter().any(|leaf| rebinds(hir, *leaf, subject)) {
+        return None;
+    }
+    // Under its `!` too, which is how the same fallback is written as a guard that leaves:
+    // `if (!$r->passthru && !$r = self::inner($r)) { return; }`.
+    let mut written = *last;
+    while let ExprData::Not { value, .. } = hir.expr(written) {
+        written = *value;
+    }
+    let ExprData::Assign { target, .. } = hir.expr(written) else {
+        return None;
+    };
+    if !subject.is(hir, *target) {
+        return None;
+    }
+    let of = path_of(hir, *target)?;
+    let mut claims: Vec<Proved> = before
+        .iter()
+        .map(|leaf| {
+            proved_about(hir, *leaf, subject, !negated, flags)
+                .unwrap_or_else(|| Proved::Unchanged { of: of.clone() })
+        })
+        .collect();
+    claims.push(proved_about(hir, *last, subject, !negated, flags)?);
+    Some(Proved::EitherOf(claims))
+}
+
+/// The operands of a tree joined by one operator, in written order.
+fn leaves_of(hir: &FileHir, condition: ExprId, joined_by: LogicalOp, out: &mut Vec<ExprId>) {
+    match hir.expr(condition) {
+        ExprData::Logical {
+            operator,
+            left,
+            right,
+            ..
+        } if *operator == joined_by => {
+            leaves_of(hir, *left, joined_by, out);
+            leaves_of(hir, *right, joined_by, out);
+        }
+        _ => out.push(condition),
+    }
 }
 
 /// Walks the operator's own tree, asking each leaf what it proves about `subject`.

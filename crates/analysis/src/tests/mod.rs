@@ -55,6 +55,7 @@ mod a_docblock_the_framework_publishes;
 mod a_documented_callbacks_parameter;
 mod a_documented_property_its_parent_documents_otherwise;
 mod a_double_typed_as_its_class_and_a_shape;
+mod a_fallback_assigned_in_a_disjunction;
 mod a_false_argument;
 mod a_false_receiver;
 mod a_false_returned;
