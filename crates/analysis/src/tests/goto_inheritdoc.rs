@@ -175,3 +175,76 @@ class ChildService extends BaseService
         "#]],
     );
 }
+
+/// An ancestor that itself only writes the tag is passed over, to the one whose words these are --
+/// and so is one with no docblock at all, which inherits as well.
+#[test]
+fn goto_on_the_inheritdoc_tag_passes_ancestors_that_only_pass_it_on() {
+    check(
+        r#"
+//- /src/MeterInterface.php
+<?php
+namespace App;
+
+interface MeterInterface
+{
+    /**
+     * Reads the current value, in the meter's own unit.
+     */
+    public function read(): float;
+}
+
+//- /src/BaseMeter.php
+<?php
+namespace App;
+
+abstract class BaseMeter implements MeterInterface
+{
+    /**
+     * {@inheritdoc}
+     */
+    public function read(): float { return 0.0; }
+}
+
+//- /src/CachedMeter.php
+<?php
+namespace App;
+
+class CachedMeter extends BaseMeter
+{
+    public function read(): float { return 1.0; }
+}
+
+//- /src/GasMeter.php
+<?php
+namespace App;
+
+class GasMeter extends CachedMeter
+{
+    /**
+     * {\@inherit@tag@doc}
+     */
+    public function read(): float { return 2.0; }
+}
+"#,
+        &[
+            Query::goto("the tag", "tag"),
+            Query::hover("and the card says whose words they are", "tag"),
+        ],
+        expect![[r#"
+            the tag
+            - method App\MeterInterface::read @ src/MeterInterface.php 9:21-9:25 (full 9:5-9:35)
+            and the card says whose words they are
+            - note: inherited from MeterInterface::read
+            - code: <?php
+            namespace App;
+
+            interface MeterInterface
+            {
+                public function read(): float
+            }
+            - ---
+            - doc: Reads the current value, in the meter's own unit.
+        "#]],
+    );
+}

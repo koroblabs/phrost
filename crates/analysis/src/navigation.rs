@@ -274,9 +274,34 @@ pub(crate) fn inheritdoc_location(
     let (tag, comment_end) = inheritdoc_tag_at(text, offset)?;
     let (owner, member) = documented_member_after(view, text, comment_end)?;
     let kind = member_kind_of(member.kind)?;
-    let above = view.overridden_member(owner.as_str(), kind, member.name.as_ref())?;
+    let mut above = view.overridden_member(owner.as_str(), kind, member.name.as_ref())?;
+    // On past every ancestor that only passes the tag on, to the one whose words these are: a
+    // Drupal implementation borrowing from a base class that itself writes `{@inheritdoc}` was sent
+    // to the base class, which says nothing, and the reader had to ask again from there. And past an
+    // ancestor with no docblock at all, which PHPDoc reads as inheriting too -- unless nothing is
+    // above it, where it is the last place the chain reaches.
+    for _ in 0..INHERIT_LIMIT {
+        let says_something = view
+            .documentation(&above)
+            .map(|raw| crate::docblock::Docblock::parse(&raw))
+            .is_some_and(|doc| !doc.only_inherits());
+        if says_something {
+            break;
+        }
+        let Some(container) = above.container.as_ref() else {
+            break;
+        };
+        let Some(next) = view.overridden_member(container.as_str(), kind, above.fqn.as_str())
+        else {
+            break;
+        };
+        above = next;
+    }
     Some((tag, above))
 }
+
+/// How far the tag is followed up a hierarchy, which is hover's bound and for hover's reason.
+const INHERIT_LIMIT: u8 = 8;
 
 /// The tag PHPDoc uses to mean "the description above applies here too", matched the same way
 /// `crate::docblock` matches it: case-insensitively, in both spellings.

@@ -272,6 +272,19 @@ impl Docblock {
         self.prose.to_ascii_lowercase().contains(INHERIT_DOC)
     }
 
+    /// Whether the docblock says nothing of its own: no tag, and no prose but `{@inheritdoc}`.
+    ///
+    /// Empty counts, for the reason PHPDoc gives -- a member documented by nothing inherits too.
+    pub(crate) fn only_inherits(&self) -> bool {
+        self.tags.is_empty()
+            && self
+                .prose
+                .to_ascii_lowercase()
+                .replace(INHERIT_DOC, "")
+                .trim()
+                .is_empty()
+    }
+
     /// Replaces every `{@inheritdoc}` with `inherited`, and takes the ancestor's tags when this
     /// docblock has none of its own.
     ///
