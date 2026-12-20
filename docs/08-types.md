@@ -5876,3 +5876,14 @@ everything else unchanged.
   stronger than the code. Laravel +12, every one true by declared types (`?Request` on
   `TestResponse::$baseRequest`, `string|null` into `useCache`, `tmpfile()`'s `false`); the other
   five corpora and both applications unchanged.
+
+- **A method's own template was refused in its body, where a class's fell to its bound.**
+  `@template THull of Hull` + `@param THull $given` left `$given` untyped inside the method, and
+  `$this->build($kind)` -- `$kind` a `class-string<THull>` of the caller's own template -- gave the
+  callee's `@return THull` nothing to bind, so Laravel's `HasRelationships` read every
+  `$instance = $this->newRelatedInstance($related)` as nothing. A parameter or a return that is the
+  template itself, bare or beside a `null`, now lowers as the template's bound when the bound is
+  made only of classes; the contract still answers first wherever the call names its class. A scalar
+  bound stays refused for the reason the conditional-return note gives -- `K of array-key` is wider
+  than every real key and was reported where a narrower one was wanted. Laravel +33 resolved
+  accesses; no finding moved on any corpus or application.

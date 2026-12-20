@@ -377,10 +377,20 @@ impl Lowerer<'_, '_> {
                 //
                 // A return only. A refused `@param-out` leaves the variable what it was, which for
                 // `usort($rows, ...)` is the `Row[]` it went in as; erased, it came back `list<mixed>`.
+                //
+                // And a parameter or a return that is the template itself, bounded by a class: what
+                // the body is handed is at least that class whatever the call -- PHPStan reads
+                // `@template T of Model` + `@param T $model` as a `Model` inside the body -- and a
+                // call the contract cannot settle returns at least that much too. A class bound
+                // only: `K of array-key` read as the bound is wider than every real key, and was
+                // reported where a narrower one was wanted.
                 return match tag {
-                    DocTag::Return => contract::as_conditional(found).and_then(|_| {
+                    DocTag::Return if contract::as_conditional(found).is_some() => {
                         self.with_templates_erased(&document, found, base, text, aliases)
-                    }),
+                    }
+                    DocTag::Return | DocTag::Param(_) => {
+                        self.its_class_bound(&document, &templates, found, base, text, aliases)
+                    }
                     _ => None,
                 };
             }
@@ -390,6 +400,60 @@ impl Lowerer<'_, '_> {
             });
         }
         None
+    }
+
+    /// The class bound of the template `found` is, written bare or beside a `null`: `T`, `?T`,
+    /// `T|null`. `None` for anything else, for a template with no bound, and for a bound that is not
+    /// made only of classes or names another template.
+    fn its_class_bound(
+        &mut self,
+        document: &mago_phpdoc_syntax::cst::Document<'_>,
+        templates: &[std::borrow::Cow<'_, str>],
+        found: &Type<'_>,
+        base: phrost_model::TextSize,
+        text: &str,
+        aliases: &TypeAliasTable,
+    ) -> Option<TypeRefId> {
+        let (inner, nullable) = match found {
+            Type::Nullable(nullable) => (nullable.inner, true),
+            Type::Union(union) => {
+                let is_null = |ty: &Type<'_>| slice(text, ty.span()).eq_ignore_ascii_case("null");
+                match (is_null(union.left), is_null(union.right)) {
+                    (true, false) => (union.right, true),
+                    (false, true) => (union.left, true),
+                    _ => return None,
+                }
+            }
+            other => (other, false),
+        };
+        let name = slice(text, inner.span());
+        let bound = document.elements.iter().find_map(|element| match element {
+            Element::Tag(entry) => match &entry.value {
+                TagValue::Template(value) if value.name.value == name.as_bytes() => value.bound,
+                _ => None,
+            },
+            Element::Text(_) | Element::Code(_) => None,
+        })?;
+        if template::names_a_template(slice(text, bound.r#type.span()), templates) {
+            return None;
+        }
+        let lowered = self.lower_doc_type(bound.r#type, base, text, aliases)?;
+        let classes_only = match self.builder.type_ref(lowered) {
+            TypeRefData::Named(_) => true,
+            TypeRefData::Union(operands) | TypeRefData::Intersection(operands) => self
+                .builder
+                .type_ref_list(*operands)
+                .iter()
+                .all(|&operand| matches!(self.builder.type_ref(operand), TypeRefData::Named(_))),
+            _ => false,
+        };
+        if !classes_only {
+            return None;
+        }
+        Some(match nullable {
+            true => self.builder.add_type_ref(TypeRefData::Nullable(lowered)),
+            false => lowered,
+        })
     }
 
     /// A docblock type lowered with each of the declaration's own templates standing for `mixed`,
