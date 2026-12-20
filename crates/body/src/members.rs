@@ -118,18 +118,20 @@ pub fn string_literal_at(hir: &FileHir, offset: TextSize) -> bool {
 /// A method *call* inside one of these is not covered, and PHP agrees: the call is evaluated, so
 /// `$a->b() ?? $c` on a null `$a` is a fatal error like anywhere else. The caller applies that rule,
 /// because only it knows which kind of member the site named.
-pub fn null_suppressed_ranges(hir: &FileHir) -> Vec<phrost_model::TextRange> {
-    let mut ranges = Vec::new();
-
-    Scope::visit_every_expression(hir, &mut |hir, expr| match hir.expr(expr) {
-        ExprData::NullTest { value, kind, .. } if kind.reads_through_null() => {
-            ranges.push(hir.expr(*value).range());
-        }
-        ExprData::Coalesce { left, .. } => ranges.push(hir.expr(*left).range()),
-        _ => {}
-    });
-
-    ranges
+///
+/// Derived once per revision of the file: four whole-file checks ask, each for every site.
+pub fn null_suppressed_ranges(hir: &FileHir) -> &[phrost_model::TextRange] {
+    hir.derived(phrost_hir::Derived::NullSuppressed, |hir| {
+        let mut ranges = Vec::new();
+        Scope::visit_every_expression(hir, &mut |hir, expr| match hir.expr(expr) {
+            ExprData::NullTest { value, kind, .. } if kind.reads_through_null() => {
+                ranges.push(hir.expr(*value).range());
+            }
+            ExprData::Coalesce { left, .. } => ranges.push(hir.expr(*left).range()),
+            _ => {}
+        });
+        ranges
+    })
 }
 
 /// Reads one expression as a member site, if it names a member.

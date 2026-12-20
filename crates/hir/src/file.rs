@@ -490,10 +490,12 @@ pub enum Derived {
     MemberSites = 2,
     /// Where the file writes `... ?? NULL`, by range.
     NullCoalesces = 3,
+    /// Where an access is read through a null on purpose -- `isset`, `empty`, `??` -- by range.
+    NullSuppressed = 4,
 }
 
 impl Derived {
-    const COUNT: usize = 4;
+    const COUNT: usize = 5;
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

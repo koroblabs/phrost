@@ -366,12 +366,12 @@ impl IndexView<'_> {
             .any(|site| matches!(site.kind, SiteKind::Property))
         {
             true => phrost_body::null_suppressed_ranges(hir),
-            false => Vec::new(),
+            false => &[],
         };
 
         sites
             .into_iter()
-            .map(|site| self.access_of(hir, &suppressed, site))
+            .map(|site| self.access_of(hir, suppressed, site))
             .collect()
     }
 
@@ -415,14 +415,14 @@ impl IndexView<'_> {
             .any(|site| matches!(site.kind, SiteKind::Property))
         {
             true => phrost_body::null_suppressed_ranges(hir),
-            false => Vec::new(),
+            false => &[],
         };
 
         sites
             .into_iter()
             .map(|site| {
                 let presumed = site.presumed;
-                (presumed, self.access_of(hir, &suppressed, site))
+                (presumed, self.access_of(hir, suppressed, site))
             })
             .filter(|(presumed, access)| Self::settles_a_presumed_site(*presumed, access))
             .map(|(_, access)| access)
@@ -456,7 +456,7 @@ impl IndexView<'_> {
             .into_iter()
             .map(|site| {
                 let presumed = site.presumed;
-                (presumed, self.access_of(hir, &suppressed, site))
+                (presumed, self.access_of(hir, suppressed, site))
             })
             .filter(|(presumed, access)| Self::settles_a_presumed_site(*presumed, access))
             .map(|(_, access)| access)
