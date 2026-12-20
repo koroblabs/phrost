@@ -174,11 +174,6 @@ impl<'a> IndexView<'a> {
         })
     }
 
-    /// The short name of a located symbol, which is what a client shows in a list.
-    pub fn short_name_of(location: &SymbolLocation) -> &str {
-        short_name(location.fqn.as_str())
-    }
-
     /// Top-level names the catalog holds that begin with `prefix`: class-likes, free functions,
     /// global constants.
     fn collect_declarations(&self, prefix: &str, out: &mut Vec<Match<'a>>) {

@@ -26,23 +26,6 @@ impl IndexView<'_> {
         self.resolve_local(offset, name, FOLLOW_LIMIT)
     }
 
-    /// The classes a local holds, which is more than one when its declared type is an intersection.
-    ///
-    /// `function run(Application&MockObject $mock)` is a parameter with both APIs, and a reader that
-    /// wants what can be reached through it wants both tables.
-    pub fn variable_classes(&self, offset: TextSize, name: &str) -> Vec<Name> {
-        let Some(hir) = self.current().map(|open| open.hir()) else {
-            return Vec::new();
-        };
-        let Some(held) = self.resolve_local_held(offset, name, FOLLOW_LIMIT) else {
-            return Vec::new();
-        };
-        match self.class_of_held(offset, hir, &held) {
-            Some(one) => vec![one],
-            None => self.intersection_of_held(offset, hir, &held),
-        }
-    }
-
     /// Follows a local back to a class, through however many assignments it takes.
     ///
     /// `budget` bounds the chase. `$a = $b; $b = $a;` is not valid PHP that anyone means, but it is

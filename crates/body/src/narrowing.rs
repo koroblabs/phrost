@@ -1496,29 +1496,18 @@ fn statement_call(hir: &FileHir, statement: StmtId, subject: Option<&ValuePath>)
                 ExprData::Not { value, .. } => *value,
                 _ => *condition,
             };
-            return is_call(hir, call).then_some(call);
+            return crate::walk::is_call(hir, call).then_some(call);
         }
         _ => return None,
     };
     let ExprData::Assign { target, value, .. } = hir.expr(*expr) else {
         return Some(*expr);
     };
-    let calls = is_call(hir, *value);
+    let calls = crate::walk::is_call(hir, *value);
     let overwritten = subject.is_some_and(|subject| {
         path_of(hir, *target).is_some_and(|target| crate::path::same_slot(&target, subject))
     });
     (calls && !overwritten).then_some(*value)
-}
-
-/// Whether an expression is a call of a kind a value can be handed to.
-fn is_call(hir: &FileHir, expr: ExprId) -> bool {
-    matches!(
-        hir.expr(expr),
-        ExprData::MethodCall { .. }
-            | ExprData::StaticCall { .. }
-            | ExprData::FunctionCall { .. }
-            | ExprData::New { .. }
-    )
 }
 
 /// Which statement calls hand each path over, for the whole file -- the index behind
@@ -4989,7 +4978,7 @@ fn empty_array_comparison(
         _ => return None,
     };
     // The subject's own side must not also be the literal: `[] === []` says nothing about anything.
-    if is_empty_array(hir, value_side) || !is_empty_array(hir, other_side) {
+    if is_an_empty_array(hir, value_side) || !is_an_empty_array(hir, other_side) {
         return None;
     }
     Some(empties)
@@ -5095,12 +5084,5 @@ fn is_empty_string(hir: &FileHir, expr: ExprId) -> bool {
     matches!(
         hir.expr(expr),
         ExprData::Literal { kind: LiteralKind::String, range, .. } if range.len() == 2.into()
-    )
-}
-
-fn is_empty_array(hir: &FileHir, expr: ExprId) -> bool {
-    matches!(
-        hir.expr(expr),
-        ExprData::ArrayLiteral { elements, .. } if hir.expr_list(*elements).is_empty()
     )
 }

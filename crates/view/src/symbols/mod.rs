@@ -391,35 +391,6 @@ impl<'a> IndexView<'a> {
         })
     }
 
-    /// The classes a member of `class_fqn` holds, which is more than one when its declared type is
-    /// an intersection.
-    ///
-    /// `private Application&MockObject $application` is how every mock in a modern PHPUnit test is
-    /// declared, and the value has both APIs -- so a list of what can be reached through it is the
-    /// two tables together rather than either one.
-    pub fn member_classes(&self, class_fqn: &str, kind: MemberKind, name: &str) -> Vec<Name> {
-        let Some(held) = self.member_held(class_fqn, kind, name) else {
-            return Vec::new();
-        };
-        match &held {
-            Held::Object(_) => Vec::new(),
-            Held::Stored { ty, scope } => match self.class_of_stored(*ty, scope.as_ref()) {
-                Some(one) => vec![one],
-                None => self.stored_intersection(*ty, scope.as_ref()),
-            },
-            Held::Class(name) | Held::Applied { class: name, .. } => vec![name.clone()],
-            Held::Builtin(_)
-            | Held::Written(_)
-            | Held::Nullable(_)
-            | Held::ListOf(_)
-            | Held::MapOf { .. }
-            | Held::Record(_)
-            | Held::Callable(_)
-            | Held::OneOf(_)
-            | Held::AllOf(_) => Vec::new(),
-        }
-    }
-
     /// The type a member holds, whichever declaration said so, with the context `self` and `static`
     /// need.
     ///

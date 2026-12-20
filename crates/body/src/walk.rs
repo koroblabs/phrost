@@ -1081,7 +1081,7 @@ pub(crate) fn breaks_anywhere(hir: &FileHir, statements: IdSlice<StmtId>) -> boo
 }
 
 /// Whether the expression is a call of any of the four shapes a callee can be named by.
-fn is_call(hir: &FileHir, expr: ExprId) -> bool {
+pub(crate) fn is_call(hir: &FileHir, expr: ExprId) -> bool {
     matches!(
         hir.expr(expr),
         ExprData::MethodCall { .. }
