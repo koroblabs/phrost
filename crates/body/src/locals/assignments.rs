@@ -1,0 +1,574 @@
+//! The assignment that last wrote a name before a position, and what can stand between it and the
+//! read: a write-back through a reference, a container filled since, a loop the value depends on.
+
+use super::*;
+
+impl Scope {
+    /// Whether `offset` is inside the value of an assignment to `name` that starts after `after`.
+    pub(super) fn inside_an_assignment_to(
+        hir: &FileHir,
+        offset: TextSize,
+        name: &str,
+        after: TextSize,
+    ) -> bool {
+        // Only the statement the offset is in, per scope around it. An assignment whose value holds
+        // the offset is an expression of the innermost statement holding the offset -- nested
+        // statements are disjoint from their parent's own expressions -- so that statement is the
+        // only one worth reading. Walking every expression in the file instead ran once per read of
+        // an annotated local, and a long procedural file has thousands of them.
+        let mut inside = false;
+        for scope in crate::scope::Scope::chain_at(hir, offset) {
+            let Some(statement) = BodyFacts::of(hir).innermost_statement(hir, scope.body(), offset)
+            else {
+                continue;
+            };
+            crate::walk::visit_one_statement(hir, statement, &mut |hir, expr| {
+                if inside {
+                    return;
+                }
+                let ExprData::Assign { target, value, .. } = hir.expr(expr) else {
+                    return;
+                };
+                if hir.expr(expr).range().start() < after {
+                    return;
+                }
+                if matches!(hir.expr(*target), ExprData::Variable { name: written, .. } if written.as_str() == name)
+                    && hir.expr(*value).range().contains_inclusive(offset)
+                {
+                    inside = true;
+                }
+            });
+            if inside {
+                break;
+            }
+        }
+        inside
+    }
+
+    /// The newest call before `offset` that surely ran and filled `name` by reference, where
+    /// lowering knows the call does -- see [`BodyFacts::written_back`].
+    ///
+    /// Once the call has run, and also *at* its start: a guard written around the call -- `if
+    /// (preg_match($p, $s, $m))` -- resolves what it narrows at its condition's start, and is about
+    /// what the call left there. Never inside its arguments, which are read before it writes:
+    /// `preg_match('/^./u', $pattern, $pattern)` matches against the string the name held.
+    ///
+    /// Only a call control certainly came through: one in a branch the position is not on, or on
+    /// the right of an `&&`, left the name as it was on some path, and the by-reference root the
+    /// name falls back to already reads it that way.
+    pub(super) fn written_back_before(
+        &self,
+        hir: &FileHir,
+        offset: TextSize,
+        name: &str,
+        never: crate::walk::NeverReturns<'_>,
+    ) -> Option<(TextSize, ValuePath)> {
+        let facts = BodyFacts::of(hir);
+        let mut found: Option<(TextSize, ExprId)> = None;
+        for site in facts.written_back(self.body()) {
+            if !site.root.as_ref().is_some_and(|root| root.as_str() == name)
+                || !(site.range.start() == offset || site.range.end() <= offset)
+                || found.is_some_and(|(seen, _)| seen > site.range.start())
+                || facts.reach_of(hir, site, offset, never) != Some(Reach::Certain)
+            {
+                continue;
+            }
+            found = Some((site.range.start(), site.expr));
+        }
+        let (at, argument) = found?;
+        let subject = crate::path::path_of(hir, argument)?;
+        Some((
+            at,
+            ValuePath::of(PathRoot::ByReference {
+                subject: Box::new(subject),
+                at,
+            }),
+        ))
+    }
+
+    /// Whether a binding is the empty array written out: `$found = [];`.
+    pub(super) fn empty_literal(hir: &FileHir, value: &ValuePath) -> bool {
+        match value.root {
+            PathRoot::ArrayLiteral(literal) if value.steps.is_empty() => matches!(
+                hir.expr(literal),
+                ExprData::ArrayLiteral { elements, .. } if elements.is_empty()
+            ),
+            _ => false,
+        }
+    }
+
+    /// The empty array a name was bound to at `at`, beside what calls that may have run since
+    /// left in it: `$query = []; if ($string) { parse_str($string, $query); }`.
+    ///
+    /// `[]` is how PHP declares the variable a call fills by reference, and it is `array{}` -- so
+    /// read alone past such a call it says the call put nothing there, and every read of a key is
+    /// then impossible. A call the position certainly came through is the narrow walk's, which
+    /// replaces the literal outright (`contract_narrowed`); this is for the calls in a branch or a
+    /// loop the position is not in, which may not have run and so join rather than replace.
+    ///
+    /// Each operand is the name read where its branch ends, which is past the call's statement
+    /// and so where that walk reads the call -- or reads nothing, for a call that takes the name by
+    /// value, and the operand is then the literal again. Only the latest construct's calls, for
+    /// the reason `maybe_written` gives: the value before it is read where it begins, and holds
+    /// any earlier ones. Only for the empty literal, where a call is the one thing that gives the
+    /// name a value: any other binding is already a claim, and a by-reference parameter leaves a
+    /// claim standing unless it contradicts it.
+    pub(super) fn maybe_filled_since(
+        &self,
+        hir: &FileHir,
+        at: TextSize,
+        offset: TextSize,
+        name: &str,
+        never: crate::walk::NeverReturns<'_>,
+    ) -> Option<ValuePath> {
+        let facts = BodyFacts::of(hir);
+        let mut since: Option<TextSize> = None;
+        let mut ends: Vec<TextSize> = Vec::new();
+        let mut named = None;
+        for site in facts.handed_over(self.body()) {
+            if !site.root.as_ref().is_some_and(|root| root.as_str() == name)
+                || site.range.start() <= at
+                || site.range.end() > offset
+            {
+                continue;
+            }
+            let Some(Reach::Possible(before)) = facts.reach_of(hir, site, offset, never) else {
+                continue;
+            };
+            let Some(end) = facts.branch_end(site, offset) else {
+                continue;
+            };
+            match since {
+                Some(seen) if seen > before => continue,
+                Some(seen) if seen < before => ends.clear(),
+                _ => {}
+            }
+            since = Some(before);
+            named = site.root.clone();
+            if !ends.contains(&end) {
+                ends.push(end);
+            }
+        }
+        let before = since?;
+        let named = named?;
+        let local = || ValuePath::of(PathRoot::Local(named.clone()));
+        Some(ValuePath::of(PathRoot::MaybeWritten {
+            writes: ends
+                .into_iter()
+                .map(|end| crate::path::WriteSite {
+                    value: local(),
+                    at: end,
+                })
+                .collect(),
+            read: Box::new(local()),
+            before,
+            otherwise: crate::path::Otherwise::Unproved,
+        }))
+    }
+
+    pub(super) fn assignment_before(
+        &self,
+        hir: &FileHir,
+        offset: TextSize,
+        name: &str,
+        never: crate::walk::NeverReturns<'_>,
+        asserts: crate::walk::AssertsArguments<'_>,
+    ) -> Option<(TextSize, ValuePath)> {
+        let mut certain: Option<(TextSize, ExprId, Vec<phrost_model::Name>)> = None;
+        // Where the certain write ends, for the join below: see `maybe_written`'s `settled`.
+        let mut certain_end = None;
+        let mut maybe: Vec<MaybeWrite<'_>> = Vec::new();
+        let mut written = None;
+        let mut created: Option<TextSize> = None;
+        // Whether every path to the read ran an element write -- see where `created` is read.
+        let mut created_on_every_path = false;
+        // Every element write before the read, with whether every path ran it -- see where a
+        // certain `= null` is read.
+        let mut elements: Vec<(TextSize, bool)> = Vec::new();
+
+        // The body's writes through this name, from the facts derived once for the file, each with
+        // how surely it ran before the position -- rather than a walk of the whole body per lookup.
+        let facts = BodyFacts::of(hir);
+
+        // A name a closure took by reference is written where this cannot see: the write is in the
+        // closure's own body and runs whenever whoever holds it decides. `$found = NULL;` beside a
+        // `use (&$found)` therefore says nothing about what `$found` holds afterwards, and reading
+        // the visible assignment alone answered *definitely null* -- 69 reports on one library, on
+        // the commonest way a test captures what a callback was handed.
+        if facts.captured_by_reference_in(self.body(), name, offset) {
+            return None;
+        }
+        for site in facts.writes_that_may_root_at(self.body(), Some(name)) {
+            if !site.rooted_at(name) {
+                continue;
+            }
+            // A write the position is inside, *or at the very end of*, has not happened yet: the
+            // second is `$foobar = $foobar->meth` with the cursor after `meth` and nothing typed
+            // after it, where reading the write as done resolves the name through its own
+            // unfinished value and answers nothing.
+            //
+            // Below it, a loop is the one thing that brings control back round -- see
+            // `BodyFacts::carried_from`, which is where that direction is decided.
+            let reach = match site.range.end() >= offset {
+                true => match facts.carried_from(hir, site, offset, never) {
+                    // A write whose value depends on anything the loop also writes is a fixed
+                    // point rather than a value arriving from the pass before. `$input =
+                    // substr($input, 3)` depends on itself; `$dir = $renamed . SEP` beside
+                    // `$renamed = substr_replace($dir, ...)` depends on itself one variable away.
+                    // Joining either resolves the name through the loop again until the budget
+                    // stops, which widens a step at a time and ends in the union of everything the
+                    // name ever holds -- 95 findings on WordPress and Symfony, every one of them a
+                    // line that runs.
+                    //
+                    // What a carried write *is* for is a value the loop settles independently:
+                    // `$lowest = $grade` takes the loop's own target, which the header binds and no
+                    // write in the body touches.
+                    Some(_)
+                        if Self::depends_on_the_loop(hir, facts, self.body(), site.expr, name) =>
+                    {
+                        continue;
+                    }
+                    Some(from) => Reach::Possible(from),
+                    None => continue,
+                },
+                false => match facts.reach_of(hir, site, offset, never) {
+                    Some(reach) => reach,
+                    None => continue,
+                },
+            };
+            let (expr, range) = (site.expr, site.range);
+            let (ExprData::Assign { target, .. } | ExprData::CompoundAssign { target, .. }) =
+                hir.expr(expr)
+            else {
+                continue;
+            };
+            // `[$a, $b] = $row` writes through no variable of its own, so `bound_by` answers
+            // nothing for it and the slot each name took is what settles the value.
+            let Some(bound) = bound_by(hir, *target) else {
+                let Some(slot) = destructured_slot(hir, *target, name) else {
+                    continue;
+                };
+                written.get_or_insert_with(|| bound_name(hir, *target, name));
+                match reach {
+                    Reach::Certain => {
+                        if certain
+                            .as_ref()
+                            .is_none_or(|(start, _, _)| *start < range.start())
+                        {
+                            certain = Some((range.start(), expr, slot));
+                            certain_end = Some(range.end());
+                        }
+                    }
+                    Reach::Possible(since) => maybe.push(MaybeWrite {
+                        at: range.start(),
+                        expr,
+                        site,
+                        since,
+                        slot,
+                        carried: range.start() > offset,
+                        repeated: facts.skipped_a_loop(site, offset),
+                        ends: facts.branch_of(site, offset),
+                        same_pass: facts.same_pass(site, offset),
+                    }),
+                }
+                continue;
+            };
+            if bound.name().as_str() != name {
+                continue;
+            }
+            written.get_or_insert_with(|| bound.name().clone());
+            match bound {
+                // The assignment itself, not its right-hand side: a `/** @var T $x */` above it
+                // is recorded on the assignment, and reading only the value would step past it.
+                Bound::Whole(_) => match reach {
+                    Reach::Certain => {
+                        if certain
+                            .as_ref()
+                            .is_none_or(|(start, _, _)| *start < range.start())
+                        {
+                            certain = Some((range.start(), expr, Vec::new()));
+                            certain_end = Some(range.end());
+                        }
+                    }
+                    Reach::Possible(since) => maybe.push(MaybeWrite {
+                        at: range.start(),
+                        expr,
+                        site,
+                        since,
+                        slot: Vec::new(),
+                        carried: range.start() > offset,
+                        repeated: facts.skipped_a_loop(site, offset),
+                        ends: facts.branch_of(site, offset),
+                        same_pass: facts.same_pass(site, offset),
+                    }),
+                },
+                // Earliest, not latest: an element write is the weaker claim, and the one that
+                // counts is the write that brought the variable into being -- which a write carried
+                // round a loop never is. `foreach ($places as $value) { ... $value['name'] ??= $key;
+                // }` says the name holds an array *after* that line, and reading it as what created
+                // the variable answered `array` above it, over the `instanceof` guard that had just
+                // said otherwise.
+                // A write carried round the loop is not first by definition, so it is left out
+                // rather than competing for the earliest.
+                Bound::Element(_) if range.start() <= offset => {
+                    if created.is_none_or(|start| range.start() < start) {
+                        created = Some(range.start());
+                    }
+                    created_on_every_path |= matches!(reach, Reach::Certain);
+                    elements.push((range.start(), matches!(reach, Reach::Certain)));
+                }
+                Bound::Element(_) => {}
+            }
+        }
+
+        // A write carried round a loop ran on the pass *before*, so anything that rebinds the name
+        // between the loop's start and the read has run since -- and then what it wrote is gone
+        // rather than joined. Two things do that and both are ordinary: a certain write inside the
+        // loop (`$value = $export[$name];` at the top of a `foreach`, read in a `switch` below it,
+        // written again in another arm) and the loop's own target (`foreach ($a as &$v)` rebinds
+        // `$v` every pass). Without this the join made every such name a union of every shape it
+        // ever holds, which is wider than the truth and reported on code that runs.
+        let rebound = certain
+            .as_ref()
+            .map(|(at, _, _)| *at)
+            .into_iter()
+            .chain(self.foreach_binds(hir, offset, name))
+            .max();
+        if let Some(rebound) = rebound {
+            maybe.retain(|write| !write.carried || write.since > rebound);
+        }
+
+        // A write control had to go through erases anything conditional above it: whichever branch
+        // ran, this one ran after.
+        if let Some((at, _, _)) = &certain {
+            let at = *at;
+            maybe.retain(|write| write.at > at);
+        }
+
+        // And a write in a condition whose every arm writes again or leaves: nothing it wrote gets
+        // past the construct. `elseif (!$attr = $p->getAttributes(X::class)[0] ?? null) {
+        // continue; } else { $attr = $attr->newInstance(); }` -- the reflection object is replaced on
+        // the one path out, and joining it beside the instance was a union of two values the name
+        // never holds together at the read.
+        if maybe.len() > 1 {
+            let writes = maybe.iter().map(|write| write.expr).collect::<Vec<_>>();
+            let superseded = maybe
+                .iter()
+                .map(|write| {
+                    facts.condition_of(write.at).is_some_and(|construct| {
+                        facts.writes_fill_every_arm(
+                            hir,
+                            self.body(),
+                            &writes,
+                            construct,
+                            write.same_pass,
+                        )
+                    })
+                })
+                .collect::<Vec<_>>();
+            let mut index = 0;
+            maybe.retain(|_| {
+                index += 1;
+                !superseded[index - 1]
+            });
+        }
+
+        // A conditional write does not replace what the name held, because it may not have run.
+        // Returning `None` when one of them cannot be read as a path is deliberate and matches what
+        // an unreadable single assignment already did: half a union is not a union, and answering
+        // with the operands that happen to be readable would state a claim the code did not make.
+        if !maybe.is_empty() {
+            let written = written?;
+            let mut joined = self.maybe_written(
+                hir,
+                &maybe,
+                offset,
+                ValuePath::of(PathRoot::Local(written.clone())),
+                Subject::Local(written.as_str()),
+                asserts,
+            )?;
+            // Unless a write every path ran sits inside the construct, before its branches: the
+            // assignment in `if (1 === $result = $load($path)) { $result = null; }`. Read where the
+            // construct begins, the name was bound by nothing yet -- the skipped path joined
+            // nothing, `$result` read as exactly the `null` one branch wrote, and the `instanceof
+            // RouteCollection` below it was "always false". Read one past where that write ends
+            // instead: still before any branch, so outside every branch guard, and one past because
+            // a write the position is at the very end of has not happened yet.
+            if let (Some(end), PathRoot::MaybeWritten { before, .. }) =
+                (certain_end, &mut joined.1.root)
+                && end > *before
+            {
+                *before = end + TextSize::from(1);
+            }
+            return Some(joined);
+        }
+        if let Some((at, expr, slot)) = certain {
+            // `$out = null;` and then `$out[] = $dir;` in a loop or a branch: PHP makes an array of
+            // a null an element is written to, so past the write the name is an array, and where
+            // the write may not have run it is that or the null. Read as the null alone, every
+            // `is_array($out)` below such a loop was always false and every `$out` handed on
+            // was null. Only over a written `null`, which holds no array the element could have
+            // gone into: over an array or a shape the write is the record layer's to fold in.
+            if slot.is_empty() && Self::writes_null(hir, expr) {
+                let after = elements.iter().filter(|(start, _)| *start > at);
+                let array = ValuePath::of(PathRoot::Builtin(BuiltinTy::Array));
+                let mut any = false;
+                for (start, every_path) in after {
+                    if *every_path {
+                        return Some((*start, array));
+                    }
+                    any = true;
+                }
+                if any {
+                    let operands = vec![
+                        crate::path::OperandSite {
+                            value: destructured_value(hir, expr, &slot)?,
+                            at,
+                        },
+                        crate::path::OperandSite { value: array, at },
+                    ];
+                    return Some((
+                        at,
+                        ValuePath::of(PathRoot::EitherOf {
+                            operands,
+                            unless: crate::path::Unless::Nothing,
+                        }),
+                    ));
+                }
+            }
+            return Some((at, destructured_value(hir, expr, &slot)?));
+        }
+        // Nothing assigned the variable itself, so an element write is what created it -- PHP's own
+        // rule, and the reason this is a fallback rather than a competitor. All it settles is that
+        // the variable holds an array: the value went into a slot, not into the variable.
+        //
+        // Not for a parameter declared as something that is no array, which bound the name before
+        // any write did. `$bag['k'] = 1` on a `Bag $bag` is `offsetSet`, and reading it as the
+        // array that created the variable made the next `$bag->count()` a method called on an
+        // array. A parameter that may be one keeps the rule -- `?array $options = null` is an array
+        // after `$options['x'] = 1` -- and so does an untyped one, since a Drupal hook's `&$form`
+        // says it is an array in no other way.
+        //
+        // Nor for one declared as a sealed shape, which says more than the write does and is kept
+        // for the layer that folds writes into a record: `$row['bar'] = 2` on an `array{foo: int}`
+        // holds both keys, where the array this answers holds neither.
+        //
+        // And for a declared parameter, only where every path wrote an element: one written in a
+        // branch says nothing about the path that skipped it, where the declaration still stands.
+        // `if (\is_array($listener) && isset($listener[0])) { $listener[0] = ...; }` read a
+        // `callable|array` as an `array` from there on, and the `$listener instanceof \Closure`
+        // below it as always false. An untyped one keeps the rule either way, since the write is
+        // the only thing that says what it is.
+        //
+        // Nor for a superglobal, which the language bound before any line ran: `$_POST[$key] =
+        // [...]` in a loop made `$_POST` a bare `array` for the rest of the file, and every
+        // `$_POST['sidebar']` read after it the array one element had been given.
+        if phrost_model::SUPERGLOBALS.contains(&name) {
+            return None;
+        }
+        if let Some((Some(declared), _, _)) = self.parameter(hir, name)
+            && (!Self::admits_an_array(hir, declared)
+                || !created_on_every_path
+                || matches!(
+                    hir.type_ref(declared),
+                    phrost_hir::TypeRefData::Shape { open: false, .. }
+                ))
+        {
+            return None;
+        }
+        let at = created?;
+        Some((at, ValuePath::of(PathRoot::Builtin(BuiltinTy::Array))))
+    }
+
+    /// Whether an assignment writes a literal `null`: `$out = null` and the inner half of
+    /// `$path = $out = null`.
+    pub(super) fn writes_null(hir: &FileHir, assignment: ExprId) -> bool {
+        let ExprData::Assign { value, .. } = hir.expr(assignment) else {
+            return false;
+        };
+        matches!(
+            hir.expr(*value),
+            ExprData::Literal {
+                kind: phrost_hir::body::LiteralKind::Null,
+                ..
+            }
+        )
+    }
+
+    /// Whether a written type leaves room for an array: `array`, `iterable`, `mixed`, or a union or
+    /// nullable holding one of them. A class name does not, whatever it implements.
+    pub(super) fn admits_an_array(hir: &FileHir, ty: phrost_hir::TypeRefId) -> bool {
+        use phrost_hir::TypeRefData;
+        match hir.type_ref(ty) {
+            TypeRefData::Builtin(builtin) => matches!(
+                builtin,
+                BuiltinTy::Array | BuiltinTy::Iterable | BuiltinTy::Mixed
+            ),
+            TypeRefData::Nullable(inner) => Self::admits_an_array(hir, *inner),
+            TypeRefData::Union(parts) => hir
+                .type_ref_list(*parts)
+                .iter()
+                .any(|&part| Self::admits_an_array(hir, part)),
+            TypeRefData::Generic { base, .. } => Self::admits_an_array(hir, *base),
+            TypeRefData::Named(_) | TypeRefData::Intersection(_) | TypeRefData::Relative(_) => {
+                false
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether what an assignment to `name` writes depends on `name` itself, through the
+    /// assignments the same body makes.
+    ///
+    /// The target is not part of the answer -- what is read is the *value*. `$x = $x->next()`
+    /// depends on itself, `$dir = $renamed . SEP` depends on `$dir` where a line beside it writes
+    /// `$renamed = substr_replace($dir, ...)`, and `$lowest = $grade` depends on the loop's own
+    /// target, which the header binds and no assignment touches.
+    ///
+    /// Through the name, and not through any name the body writes. `$best = ['ts' => $ts]` beside
+    /// `$ts = $row['ts']` reads a name the loop writes and is no fixed point -- `$ts` arrives from
+    /// the loop's target, whatever `$best` held -- and refusing it left the value before the loop
+    /// as the whole answer: `$best = [];` read as only ever `array{}`, and the key the loop wrote
+    /// as impossible. Read as a cycle, it is what the rule was written for: each pass reads what
+    /// the last wrote, the name resolves through the loop again until the budget stops, and the
+    /// union widens a step at a time.
+    ///
+    /// Assignments only, and in this body only. A name the *header* binds is exactly the stable one
+    /// a carried write is for, and a name written in a nested closure belongs to that scope. A
+    /// write with no variable under it -- a static property -- is not followed, since nothing the
+    /// loop reads can name it back.
+    pub(super) fn depends_on_the_loop(
+        hir: &FileHir,
+        facts: &BodyFacts,
+        body: phrost_hir::BodyId,
+        assignment: ExprId,
+        name: &str,
+    ) -> bool {
+        // A compound assignment reads the very name it writes, so a pass's write is what the
+        // next pass reads: `$total += $row->amount` is a fixed point, never a value arriving whole.
+        if matches!(hir.expr(assignment), ExprData::CompoundAssign { .. }) {
+            return true;
+        }
+        let ExprData::Assign { value, .. } = hir.expr(assignment) else {
+            return false;
+        };
+        let mut read: Vec<Box<str>> = Vec::new();
+        crate::walk::visit_expression(hir, *value, &mut |hir, expr| {
+            if let ExprData::Variable { name: one, .. } = hir.expr(expr) {
+                read.push(one.as_str().into());
+            }
+        });
+        let mut seen: Vec<Box<str>> = Vec::new();
+        while let Some(one) = read.pop() {
+            if &*one == name {
+                return true;
+            }
+            if seen.contains(&one) {
+                continue;
+            }
+            read.extend(facts.read_by_writes_of(hir, body, &one).iter().cloned());
+            seen.push(one);
+        }
+        false
+    }
+}
