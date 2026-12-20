@@ -255,11 +255,21 @@ fn reaching_statements(
                 // A `catch` is entered from a throw somewhere inside the `try`, which may be before
                 // any given write in it -- so from a handler, the whole try body is conditional.
                 // From anywhere else it is not: reaching past the statement means the body ran.
-                let body_reach = match handles(hir, id, offset) {
+                let handled = handles(hir, id, offset);
+                let body_reach = match handled {
                     true => reach.inside(from),
                     false => reach,
                 };
-                reaching_statements(hir, *body, offset, never, body_reach, visit);
+                let mut filtered = |hir: &FileHir, expr: phrost_hir::ExprId, reach: Reach| {
+                    if !(handled && completes_the_try(hir, id, expr)) {
+                        visit(hir, expr, reach);
+                    }
+                };
+                // Through `dyn`, so the recursion reaches one instantiation rather than a new
+                // closure type per level of nesting.
+                let mut filtered: &mut dyn FnMut(&FileHir, phrost_hir::ExprId, Reach) =
+                    &mut filtered;
+                reaching_statements(hir, *body, offset, never, body_reach, &mut filtered);
                 for &catch in hir.catch_list(*catches) {
                     // Not exclusive: a `finally` in the same statement runs after whichever catch
                     // ran, so a position in one is reached from any of them.
@@ -435,6 +445,25 @@ pub(crate) fn handles(hir: &FileHir, id: StmtId, offset: TextSize) -> bool {
             .iter()
             .any(|&catch| hir.catch(catch).range.contains_inclusive(offset))
             || branch_range(hir, *finally).is_some_and(|range| range.contains_inclusive(offset)))
+}
+
+/// Whether `expr` is the assignment a `try` body ends with, which no handler of it can see.
+///
+/// A handler is entered from a throw somewhere in the body, so a write there reaches it only if
+/// something after the write could have thrown. An assignment that is the body's last statement has
+/// nothing after it, and if its own right side threw, the write never happened: `try { $batch =
+/// $batch->add($jobs); } catch (Throwable $e) { $batch->delete(); }` deletes the batch it was
+/// given, not the `?Batch` that `add()` would have handed back. Laravel's `PendingBatch` reads
+/// exactly that, and the handler read the name as possibly null.
+pub(crate) fn completes_the_try(hir: &FileHir, id: StmtId, expr: phrost_hir::ExprId) -> bool {
+    let StmtData::Try { body, .. } = hir.stmt(id) else {
+        return false;
+    };
+    let Some(&last) = hir.stmt_list(*body).last() else {
+        return false;
+    };
+    matches!(hir.stmt(last), StmtData::Expr { expr: whole, .. } if *whole == expr)
+        && matches!(hir.expr(expr), phrost_hir::body::ExprData::Assign { .. })
 }
 
 /// Visits an expression tree, downgrading or dropping anything written in a branch of it.

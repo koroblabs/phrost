@@ -381,6 +381,9 @@ impl BodyFacts {
                 }
                 Node::TryBody { try_stmt, from } => {
                     if handles(hir, *try_stmt, offset) {
+                        if crate::reach::completes_the_try(hir, *try_stmt, site.expr) {
+                            return None;
+                        }
                         reach = reach.inside(*from);
                     }
                 }

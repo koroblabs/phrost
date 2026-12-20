@@ -69,6 +69,7 @@ mod a_guard_on_a_bare_call;
 mod a_guard_that_names_no_kind;
 mod a_guard_that_names_several_classes;
 mod a_guard_that_rules_out_the_only_kind;
+mod a_handler_after_a_try_ending_in_an_assignment;
 mod a_helper_returning_a_local;
 mod a_hex_written_at_the_call;
 mod a_hook_a_call_dispatches;
