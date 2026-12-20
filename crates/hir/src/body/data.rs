@@ -445,6 +445,9 @@ pub enum ExprData {
     New {
         class: ClassTarget,
         args: IdSlice<ExprId>,
+        /// What the constructor's arguments were written as, where that is a literal -- a flag
+        /// deciding what the instance holds is one: `new \FilesystemIterator($dir, self::FLAGS)`.
+        literal_arguments: Box<[LiteralArgument]>,
         range: TextRange,
     },
     MethodCall {
@@ -869,7 +872,10 @@ impl LiteralArgument {
     pub fn wrote_its_value(&self) -> bool {
         !matches!(
             self.kind,
-            ArgumentLiteral::Keyword | ArgumentLiteral::Interpolated | ArgumentLiteral::Flags
+            ArgumentLiteral::Keyword
+                | ArgumentLiteral::Interpolated
+                | ArgumentLiteral::Flags
+                | ArgumentLiteral::ClassConstant
         )
     }
 
@@ -907,6 +913,12 @@ pub enum ArgumentLiteral {
     /// reads one file. What a conditional return type tests is the value, so the reader is the one
     /// that resolves it -- the same division a `Foo::class` argument already follows.
     Constant,
+    /// A constant of a class, as written: `\FilesystemIterator::SKIP_DOTS`, `self::LIMIT`.
+    ///
+    /// Apart from [`Self::Constant`] because it may be an enum's case -- `Status::Active` is written
+    /// the same way and is an object -- so it says nothing about a test of kind, null or class until
+    /// the reader has looked at the declaration. The reader asks it only what a number settles.
+    ClassConstant,
     /// `PREG_SPLIT_NO_EMPTY | PREG_SPLIT_DELIM_CAPTURE` -- integers and global constants joined by
     /// `|`, which is how a set of flags is written. [`LiteralArgument::value`] is the operands as
     /// written, digits or names, joined by `|` with no spaces.
@@ -938,7 +950,7 @@ pub enum ArgumentLiteral {
 pub const INTERPOLATION_HOLE: char = '\u{1}';
 
 impl ExprData {
-    /// The literal arguments of a call, for the three kinds of call that keep them.
+    /// The literal arguments of a call, for the four kinds of call that keep them.
     pub fn literal_arguments(&self) -> Option<&[LiteralArgument]> {
         match self {
             Self::MethodCall {
@@ -948,6 +960,9 @@ impl ExprData {
                 literal_arguments, ..
             }
             | Self::FunctionCall {
+                literal_arguments, ..
+            }
+            | Self::New {
                 literal_arguments, ..
             } => Some(literal_arguments),
             _ => None,

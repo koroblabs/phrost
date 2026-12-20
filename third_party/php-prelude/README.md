@@ -632,6 +632,20 @@ like a stub that does not work, and only a sentence can say which.
   `false` on every PHP since 5.4 and is exactly what the `false` should catch. Eleven findings on
   Symfony and WordPress were the core options. **Worth reporting upstream.**
 
+- **A directory iterator yields what its constructor's flags say** (`spl.php`). `FilesystemIterator`,
+  `RecursiveDirectoryIterator` and `GlobIterator` were `string|SplFileInfo` on every entry, so
+  `foreach ($it as $file) { $file->getPathname(); }` -- with `SKIP_DOTS`, or no flags at all, which
+  is nearly every call -- read as a method on a string. Only `CURRENT_AS_PATHNAME` (32) makes an
+  entry a string; `CURRENT_AS_SELF` makes it the iterator, which is an `SplFileInfo` too. Each class
+  now has templates `TKey` and `TCurrent` -- two, because that is how code extending them already writes it: Symfony's Finder says `@extends \RecursiveDirectoryIterator<string, SplFileInfo>` -- and its constructor a conditional `@return` naming the class with
+  it, which phrost reads for the `new` -- a constructor's return is the one place a declaration can
+  say which instance which value makes, and neither PHPStan nor Psalm has a syntax for it, so this is
+  ours and **not for upstream** in this form. The upstream `@template-extends FilesystemIterator<string,
+  GlobIterator|SplFileInfo|string>` named two arguments for a class that had no template at all.
+  Flags nothing can read leave the template's bound, `string|SplFileInfo`, which is what it was.
+  The set still gives `FOLLOW_SYMLINKS` as 512, its value before PHP 8.2; it is 16384 now. Both are
+  inside the mask, so it changes nothing here.
+
 ## Known defects, left as vendored
 
 `phrost check third_party/php-prelude` reports 42 beside the two lint categories, and every one of them is a defect in the vendored

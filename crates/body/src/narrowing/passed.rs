@@ -100,7 +100,9 @@ pub fn callee_of(hir: &FileHir, expr: ExprId) -> Option<(Callee, lspkit_arena::I
             *args,
         )),
         ExprData::FunctionCall { name, args, .. } => Some((Callee::Function(*name), *args)),
-        ExprData::New { class, args, range } => {
+        ExprData::New {
+            class, args, range, ..
+        } => {
             let _ = range;
             Some((Callee::Constructed(*class), *args))
         }

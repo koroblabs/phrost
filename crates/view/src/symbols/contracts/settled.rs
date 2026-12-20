@@ -383,6 +383,31 @@ impl IndexView<'_> {
         by_default: Option<bool>,
         narrowed: Option<(u16, &Held)>,
     ) -> Option<bool> {
+        // A constant of a class is read for its number and for nothing else: it may be an enum's
+        // case, and for every other test what settles it is the argument's type, exactly as before
+        // lowering kept it -- `domain(RouteDomain::Dashboard)` is an object and so no null.
+        let without_class_constants;
+        let at = match test {
+            phrost_sema::ConditionTest::Number(_) | phrost_sema::ConditionTest::Mask(_) => at,
+            _ if at.literals.iter().any(|literal| {
+                literal.kind == phrost_hir::body::ArgumentLiteral::ClassConstant
+            }) =>
+            {
+                without_class_constants = at
+                    .literals
+                    .iter()
+                    .filter(|literal| {
+                        literal.kind != phrost_hir::body::ArgumentLiteral::ClassConstant
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
+                &CallFacts {
+                    literals: &without_class_constants,
+                    ..*at
+                }
+            }
+            _ => at,
+        };
         // What the argument is: resolved off the call, or -- inside a chain judging one part of it at
         // a time -- the part being judged. See [`Self::chain_split`].
         let held_of = || match narrowed {

@@ -47,6 +47,7 @@ mod a_conditional_on_a_left_out_argument;
 mod a_conditional_whose_test_is_a_union;
 mod a_constant_table_read_by_key;
 mod a_constructor_binding_a_template_by_position;
+mod a_constructor_flag_decides_what_the_instance_holds;
 mod a_constructor_keyed_by_its_argument;
 mod a_constructor_union_binds_a_template;
 mod a_container_beside_a_sentinel;

@@ -374,7 +374,9 @@ impl Renderer<'_> {
                 let _ = writeln!(out, "{indent}clone @ {}", self.range(*range));
                 self.expression(out, *value, &deeper);
             }
-            ExprData::New { class, args, range } => {
+            ExprData::New {
+                class, args, range, ..
+            } => {
                 let _ = writeln!(
                     out,
                     "{indent}new {} @ {}",

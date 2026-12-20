@@ -6246,3 +6246,20 @@ it is the same level-7 reading: on Laravel 315 of 343 findings are `artisan()`, 
 precision gap it exposes -- the stubs give `RecursiveDirectoryIterator` elements as
 `RecursiveDirectoryIterator|string|SplFileInfo` whatever flags the constructor was handed, where PHP
 yields `SplFileInfo` unless `CURRENT_AS_PATHNAME` or `CURRENT_AS_SELF` is set.
+
+**Closed 2026-12-20: the directory iterators yield what their flags say.** A constructor's own
+conditional `@return` is read for the `new` (`IndexView::constructed_by_contract`): the stubs give
+`FilesystemIterator`, `RecursiveDirectoryIterator` and `GlobIterator` templates `TKey, TCurrent` and
+a return naming the class with `SplFileInfo` for every flag but `CURRENT_AS_PATHNAME`. Three pieces
+had to exist first, and each was missing: `new` kept no literal arguments at all, a flag written as
+a class's constant (`\FilesystemIterator::SKIP_DOTS`) was no literal either, and a default written
+`self::KEY_AS_PATHNAME | self::CURRENT_AS_FILEINFO` was unreadable. The class constant is its own
+kind, `ArgumentLiteral::ClassConstant`, answered only for a number or a mask -- an enum's case is
+written the same way and is an object, and the first cut, which let it reach the null test, said
+`Route::domain(RouteDomain::Dashboard)` might return null on Laravel. Two template arguments and not
+one, because code extending the classes already writes two: Symfony's Finder declares
+`@extends \RecursiveDirectoryIterator<string, SplFileInfo>`, and with one template that bound the
+entry to `string` and reported the Finder. Measured with the check on: Symfony 78 -> 34, the
+reference project's two in a scratch script gone, no other finding moved on six corpora. Flags held
+in a variable settle nothing, since no type here carries an integer's value, and the template's
+bound answers as before.

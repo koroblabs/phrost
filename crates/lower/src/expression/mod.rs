@@ -413,6 +413,11 @@ impl<'p> Lowerer<'_, 'p> {
         ExprData::New {
             class: self.class_target(instantiation.class),
             args: self.arguments(instantiation.argument_list.as_ref()),
+            literal_arguments: instantiation
+                .argument_list
+                .as_ref()
+                .map(|arguments| self.literal_arguments(arguments))
+                .unwrap_or_default(),
             range,
         }
     }
@@ -493,6 +498,7 @@ impl<'p> Lowerer<'_, 'p> {
         ExprData::New {
             class,
             args: self.partial_arguments(anonymous.argument_list.as_ref()),
+            literal_arguments: Box::default(),
             range,
         }
     }

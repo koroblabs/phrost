@@ -377,7 +377,9 @@ pub(crate) fn site_of(hir: &FileHir, expr: ExprId) -> Option<CallSite> {
         ExprData::FunctionCall {
             name, args, range, ..
         } => (CallTarget::Function(*name), *args, *range),
-        ExprData::New { class, args, range } => (CallTarget::Constructor(*class), *args, *range),
+        ExprData::New {
+            class, args, range, ..
+        } => (CallTarget::Constructor(*class), *args, *range),
         ExprData::IndirectCall {
             callee,
             args,

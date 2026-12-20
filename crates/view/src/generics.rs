@@ -852,6 +852,9 @@ impl<'a> IndexView<'a> {
             return Some(crate::resolve::Held::Class(class));
         };
         let params = constructor.row.params.clone();
+        if let Some(held) = self.constructed_by_contract(&class, constructor, at) {
+            return Some(held);
+        }
 
         let mut arguments = Vec::with_capacity(templates.len());
         let mut bound = false;

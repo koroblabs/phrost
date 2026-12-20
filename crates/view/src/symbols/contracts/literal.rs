@@ -18,7 +18,8 @@ impl IndexView<'_> {
     ) -> Option<String> {
         if let Some(literal) = super::arguments_from(at.literals, params, position).first() {
             return match literal.kind {
-                phrost_hir::body::ArgumentLiteral::Constant => {
+                phrost_hir::body::ArgumentLiteral::Constant
+                | phrost_hir::body::ArgumentLiteral::ClassConstant => {
                     self.constant_string(at.offset, literal.value.as_str())
                 }
                 _ if literal.wrote_its_value() => Some(literal.value.as_str().to_owned()),
@@ -87,12 +88,7 @@ impl IndexView<'_> {
     /// The string a global constant holds, from either way of declaring one: `const X = 'v';` or
     /// `define('X', 'v');`.
     fn constant_string(&self, offset: phrost_model::TextSize, name: &str) -> Option<String> {
-        let (anchor, path) = phrost_hir::NameAnchor::of(name);
-        let declared = self.resolve_name(offset, path, anchor, phrost_hir::ImportKind::Constant)?;
-        let text = self.source_between(
-            declared.file,
-            phrost_model::TextRange::new(declared.name_range.end(), declared.full_range.end()),
-        )?;
+        let text = self.constant_declared_after_name(offset, name)?;
         let text = text.trim_start();
         // After the name: `= 'v';` for `const`, and `', 'v' )` for `define` -- whose name is the
         // quoted first argument, so what follows it is its closing quote and a comma.
@@ -122,23 +118,71 @@ impl IndexView<'_> {
     /// -- is arithmetic nothing here evaluates, and answering `None` for it leaves the declaration's
     /// own union standing, which is what it said before.
     fn constant_number(&self, offset: phrost_model::TextSize, name: &str) -> Option<i64> {
-        // The anchor from the name rather than assumed relative, which is the pair `NameAnchor::of`
-        // hands back: a call writes `\JSON_THROW_ON_ERROR` as often as `JSON_THROW_ON_ERROR`, and
-        // reading the first as a relative name with a separator still on it resolves nothing. The
-        // fourth reader to have taken half of that pair.
-        let (anchor, path) = phrost_hir::NameAnchor::of(name);
-        let declared = self.resolve_name(offset, path, anchor, phrost_hir::ImportKind::Constant)?;
-        let text = self.source_between(
-            declared.file,
-            phrost_model::TextRange::new(declared.name_range.end(), declared.full_range.end()),
-        )?;
-        text.trim_start()
+        self.constant_declared_after_name(offset, name)?
+            .trim_start()
             .strip_prefix('=')?
             .trim()
             .trim_end_matches(';')
             .trim()
             .parse()
             .ok()
+    }
+
+    /// What a constant's declaration writes after its name -- `= 4096;` -- for a global constant and
+    /// for one of a class, which is `Foo::NAME`, `\\Foo::NAME` or `self::NAME` as the call wrote it.
+    ///
+    /// The anchor from the name rather than assumed relative, which is the pair `NameAnchor::of`
+    /// hands back: a call writes `\\JSON_THROW_ON_ERROR` as often as `JSON_THROW_ON_ERROR`, and
+    /// reading the first as a relative name with a separator still on it resolves nothing. The
+    /// class half is looked up the same way, as a class, and `self` and `static` are the class the
+    /// call is written in -- which for a constant is the same answer, since a constant `static::`
+    /// reaches through a subclass is one the subclass may redeclare, and then the declaration this
+    /// finds is the parent's and the value may not be.
+    fn constant_declared_after_name(
+        &self,
+        offset: phrost_model::TextSize,
+        name: &str,
+    ) -> Option<String> {
+        let declared = match name.rsplit_once("::") {
+            Some((class, constant)) => {
+                let class = match class {
+                    _ if class.eq_ignore_ascii_case("self")
+                        || class.eq_ignore_ascii_case("static") =>
+                    {
+                        self.enclosing_class(offset)?
+                    }
+                    _ => {
+                        let (anchor, path) = phrost_hir::NameAnchor::of(class);
+                        self.resolve_name(offset, path, anchor, phrost_hir::ImportKind::ClassLike)?
+                            .fqn
+                    }
+                };
+                // A constant and not an enum's case, which the same lookup finds and which is an
+                // object whatever its backing value is.
+                let table = self.members(class.as_str());
+                if table
+                    .find(phrost_sema::MemberKind::ClassConstant, constant)?
+                    .row
+                    .kind
+                    != phrost_sema::MemberKind::ClassConstant
+                {
+                    return None;
+                }
+                self.member_location(
+                    class.as_str(),
+                    phrost_sema::MemberKind::ClassConstant,
+                    constant,
+                )?
+            }
+            None => {
+                let (anchor, path) = phrost_hir::NameAnchor::of(name);
+                self.resolve_name(offset, path, anchor, phrost_hir::ImportKind::Constant)?
+            }
+        };
+        self.source_between(
+            declared.file,
+            phrost_model::TextRange::new(declared.name_range.end(), declared.full_range.end()),
+        )
     }
 
     /// The number a `|` of operands stands for: digits as written, and each constant looked up where
@@ -172,23 +216,54 @@ impl IndexView<'_> {
         test: &phrost_sema::ConditionTest,
     ) -> Option<bool> {
         let default = params.get(usize::from(argument))?.default.as_deref()?;
-        let mut operands = String::new();
-        for operand in default.split('|').map(str::trim) {
-            let named = operand
-                .bytes()
+        let identifier = |text: &str| {
+            text.bytes()
                 .next()
                 .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
-                && operand
+                && text
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-            if !named && operand.parse::<i64>().is_err() {
-                return None;
-            }
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        };
+        let mut operands = String::new();
+        for operand in default.split('|').map(str::trim) {
             if !operands.is_empty() {
                 operands.push('|');
             }
-            if named {
+            if identifier(operand) {
                 operands.push('\\');
+                operands.push_str(operand);
+                continue;
+            }
+            // `self::CURRENT_AS_FILEINFO` -- how a class writes a flag of its own as a default. The
+            // class is the one the call is made on, whose constant it is or inherits; any other
+            // class is read as a global name, for the reason above.
+            if let Some((class, constant)) = operand.split_once("::")
+                && identifier(constant)
+            {
+                let class = match class {
+                    _ if class.eq_ignore_ascii_case("self")
+                        || class.eq_ignore_ascii_case("static") =>
+                    {
+                        at.receiver.iter().find_map(|held| match held {
+                            Held::Class(class) | Held::Applied { class, .. } => {
+                                Some(class.as_str().to_owned())
+                            }
+                            _ => None,
+                        })?
+                    }
+                    _ if class.trim_start_matches('\\').split('\\').all(identifier) => {
+                        class.trim_start_matches('\\').to_owned()
+                    }
+                    _ => return None,
+                };
+                operands.push('\\');
+                operands.push_str(&class);
+                operands.push_str("::");
+                operands.push_str(constant);
+                continue;
+            }
+            if operand.parse::<i64>().is_err() {
+                return None;
             }
             operands.push_str(operand);
         }
@@ -210,6 +285,16 @@ impl IndexView<'_> {
         test: &phrost_sema::ConditionTest,
     ) -> Option<bool> {
         let keyword = literal.kind == phrost_hir::body::ArgumentLiteral::Keyword;
+        // A constant of a class answers only what its number settles. It may be an enum's case, a
+        // class-string or `null`, and what it is is in a declaration this does not read for those.
+        if literal.kind == phrost_hir::body::ArgumentLiteral::ClassConstant
+            && !matches!(
+                test,
+                phrost_sema::ConditionTest::Number(_) | phrost_sema::ConditionTest::Mask(_)
+            )
+        {
+            return None;
+        }
         Some(match test {
             phrost_sema::ConditionTest::Null => keyword && literal.value.as_str() == "null",
             phrost_sema::ConditionTest::True => keyword && literal.value.as_str() == "true",
@@ -227,6 +312,10 @@ impl IndexView<'_> {
                 phrost_hir::body::ArgumentLiteral::Constant => {
                     self.constant_number(offset, literal.value.as_str()) == Some(*wanted)
                 }
+                // Unread is unknown rather than a miss: the declaration may be `self::A | self::B`.
+                phrost_hir::body::ArgumentLiteral::ClassConstant => {
+                    self.constant_number(offset, literal.value.as_str())? == *wanted
+                }
                 // `A | B`, each operand read as one of the two above. One that reads as nothing
                 // leaves the whole unknown rather than false: the flag may be set in it.
                 phrost_hir::body::ArgumentLiteral::Flags => {
@@ -242,7 +331,8 @@ impl IndexView<'_> {
                     | phrost_hir::body::ArgumentLiteral::Flags => {
                         self.flags_value(offset, literal.value.as_str())?
                     }
-                    phrost_hir::body::ArgumentLiteral::Constant => {
+                    phrost_hir::body::ArgumentLiteral::Constant
+                    | phrost_hir::body::ArgumentLiteral::ClassConstant => {
                         self.constant_number(offset, literal.value.as_str())?
                     }
                     _ => return Some(false),
@@ -287,7 +377,8 @@ impl IndexView<'_> {
                     phrost_hir::body::ArgumentLiteral::Keyword
                     | phrost_hir::body::ArgumentLiteral::Number
                     | phrost_hir::body::ArgumentLiteral::Flags => false,
-                    phrost_hir::body::ArgumentLiteral::Constant => return None,
+                    phrost_hir::body::ArgumentLiteral::Constant
+                    | phrost_hir::body::ArgumentLiteral::ClassConstant => return None,
                 }
             }
             // A literal is a string, a number or a keyword, and none of them is an object.

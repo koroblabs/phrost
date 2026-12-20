@@ -92,7 +92,13 @@ impl<'p> Lowerer<'_, 'p> {
                     return None;
                 };
                 if !identifier_text(constant.value).eq_ignore_ascii_case("class") {
-                    return None;
+                    // Any other constant of a class -- `\FilesystemIterator::SKIP_DOTS`, which is how
+                    // a flag of a class is written. Its own kind, because it may be an enum's case
+                    // and so an object: see [`phrost_hir::body::ArgumentLiteral::ClassConstant`].
+                    return Some((
+                        self.interner.name(&class_constant_written(value)?),
+                        phrost_hir::body::ArgumentLiteral::ClassConstant,
+                    ));
                 }
                 let Expression::Identifier(named) = access.class else {
                     return None;
@@ -171,8 +177,37 @@ fn flag_operands(value: &Expression<'_>, into: &mut Vec<String>) -> Option<()> {
             into.push(identifier_text(access.name.value()).into_owned());
             Some(())
         }
+        // Beside another operand of a `|` it is a number whatever it names, so it travels in the
+        // set as written and the reader looks it up.
+        Expression::Access(mago_syntax::cst::Access::ClassConstant(_)) => {
+            into.push(class_constant_written(value)?);
+            Some(())
+        }
         _ => None,
     }
+}
+
+/// `Foo::NAME`, `\Foo::NAME` or `self::NAME` as written: the class the way the author named it, so
+/// the reader resolves it against the imports of the file, and a constant named by an identifier.
+/// `None` for `::class`, for a constant chosen at runtime and for a class held in a variable.
+fn class_constant_written(value: &Expression<'_>) -> Option<String> {
+    let Expression::Access(mago_syntax::cst::Access::ClassConstant(access)) = value else {
+        return None;
+    };
+    let mago_syntax::cst::ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
+        return None;
+    };
+    let constant = identifier_text(constant.value);
+    if constant.eq_ignore_ascii_case("class") {
+        return None;
+    }
+    let class = match access.class {
+        Expression::Identifier(named) => identifier_text(named.value()).into_owned(),
+        Expression::Self_(_) => "self".to_owned(),
+        Expression::Static(_) => "static".to_owned(),
+        _ => return None,
+    };
+    Some(format!("{class}::{constant}"))
 }
 
 /// An interpolated string as its literal text, with one hole marker per expression in it.

@@ -264,7 +264,10 @@ impl IndexView<'_> {
                         &crate::symbols::CallFacts {
                             offset,
                             hir,
-                            literals: &[],
+                            literals: call
+                                .expr()
+                                .and_then(|call| hir.expr(call).literal_arguments())
+                                .unwrap_or_default(),
                             call: *call,
                             budget,
                             // A root, so there is no receiver to have been written with arguments.

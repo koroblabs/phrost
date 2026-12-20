@@ -2000,7 +2000,13 @@ class DirectoryIterator extends SplFileInfo implements SeekableIterator
 }
 
 /**
- * @implements Iterator<string, string|SplFileInfo>
+ * What an entry is depends on the flags the constructor was given: an SplFileInfo unless
+ * CURRENT_AS_PATHNAME is among them, which makes it the pathname. See the constructor's `@return`.
+ *
+ * @template-covariant TKey of string = string
+ * @template-covariant TCurrent of string|SplFileInfo = string|SplFileInfo
+ *
+ * @implements Iterator<TKey, TCurrent>
  */
 class FilesystemIterator extends DirectoryIterator implements Iterator
 {
@@ -2017,6 +2023,13 @@ class FilesystemIterator extends DirectoryIterator implements Iterator
     const SKIP_DOTS = 4096;
     const UNIX_PATHS = 8192;
 
+    /**
+     * Every bit but CURRENT_AS_PATHNAME (32) leaves an entry an SplFileInfo -- CURRENT_AS_SELF makes
+     * it the iterator, which is one -- and a set of flags with that bit makes it the pathname. Flags
+     * nothing can read settle neither, and the class template's bound answers.
+     *
+     * @return ($flags is int-mask<16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384> ? FilesystemIterator<string, SplFileInfo> : FilesystemIterator<string, string>)
+     */
     public function __construct(
         string $directory,
         int $flags = self::KEY_AS_PATHNAME | self::CURRENT_AS_FILEINFO | self::SKIP_DOTS,
@@ -2063,8 +2076,12 @@ class FilesystemIterator extends DirectoryIterator implements Iterator
 }
 
 /**
- * @template-implements RecursiveIterator<string, RecursiveDirectoryIterator|string|SplFileInfo>
- * @template-implements SeekableIterator<string, RecursiveDirectoryIterator|string|SplFileInfo>
+ * @template-covariant TKey of string = string
+ * @template-covariant TCurrent of string|SplFileInfo = string|SplFileInfo
+ *
+ * @extends FilesystemIterator<TKey, TCurrent>
+ * @template-implements RecursiveIterator<TKey, TCurrent>
+ * @template-implements SeekableIterator<TKey, TCurrent>
  */
 class RecursiveDirectoryIterator extends FilesystemIterator implements RecursiveIterator, SeekableIterator
 {
@@ -2080,6 +2097,9 @@ class RecursiveDirectoryIterator extends FilesystemIterator implements Recursive
     const SKIP_DOTS = 4096;
     const UNIX_PATHS = 8192;
 
+    /**
+     * @return ($flags is int-mask<16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384> ? RecursiveDirectoryIterator<string, SplFileInfo> : RecursiveDirectoryIterator<string, string>)
+     */
     public function __construct(string $directory, int $flags = self::KEY_AS_PATHNAME | self::CURRENT_AS_FILEINFO) {}
 
     public function getChildren(): RecursiveDirectoryIterator {}
@@ -2109,10 +2129,16 @@ class RecursiveDirectoryIterator extends FilesystemIterator implements Recursive
 }
 
 /**
- * @template-extends FilesystemIterator<string, GlobIterator|SplFileInfo|string>
+ * @template-covariant TKey of string = string
+ * @template-covariant TCurrent of string|SplFileInfo = string|SplFileInfo
+ *
+ * @extends FilesystemIterator<TKey, TCurrent>
  */
 class GlobIterator extends FilesystemIterator implements Countable
 {
+    /**
+     * @return ($flags is int-mask<16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384> ? GlobIterator<string, SplFileInfo> : GlobIterator<string, string>)
+     */
     public function __construct(string $pattern, int $flags = FilesystemIterator::KEY_AS_PATHNAME | FilesystemIterator::CURRENT_AS_FILEINFO) {}
 
     /**

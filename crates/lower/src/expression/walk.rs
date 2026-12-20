@@ -121,6 +121,7 @@ impl<'p> Lowerer<'_, 'p> {
         Some(self.builder.add_expr(ExprData::New {
             class: ClassTarget::Named(class),
             args,
+            literal_arguments: Box::default(),
             range: self.within_the_text(attribute.span()),
         }))
     }
