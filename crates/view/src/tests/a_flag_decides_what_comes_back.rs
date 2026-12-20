@@ -51,9 +51,9 @@ class Runner
             Query::variable_type("the flag the else branch is written for", "all"),
             Query::variable_type("no flag at all", "plain"),
         ],
-        // The last one is the half this leaves open, and it is a miss rather than a wrong answer:
-        // the argument is absent, so what decides is the *default* -- and that is written as a
-        // constant too, which nothing at lowering can resolve. Both branches stand.
+        // The last one: the argument is absent, so what decides is the *default* -- written as a
+        // constant too, which lowering cannot resolve and the view looks up the way it looks up
+        // the one a call writes.
         expect![[r#"
             the flag as its constant
             - string
@@ -62,7 +62,7 @@ class Runner
             the flag the else branch is written for
             - array{basename: string}
             no flag at all
-            - array{basename: string}|string
+            - array{basename: string}
         "#]],
     );
 }

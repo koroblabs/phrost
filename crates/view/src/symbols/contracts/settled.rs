@@ -268,9 +268,17 @@ impl IndexView<'_> {
                 // its own, or whatever the rest of the chain settles. `reset()` is
                 // `($array is non-empty-list ? V : ($array is non-empty-array ? V : V|false))`, and
                 // an array nothing proves filled is `V|false` through both links, where refusing
-                // the chain read the declaration's `mixed`.
-                None if matches!(case.test, phrost_sema::ConditionTest::NonEmpty)
-                    && !case.negated =>
+                // the chain read the declaration's `mixed`. The same for a string's contents:
+                // `pathinfo($path)` is `($path is non-empty-string ? array{dirname: ...} :
+                // array{dirname?: ...})` once its flags are settled, and a `string` nothing proves
+                // filled is either shape -- refusing the link brought back the `string` the flags
+                // had already ruled out.
+                None if matches!(
+                    case.test,
+                    phrost_sema::ConditionTest::NonEmpty
+                        | phrost_sema::ConditionTest::NonEmptyString
+                        | phrost_sema::ConditionTest::NonFalsyString
+                ) && !case.negated =>
                 {
                     let mut picked = vec![case.then.clone()];
                     picked.extend(self.chain_settled(
@@ -373,7 +381,9 @@ impl IndexView<'_> {
         // short of the position is a parameter left out, and the declaration's own default answers
         // for it. Anything else is an argument this cannot read, which settles nothing.
         let defaulted = || match at.arity() {
-            Some(count) if count <= argument => by_default,
+            Some(count) if count <= argument => {
+                by_default.or_else(|| self.named_default_satisfies(at, params, argument, test))
+            }
             _ => None,
         };
         // A string test reads the string the way a chain of them does -- the constant a call wrote

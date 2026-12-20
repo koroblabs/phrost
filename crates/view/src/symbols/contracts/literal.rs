@@ -156,6 +156,52 @@ impl IndexView<'_> {
         Some(combined)
     }
 
+    /// Whether a default written as a constant, or as flags of them, satisfies a number test.
+    ///
+    /// `pathinfo(string $path, int $flags = PATHINFO_ALL)` with `($flags is 15 ? array : string)`:
+    /// lowering reads a default written in digits and cannot read one that names a constant, whose
+    /// value is declared elsewhere -- so every `pathinfo($path)`, which is nearly every call, settled
+    /// nothing and read as the union of both branches. Looked up the way a constant the call wrote
+    /// is, and only as a global name: a default is written where the function is declared, and a
+    /// name relative to *that* namespace means nothing at the call.
+    pub(crate) fn named_default_satisfies(
+        &self,
+        at: &CallFacts<'_>,
+        params: &[phrost_sema::ParamRow],
+        argument: u16,
+        test: &phrost_sema::ConditionTest,
+    ) -> Option<bool> {
+        let default = params.get(usize::from(argument))?.default.as_deref()?;
+        let mut operands = String::new();
+        for operand in default.split('|').map(str::trim) {
+            let named = operand
+                .bytes()
+                .next()
+                .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+                && operand
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+            if !named && operand.parse::<i64>().is_err() {
+                return None;
+            }
+            if !operands.is_empty() {
+                operands.push('|');
+            }
+            if named {
+                operands.push('\\');
+            }
+            operands.push_str(operand);
+        }
+        let value = self.flags_value(at.offset, &operands)?;
+        match test {
+            phrost_sema::ConditionTest::Number(wanted) => Some(value == *wanted),
+            phrost_sema::ConditionTest::Mask(mask) => {
+                Some(value & !self.flags_value(at.offset, mask.as_str())? == 0)
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the literal a call wrote satisfies a test.
     pub(crate) fn literal_satisfies(
         &self,
