@@ -211,6 +211,9 @@ enum Node {
         /// loop it breaks out of, and reaches every position after it. So both are derived once and
         /// [`BodyFacts::reach_of`] picks per write.
         escapes: Leaving,
+        /// The same, counting a `break` and not a `continue`: whether control can get back round
+        /// to the top of the loop from this branch, which is what [`BodyFacts::carried_from`] asks.
+        stops: Leaving,
         /// Whether the construct runs its branch more than once.
         ///
         /// A loop body, and nothing else -- a `catch` shares its shape and does not repeat. What it
@@ -276,19 +279,21 @@ enum Leaving {
     /// Falls through unless a call in a deciding position never returns.
     Ask {
         statements: IdSlice<StmtId>,
-        break_escapes: bool,
+        exits: crate::walk::Exits,
     },
 }
 
 impl Leaving {
     fn of(hir: &FileHir, statements: IdSlice<StmtId>, break_escapes: bool) -> Self {
-        if leaves(hir, statements, break_escapes, &|_, _| false) {
+        Self::counting(hir, statements, crate::walk::Exits::both(break_escapes))
+    }
+
+    fn counting(hir: &FileHir, statements: IdSlice<StmtId>, exits: crate::walk::Exits) -> Self {
+        use crate::walk::leaves_counting;
+        if leaves_counting(hir, statements, exits, &|_, _| false) {
             Self::Always
-        } else if leaves(hir, statements, break_escapes, &any_call_leaves) {
-            Self::Ask {
-                statements,
-                break_escapes,
-            }
+        } else if leaves_counting(hir, statements, exits, &any_call_leaves) {
+            Self::Ask { statements, exits }
         } else {
             Self::Falls
         }
@@ -298,10 +303,9 @@ impl Leaving {
         match self {
             Self::Always => true,
             Self::Falls => false,
-            Self::Ask {
-                statements,
-                break_escapes,
-            } => leaves(hir, *statements, *break_escapes, never),
+            Self::Ask { statements, exits } => {
+                crate::walk::leaves_counting(hir, *statements, *exits, never)
+            }
         }
     }
 }

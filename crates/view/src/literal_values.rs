@@ -130,6 +130,62 @@ impl IndexView<'_> {
             .collect()
     }
 
+    /// `held` with every value it holds written as its kind: `1` as `int`, `['id' => 'x']` as
+    /// `array{id: string}`.
+    ///
+    /// What a class template bound through `new` is given, which is where PHPStan generalises too:
+    /// `new Box(1)` is a `Box<int>`, because a box holding only the `1` it was made with is a claim
+    /// no caller means -- and a `Box<1>` handed to a `Box<int>` would fail an invariant template. A
+    /// function's or a method's own template keeps the value, as it does there: `id(1)` is `1`.
+    pub(crate) fn generalized(&self, hir: &FileHir, held: Held) -> Held {
+        self.values_as_kinds(hir, held, false)
+    }
+
+    /// `held` with every value written as the refinement its text holds: `'today'` as
+    /// `non-falsy-string`, `''` as `string`. What a generated `@return` writes -- a docblock is a
+    /// promise about every call, and `'today'` is what one call returned.
+    pub(crate) fn refined_kinds(&self, hir: &FileHir, held: Held) -> Held {
+        self.values_as_kinds(hir, held, true)
+    }
+
+    fn values_as_kinds(&self, hir: &FileHir, held: Held, refined: bool) -> Held {
+        if let Some(literal) = self.literal_of_held(hir, &held) {
+            return Held::Builtin(match (literal.kind(), refined) {
+                (kind, true) => kind,
+                (BuiltinTy::Int, false) => BuiltinTy::Int,
+                (_, false) => BuiltinTy::String,
+            });
+        }
+        match held {
+            Held::Record(fields) => Held::Record(
+                fields
+                    .into_vec()
+                    .into_iter()
+                    .map(|(key, value)| (key, self.values_as_kinds(hir, value, refined)))
+                    .collect(),
+            ),
+            Held::ListOf(inner) => {
+                Held::ListOf(Box::new(self.values_as_kinds(hir, *inner, refined)))
+            }
+            Held::MapOf { key, value } => Held::MapOf {
+                key: Box::new(self.values_as_kinds(hir, *key, refined)),
+                value: Box::new(self.values_as_kinds(hir, *value, refined)),
+            },
+            Held::Nullable(inner) => Self::nullable(self.values_as_kinds(hir, *inner, refined)),
+            Held::OneOf(operands) => {
+                let mut kept: Vec<Held> = Vec::with_capacity(operands.len());
+                for operand in operands.into_vec() {
+                    let operand = self.values_as_kinds(hir, operand, refined);
+                    if !kept.contains(&operand) {
+                        kept.push(operand);
+                    }
+                }
+                Self::one_of(kept)
+            }
+            other => other,
+        }
+    }
+
     /// The builtin an operand is and nothing more, in any of its three spellings -- a value's
     /// node is its kind's -- or `None` for anything that says more: a generic, a class, a shape.
     fn plain_kind(&self, hir: &FileHir, held: &Held) -> Option<BuiltinTy> {

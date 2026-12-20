@@ -99,13 +99,13 @@ class Caller
             all one class
             - array{0: Row, 1: Row}
             all one scalar
-            - array{0: non-falsy-string, 1: non-falsy-string}
+            - array{0: 'a', 1: 'b'}
             two kinds
-            - array{0: int, 1: non-falsy-string}
+            - array{0: 1, 1: 'x'}
             one entry says nothing
             - array{0: Row, 1: mixed}
             keys of its own
-            - array{a: int}
+            - array{a: 1}
             nothing in it
             - array{}
             a spread of a typed array
@@ -113,7 +113,7 @@ class Caller
             a spread beside an entry
             - array{0: Row, 1: Row, 2: Row}
             a spread beside a different kind
-            - array{0: Row, 1: Row, 2: non-falsy-string}
+            - array{0: Row, 1: Row, 2: 'x'}
             and iterating it
             - App\Row
         "#]],

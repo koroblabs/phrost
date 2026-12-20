@@ -43,6 +43,9 @@ pub struct FileHir {
     /// a comparison, a renderer -- looks here. A new node kind would have reached the hundred-odd
     /// readers matching `Builtin` as "something else", each a silent change.
     literal_types: Vec<(TypeRefId, phrost_model::LiteralTy)>,
+    /// The value each string or int literal in a body is, as a written type -- see
+    /// [`Self::value_written`]. Sorted by expression, because both are handed out in order.
+    written_values: Vec<(ExprId, TypeRefId)>,
     /// Every class constant whose docblock writes a `@var`, with what it writes and the value the
     /// declaration gives it -- see [`ConstantVarTag`]. Only for a file lowered with its bodies.
     constant_var_tags: Vec<ConstantVarTag>,
@@ -419,6 +422,26 @@ impl FileHir {
         &self.constant_var_tags
     }
 
+    /// The longest string literal in a body kept as the value it is, in bytes.
+    ///
+    /// A value is a claim a reader can render, and the strings a program compares and switches on
+    /// are short -- a mode, a key, a status. A sentence or a query is a `non-falsy-string` to every
+    /// question anybody asks of it, and rendered in a message it would be the whole message.
+    pub const WRITTEN_VALUE_TEXT: usize = 64;
+
+    /// The value a literal in a body is, as a type: `'asc'` written in code is the type `'asc'`,
+    /// read exactly as a docblock's `'asc'` is, so a variable two branches wrote `'a'` and `'b'`
+    /// into holds `'a'|'b'`. `None` for a literal lowering did not read exactly -- interpolation, a
+    /// string longer than [`Self::WRITTEN_VALUE_TEXT`], an int past `i64` -- which keeps the refinement
+    /// its text holds.
+    pub fn value_written(&self, literal: ExprId) -> Option<TypeRefId> {
+        let at = self
+            .written_values
+            .binary_search_by_key(&literal, |(written, _)| *written)
+            .ok()?;
+        Some(self.written_values[at].1)
+    }
+
     /// The value a written type is, when it is one -- see [`Self::literal_types`].
     pub fn literal_type(&self, id: TypeRefId) -> Option<&phrost_model::LiteralTy> {
         let at = self
@@ -609,6 +632,7 @@ impl FileHirBuilder {
                 hooks: Arena::new(),
                 type_refs: Arena::new(),
                 literal_types: Vec::new(),
+                written_values: Vec::new(),
                 constant_var_tags: Vec::new(),
                 name_refs: Arena::new(),
                 docblocks: Arena::new(),
@@ -720,6 +744,12 @@ impl FileHirBuilder {
         // Ids are handed out in order, so pushing keeps the list sorted for the lookup.
         self.hir.literal_types.push((id, literal));
         id
+    }
+
+    /// Records the value a literal in a body is -- see [`FileHir::value_written`].
+    pub fn add_written_value(&mut self, literal: ExprId, value: phrost_model::LiteralTy) {
+        let id = self.add_literal_type_ref(value);
+        self.hir.written_values.push((literal, id));
     }
 
     /// Records a class constant's `@var`. See [`ConstantVarTag`].

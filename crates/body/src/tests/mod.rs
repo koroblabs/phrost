@@ -232,6 +232,7 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
                 .join(" . ")
         ),
         PathRoot::Stepped(target) => format!("++{}", render(hir, target)),
+        PathRoot::Generalized(inner) => format!("kind of {}", render(hir, inner)),
         PathRoot::EitherOf { operands, unless } => operands
             .iter()
             .map(|operand| render(hir, &operand.value))

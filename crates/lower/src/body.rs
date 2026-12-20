@@ -241,7 +241,9 @@ impl<'p> Lowerer<'_, 'p> {
                         // gives `$x` the initialiser's type with no new arm anywhere.
                         StaticItem::Concrete(item) => {
                             let target = self.bound_variable(&item.variable);
+                            let held_back = std::mem::replace(&mut self.values_held_back, true);
                             let value = self.expression(item.value);
+                            self.values_held_back = held_back;
                             self.builder.add_expr(ExprData::Assign {
                                 operator: AssignOp::Plain,
                                 target,

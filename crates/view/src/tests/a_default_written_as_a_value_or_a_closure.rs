@@ -81,7 +81,7 @@ fn the_value_the_closure_or_the_default_is_what_arrives() {
             left out, so the default's null
             - ?Post
             a value written
-            - Post|non-falsy-string
+            - Post|'none'
             a closure, so what it returns
             - Post|string
             a receiver whose argument is `static`

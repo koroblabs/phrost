@@ -120,6 +120,7 @@ impl IndexView<'_> {
         let at = hir.expr(value).range().start();
         phrost_body::value_path_of(hir, value)
             .and_then(|path| self.resolve_path(at, hir, &path, FOLLOW_LIMIT))
+            .map(|held| self.refined_kinds(hir, held))
             .and_then(|held| self.render_held(at, hir, &held, Naming::Qualified))
             .unwrap_or_else(|| "mixed".to_owned())
     }

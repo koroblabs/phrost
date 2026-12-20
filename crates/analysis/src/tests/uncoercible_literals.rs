@@ -57,7 +57,7 @@ class Holder
             19:19-19:24 error [incompatible-argument] $n takes int, and this is 'bad'
             20:21-20:26 error [incompatible-argument] $f takes float, and this is 'bad'
             21:19-21:29 error [incompatible-argument] $n takes int, and this is '5 apples'
-            22:19-22:21 error [incompatible-argument] $n takes int, and this is string
+            22:19-22:21 error [incompatible-argument] $n takes int, and this is ''
         "#]],
     );
 }

@@ -857,9 +857,10 @@ impl<'a> IndexView<'a> {
         let mut bound = false;
         for (position, template) in templates.iter().enumerate() {
             match self.argument_binding(&params, template.name.as_str(), at) {
+                // As its kind: see `generalized`.
                 Some(argument) => {
                     bound = true;
-                    arguments.push(argument);
+                    arguments.push(self.generalized(at.hir, argument));
                 }
                 // Nothing bound this one, and the positions have to line up with the templates -- so
                 // the bound stands in for it, which is what the declaration promises about every

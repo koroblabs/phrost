@@ -100,7 +100,7 @@ fn each_operand_is_settled_by_whatever_binds_it_and_all_of_them_must_be() {
             both halves agree, so the union folds to one
             - string
             the argument decides one half
-            - int|string
+            - 1|string
             no argument, so the parameter's own default answers
             - ?string
             a receiver written without arguments, likewise

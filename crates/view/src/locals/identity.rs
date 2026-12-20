@@ -189,6 +189,16 @@ impl IndexView<'_> {
                 int: Some(value),
                 ..
             } => Some(Spelled::Int(i64::from(*value))),
+            // Past what the expression's own field holds -- `3000000000` -- the value lowering
+            // read is the one the written-values table keeps, so both readers spell it alike.
+            ExprData::Literal {
+                kind: LiteralKind::Int,
+                int: None,
+                ..
+            } => match hir.literal_type(hir.value_written(literal)?)? {
+                phrost_model::LiteralTy::Int(value) => Some(Spelled::Int(*value)),
+                _ => None,
+            },
             // The lexer has no negative literal: `-1` is a sign over a `1`.
             ExprData::Signed { value, negated, .. } => match self.literal_value(hir, *value)? {
                 Spelled::Int(value) => Some(Spelled::Int(if *negated { -value } else { value })),

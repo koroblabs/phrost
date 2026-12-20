@@ -40,7 +40,7 @@ class Rows
 "#,
         expect![[r#"
             8:17-8:28 warning [doc-undefined-type] Undefined type NoSuchClass in a docblock
-            17:16-17:27 error [incompatible-return] Cannot return array{id: int} where \App\Real is declared
+            17:16-17:27 error [incompatible-return] Cannot return array{id: 1} where \App\Real is declared
         "#]],
     );
 }

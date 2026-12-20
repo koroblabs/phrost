@@ -230,7 +230,7 @@ class Theme
         ],
         expect![[r#"
             a property written in one arm
-            - ?non-falsy-string
+            - 'Untitled'|null
             an element written in one arm
             - string
         "#]],

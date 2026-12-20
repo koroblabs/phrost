@@ -602,6 +602,11 @@ impl IndexView<'_> {
                 Held::Builtin(kind) if !kind.takes_a_question_mark() => {
                     format!("{}|null", kind.as_str())
                 }
+                // A value takes no `?` either: `?'none'` and `?1` are not types anybody can write,
+                // and PHPStan spells them `'none'|null`.
+                inner if self.literal_of_held(hir, inner).is_some() => {
+                    format!("{}|null", self.render_held(offset, hir, inner, naming)?)
+                }
                 // Already nullable, so adding a second marker spells nothing: `??array<string, int>`
                 // was on a hover card, the outer `?` from here and the inner one from inside a
                 // `Held::Stored` holding an interned `?array`. `Held::nullable` folds the doubling it
@@ -710,7 +715,27 @@ impl IndexView<'_> {
                     });
                 // A class-string is a non-falsy one that also names its class, which a plain string
                 // beside it no longer says anything about.
+                // A value is one of the strings or ints its kind beside it holds: `?string|'x'` is a
+                // `?string`, `int|5` an `int`. The refinements count too, each for the values it
+                // admits -- `''` is not a non-empty string, nor `'0'` a non-falsy one.
+                let kinds: Vec<&str> = ["string", "non-empty-string", "non-falsy-string", "int"]
+                    .into_iter()
+                    .filter(|kind| rendered.iter().chain(&covered).any(|one| one == kind))
+                    .collect();
+                let present = |kind: &str| kinds.contains(&kind);
+                let value_admitted = |one: &str| match one.strip_prefix('\'') {
+                    Some(quoted) => {
+                        let text = quoted.strip_suffix('\'').unwrap_or(quoted);
+                        present("string")
+                            || (!text.is_empty() && present("non-empty-string"))
+                            || (!text.is_empty() && text != "0" && present("non-falsy-string"))
+                    }
+                    None => one.trim_start_matches('-').parse::<u64>().is_ok() && present("int"),
+                };
                 let admitted = |one: &str| {
+                    if value_admitted(one) {
+                        return true;
+                    }
                     let rank = match one.starts_with("class-string") {
                         true => Some(2),
                         false => ["string", "non-empty-string", "non-falsy-string"]

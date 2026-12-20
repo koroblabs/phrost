@@ -896,12 +896,43 @@ pub(crate) fn leaves(
     break_escapes: bool,
     never: NeverReturns<'_>,
 ) -> bool {
+    leaves_counting(hir, statements, Exits::both(break_escapes), never)
+}
+
+/// Which of the two loop exits count as leaving, for [`leaves_counting`].
+///
+/// Both or neither everywhere but one place: whether a write comes round a loop to the pass after
+/// it, where a `break` stops it and a `continue` is exactly how it gets there. `if ($c) { $state =
+/// 'sep'; continue; }` hands the `'sep'` to the top of the next pass, and counting the `continue`
+/// as leaving said no pass ever saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Exits {
+    pub(crate) breaks: bool,
+    pub(crate) continues: bool,
+}
+
+impl Exits {
+    pub(crate) const fn both(counted: bool) -> Self {
+        Self {
+            breaks: counted,
+            continues: counted,
+        }
+    }
+}
+
+/// [`leaves`], with the two loop exits counted separately.
+pub(crate) fn leaves_counting(
+    hir: &FileHir,
+    statements: IdSlice<StmtId>,
+    exits: Exits,
+    never: NeverReturns<'_>,
+) -> bool {
     // Any statement, not only the last. `abort(); $x = 1;` is a block nothing falls out of: the
     // assignment after the call is dead code, and reading the *last* statement made it evidence
     // that the block continues -- so a guard whose branch was written that way narrowed nothing.
     hir.stmt_list(statements)
         .iter()
-        .any(|&statement| statement_leaves(hir, statement, break_escapes, never))
+        .any(|&statement| statement_leaves_counting(hir, statement, exits, never))
 }
 
 /// Whether one statement leaves the list it is written in, on every path through it.
@@ -911,16 +942,28 @@ pub(crate) fn statement_leaves(
     break_escapes: bool,
     never: NeverReturns<'_>,
 ) -> bool {
+    statement_leaves_counting(hir, statement, Exits::both(break_escapes), never)
+}
+
+fn statement_leaves_counting(
+    hir: &FileHir,
+    statement: StmtId,
+    exits: Exits,
+    never: NeverReturns<'_>,
+) -> bool {
     match hir.stmt(statement) {
         StmtData::Return { .. } => true,
-        StmtData::Leave { .. } => break_escapes,
+        StmtData::Leave { kind, .. } => match kind {
+            phrost_hir::body::LeaveKind::Break => exits.breaks,
+            phrost_hir::body::LeaveKind::Continue => exits.continues,
+        },
         StmtData::Expr { expr, .. } => match hir.expr(*expr) {
             ExprData::Throw { .. } | ExprData::Terminate { .. } => true,
             // `$this->fail();` where `fail(): never`. Written exactly like a call that returns, so
             // the declaration is the only thing that says otherwise.
             _ => never(hir, *expr),
         },
-        StmtData::Block { body, .. } => leaves(hir, *body, break_escapes, never),
+        StmtData::Block { body, .. } => leaves_counting(hir, *body, exits, never),
         // Both branches, and both non-empty: an `if` with no else falls through when the condition
         // is false.
         StmtData::If {
@@ -928,8 +971,8 @@ pub(crate) fn statement_leaves(
             else_branch,
             ..
         } => {
-            leaves(hir, *then_branch, break_escapes, never)
-                && leaves(hir, *else_branch, break_escapes, never)
+            leaves_counting(hir, *then_branch, exits, never)
+                && leaves_counting(hir, *else_branch, exits, never)
         }
         // Exhaustive only with a `default` arm -- without one, a value matching no case falls
         // through the whole statement. And every arm has to leave, including the default: one

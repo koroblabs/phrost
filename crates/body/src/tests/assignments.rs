@@ -210,7 +210,7 @@ class Repo
 }
 "#,
         "value",
-        expect!["$items * (int)"],
+        expect!["$items * int"],
     );
 }
 
@@ -253,7 +253,7 @@ class Repo
 }
 "#,
         "value",
-        expect!["$items / (int)"],
+        expect!["$items / int"],
     );
 }
 

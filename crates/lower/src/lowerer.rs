@@ -30,6 +30,11 @@ pub(crate) struct Lowerer<'a, 'p> {
     /// Off for indexing: the skeleton covers every file in the project, and a body is both much
     /// larger than its declaration and never read to answer a cross-file question.
     pub(crate) lower_bodies: bool,
+    /// Inside a `static $x = ...;` initialiser, whose literals are not kept as values: the
+    /// initialiser is what the variable holds on the *first* call only, and every later one starts
+    /// from whatever the call before left -- `static $i = 0;` beside an `$i++` is an `int`, and read
+    /// as the `0` every `1 === $i` below it was always false. See `FileHir::value_written`.
+    pub(crate) values_held_back: bool,
     /// Whether a value written in a shape's field -- `array{type: 'sea'|'road'}` -- is kept as that
     /// value, or folded into the refinement its text holds as every value was before values were
     /// kept.
@@ -124,6 +129,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             current_namespace: None,
             name_ref_paths: Vec::new(),
             lower_bodies: false,
+            values_held_back: false,
             values_in_shapes: true,
             shape_depth: 0,
             attribute_refs: Vec::new(),

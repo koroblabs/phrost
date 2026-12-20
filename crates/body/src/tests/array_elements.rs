@@ -356,22 +356,23 @@ class Repo
 
 #[test]
 fn a_missing_element_is_not_an_element() {
-    // `[1, , 3]` holds two ints and a comma. If the gap had become a node with no value, the literal
-    // would have had an element it could not name and answered nothing.
+    // `[$n, , $n]` holds two of one value and a comma. If the gap had become a node with no value,
+    // the literal would have had an element it could not name and answered nothing. (Not `[1, , 3]`:
+    // two int literals are two values, which name no one element either.)
     check_element(
         r#"<?php
 class Repo
 {
-    public function run(): void
+    public function run(int $n): void
     {
-        $rows = [1, , 3];
+        $rows = [$n, , $n];
         $ro$0ws;
     }
 }
 "#,
         "rows",
         None,
-        expect!["(int)"],
+        expect!["$n"],
     );
 }
 

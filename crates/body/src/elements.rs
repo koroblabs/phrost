@@ -103,15 +103,38 @@ pub fn element_written(
                 let StmtData::Expr { expr, .. } = hir.stmt(statement) else {
                     return;
                 };
+                // Whatever else this statement is, an assignment of something that is not a literal
+                // to the container itself is where its contents came from, and they are not visible
+                // here -- and it replaces whatever literal the name held before it. `$map = $map +
+                // ['c' => 'z']` and `$map += [...]` read past as the literal the name started as,
+                // so every element was the first one's value. Joining what the right-hand side
+                // brings would be the exact answer; stale is the honest one.
+                let replaced = match hir.expr(*expr) {
+                    ExprData::CompoundAssign { target, .. } => {
+                        bare_local(container).is_some_and(|name| {
+                            matches!(hir.expr(*target), ExprData::Variable { name: written, .. } if written.as_str() == name)
+                        })
+                    }
+                    ExprData::Assign { target, value, .. } => {
+                        fills_container_from_elsewhere(hir, *target, *value, container)
+                    }
+                    _ => false,
+                };
+                if replaced {
+                    foreign = true;
+                    let reaches = facts.writes(scope.body()).iter().any(|site| {
+                        site.expr == *expr
+                            && facts.reach_of(hir, site, offset, &|_, _| false).is_some()
+                    });
+                    let at = hir.expr(*expr).range().start();
+                    if reaches && through.is_none_or(|seen| seen < at) {
+                        through = Some(at);
+                    }
+                    return;
+                }
                 let ExprData::Assign { target, value, .. } = hir.expr(*expr) else {
                     return;
                 };
-                // Whatever else this statement is, an assignment of something that is not a literal
-                // to the container itself is where its contents came from, and they are not visible
-                // here.
-                if fills_container_from_elsewhere(hir, *target, *value, container) {
-                    foreign = true;
-                }
                 if writes_through(hir, *target, container) {
                     let at = hir.expr(*expr).range().start();
                     if through.is_none_or(|seen| seen < at) {

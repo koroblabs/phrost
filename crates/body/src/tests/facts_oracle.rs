@@ -262,7 +262,11 @@ fn the_facts_answer_what_the_walks_answered_for_every_write_at_every_position() 
                         offset,
                         never,
                         &mut |hir, expr, reach| {
-                            if matches!(hir.expr(expr), ExprData::Assign { .. }) {
+                            // A compound write and a step (`$i++`) are writes too.
+                            if matches!(
+                                hir.expr(expr),
+                                ExprData::Assign { .. } | ExprData::CompoundAssign { .. }
+                            ) {
                                 expected.push((expr, reach));
                             }
                         },

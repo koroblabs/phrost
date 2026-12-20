@@ -64,7 +64,7 @@ class Totals
             `/=`
             - int|float
             `+=` carried round a loop
-            - float|int
+            - float|0
         "#]],
     );
 }

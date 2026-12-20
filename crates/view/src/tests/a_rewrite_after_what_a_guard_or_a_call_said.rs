@@ -72,7 +72,7 @@ function superglobal(int $page): void
             the arm a leaving guard comes out of writes again
             - int
             both arms write after the call that sorted
-            - non-falsy-string
+            - 'a'|'b'
             an element written into a superglobal
             - string|array
         "#]],

@@ -57,7 +57,7 @@ class Maker
             $this names whichever class the call was made on
             - non-falsy-string
             a string is only a string
-            - non-falsy-string
+            - 'Item'
         "#]],
     );
 }

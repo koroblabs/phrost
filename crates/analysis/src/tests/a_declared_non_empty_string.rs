@@ -48,7 +48,7 @@ function run(string $s, Holder $holder): void
         expect![[r#"
             19:12-19:14 error [incompatible-return] Cannot return string where non-empty-string is declared
             24:11-24:13 error [incompatible-argument] $name takes non-empty-string, and this is string
-            25:11-25:13 error [incompatible-argument] $name takes non-empty-string, and this is string
+            25:11-25:13 error [incompatible-argument] $name takes non-empty-string, and this is ''
             26:12-26:15 error [incompatible-argument] $name takes non-falsy-string, and this is '0'
             27:11-27:18 error [incompatible-argument] $name takes non-empty-string, and this is string
             28:21-28:23 error [incompatible-assignment] App\Holder::$name takes non-empty-string, and this is string

@@ -6157,3 +6157,44 @@ cannot intern) drops an operand another one covers, which is the half `count()` 
   `non-falsy-string` -- so the check says nothing there; that is the side table's design, not a gap
   this check should paper over. Measured: totals unchanged on all six projects and conformance
   346/350; opt-in for the reason its two siblings are.
+
+- **A literal written in code is now the value it spells, and every way the flow changes a value
+  turned out to have a reader that missed it.** The note above ended on "a literal written in code
+  is still its refinement"; that side is taken now. `FileHir::value_written` keeps the value of each
+  string (up to 64 bytes) and int literal in a body, so `$mode = 'fast'` is `'fast'` in a hover and
+  to every check, as it is in PHPStan. Where a value would bind something that outlives the line it
+  is read as its kind, which is PHPStan's `generalizeInferredTemplateType`: `new Box(1)` is a
+  `Box<int>`, a factory's `@return Bag<T>` binds `int` -- except where the parameter that took the
+  value is declared as a scalar, the one case PHPStan keeps the literal and psl's `literal_scalar`
+  relies on it -- a generated `@return` shape writes the refinement, and a string given an offset
+  write is a `non-empty-string`. The measurement that mattered was `impossible-comparison` switched
+  on over six projects: **67 findings, every one false**, and each a reader of the _visible_ writes
+  that a bare `int` had been hiding. `$n++` was no write at all (the body facts left increments out,
+  and a postfix bound the name to its own old value); `++$seen` and `$log .= ...` inside a
+  `use (&...)` closure did not count as the closure writing; a write in an earlier arm of an `if` or
+  `switch` was never carried round the loop to a later arm, and a branch ending in `continue` was
+  read as leaving the loop rather than as the way back to its top; `static $i = 0` held its
+  initialiser on every call; `$map += [...]` and `$map = $map + [...]` left the literal standing as
+  every element; a property read past `$this->advance()` kept the `''` written before the call that
+  replaces it; an element read by a computed key took the last write into any slot as the whole
+  answer; and a write the loop makes from its own value -- `$i++`, `$alt = 'b' === $alt ? '' : 'b'`
+  -- was dropped as a fixed point, so a counter read `0` on every pass. That last one is now
+  `PathRoot::Generalized`: what the name held before the loop, as its kind, which is the claim that
+  stays true without computing the fixed point. A same-file `$this->` call that writes the property
+  does the same to the value written before it, rather than withdrawing to the declaration -- tried
+  first, and it read `$this->out = ''; $this->writeNode()` as the declared `?string` and lost a
+  test's mock to a helper's `??=`. Two of the 67 were not flow at all. **`literal_value` and the
+  value table were two constructors of one rule**: the expression's own int field is 32 bits, so
+  `3000000000` was a value to one reader and nothing to the other. And **`returns_a_named_class`
+  gated on the word `template` in the raw text**, so WordPress's `get_theme_mod` -- whose
+  description mentions "the template directory URI" -- had its `@return mixed` matched against
+  `@param mixed $default_value` as a template bound by the argument: every call returned the default
+  it was handed, and nine `false-argument` findings on WordPress were that `false`. The bare-name
+  shapes now need the name to be a declared template. Comparing two literals is no longer reported
+  either: `3000000000 === 2147483647` is a platform check and `when(1 === 0, ...)` a test's false,
+  and what the check is for is a value the flow settled. After: 0 findings with the check on, and
+  the other totals moved only where they should -- WordPress 8740 to 8733, Symfony 12490 to 12488,
+  each delta read. One more instrument note: the probes that found most of these were
+  `phrost coverage --dump` on a ten-line scratch file, bisected a line at a time, and the prose
+  trigger was found exactly that way -- dropping one line of a docblock's _description_ changed the
+  answer, which no hypothesis would have predicted.

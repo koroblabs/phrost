@@ -58,15 +58,15 @@ function computed(int $i): void
         ],
         expect![[r#"
             a certain write
-            - int
+            - 5
             a compound write over a string
             - int|float
             a slot nobody wrote
             - string
             a write in a branch
-            - string|int
+            - string|5
             a computed key since
-            - int|non-falsy-string
+            - 5|'x'
         "#]],
     );
 }

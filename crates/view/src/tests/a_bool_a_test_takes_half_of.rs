@@ -39,9 +39,9 @@ function run($handler, bool $flag): void
         ],
         expect![[r#"
             a union holding a bool
-            - true|resource|int
+            - true|resource|0
             a bool alone
-            - true|int
+            - true|0
             compared against false
             - true
             compared against true

@@ -73,8 +73,8 @@ function run(bool $flag, string $path, int $n, string $key): void
         expect![[r#"
             line 5: [] = $path, certain
             line 6: [mode] = $n, certain
-            line 7: [?] = (int), certain
-            line 8: [nested][..] = (int), certain
+            line 7: [?] = int, certain
+            line 8: [nested][..] = int, certain
             line 9: [count] = compound, certain
             line 11: [] = $flag, may have
         "#]],

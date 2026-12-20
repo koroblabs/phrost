@@ -109,6 +109,7 @@ impl BodyFacts {
                 }
                 // A compound assignment writes too, and says what it wrote when its operator does:
                 // `$n .= 'x'` is a string and `$flags &= $mask` an int, whatever they held before.
+                // So does `$i++`, which writes the step: left out, `$n = 0; $n++;` read as the `0`.
                 ExprData::Assign { target, range, .. }
                 | ExprData::CompoundAssign {
                     target,
@@ -120,6 +121,12 @@ impl BodyFacts {
                     target,
                     range,
                     arithmetic: Some(_),
+                    ..
+                }
+                | ExprData::CompoundAssign {
+                    target,
+                    range,
+                    value: None,
                     ..
                 } => {
                     let inside = spans
@@ -182,6 +189,7 @@ impl BodyFacts {
                 leaves: Leaving::Falls,
                 // One expression holds no statement, so nothing in it breaks or returns.
                 escapes: Leaving::Falls,
+                stops: Leaving::Falls,
                 // A branch inside one expression -- a ternary arm, the right of `??` or `&&`.
                 // None of them repeats.
                 repeats: false,

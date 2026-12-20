@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// What stops a write coming round a loop: a `break`, and not the `continue` that brings it there.
+const STOPS: crate::walk::Exits = crate::walk::Exits {
+    breaks: true,
+    continues: false,
+};
+
 impl BodyFacts {
     pub(super) fn build(hir: &FileHir) -> Self {
         let mut facts = Self::default();
@@ -231,7 +237,12 @@ impl BodyFacts {
     pub(super) fn assigns(hir: &FileHir, statements: IdSlice<StmtId>, name: &str) -> bool {
         let mut found = false;
         crate::walk::visit_statements(hir, statements, &mut |hir, expr| {
-            let phrost_hir::body::ExprData::Assign { target, .. } = hir.expr(expr) else {
+            // A compound write and a step write too: `use (&$calls) { ++$calls; }` is the commonest
+            // way a test counts what a callback was handed, and left out it read the `$calls = 0`
+            // before the closure as what the name still held after every call.
+            let (phrost_hir::body::ExprData::Assign { target, .. }
+            | phrost_hir::body::ExprData::CompoundAssign { target, .. }) = hir.expr(expr)
+            else {
                 return;
             };
             if crate::binding::bound_by(hir, *target)
@@ -305,6 +316,7 @@ impl BodyFacts {
                             exclusive: true,
                             leaves: Leaving::of(hir, *branch, false),
                             escapes: Leaving::of(hir, *branch, true),
+                            stops: Leaving::counting(hir, *branch, STOPS),
                             // An `if` arm runs once; only a loop body comes round again.
                             repeats: false,
                             again: None,
@@ -506,6 +518,7 @@ impl BodyFacts {
             exclusive: false,
             leaves: Leaving::of(hir, branch, false),
             escapes: Leaving::of(hir, branch, true),
+            stops: Leaving::counting(hir, branch, STOPS),
             repeats,
             again,
             runs_first,

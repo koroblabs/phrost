@@ -42,7 +42,7 @@ final class Probe
         expect![[r#"
             11:16-11:27 error [incompatible-return] Cannot return ?Img where string is declared
             16:16-16:30 warning [possibly-null-return] ?Label returned where string is declared
-            22:16-22:18 warning [possibly-null-return] Img|string|null returned where string is declared
+            22:16-22:18 warning [possibly-null-return] Img|'x'|null returned where string is declared
         "#]],
     );
 }

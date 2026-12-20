@@ -43,7 +43,7 @@ function two(bool $c): void
             a bare array beside a record
             - array
             two records
-            - array{b: non-falsy-string}|array{a: int}
+            - array{b: 'x'}|array{a: 1}
         "#]],
     );
 }

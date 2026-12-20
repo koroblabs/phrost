@@ -230,7 +230,7 @@ class Repo
 }
 "#,
         "v",
-        expect!["trim() or (int) or list literal of 0 or $v before"],
+        expect!["trim() or int or list literal of 0 or $v before"],
     );
 }
 

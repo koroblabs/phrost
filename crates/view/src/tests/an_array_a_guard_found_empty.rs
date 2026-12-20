@@ -64,7 +64,7 @@ class Repo
             a call read as a slot
             - array<int, int>
             ?: never hands back the empty one
-            - array<int, int>|non-falsy-string
+            - array<int, int>|'none'
         "#]],
     );
 }

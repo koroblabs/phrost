@@ -100,6 +100,13 @@ impl IndexView<'_> {
         literal: ExprId,
     ) -> Option<(String, String)> {
         let value = self.literal_value(hir, literal)?;
+        // Two values the author wrote side by side are a comparison nobody inferred anything for:
+        // `3000000000 === 2147483647` asks which platform this is, and `when(1 === 0, ...)` in a
+        // test is the false it means to pass. What this check is for is a value the *flow*
+        // settled, which the author cannot see by reading the line.
+        if self.literal_value(hir, subject).is_some() {
+            return None;
+        }
         let path = phrost_body::value_path_of(hir, subject)?;
         // Read where the literal is: for a `match` arm, what the arms above it left.
         let at = hir.expr(literal).range().start();

@@ -57,7 +57,7 @@ function run(object $user): void
             the callback left out
             - Optional
             the callback given
-            - int
+            - 1
             an untemplated parameter left out
             - int
         "#]],

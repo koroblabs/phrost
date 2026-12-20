@@ -34,7 +34,7 @@ class Runner
         &[Query::variable_type("after the operator", "after")],
         expect![[r#"
             after the operator
-            - int
+            - 5
         "#]],
     );
 }
@@ -104,7 +104,7 @@ class Runner
         &[Query::variable_type("both", "after")],
         expect![[r#"
             both
-            - int|non-falsy-string
+            - int|'fallback'
         "#]],
     );
 }

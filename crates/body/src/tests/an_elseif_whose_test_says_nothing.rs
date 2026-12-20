@@ -25,7 +25,7 @@ function f(?int $n): void
 }
 "#,
         "n",
-        expect!["(int) or (int) or $n before minus null"],
+        expect!["int or int or $n before minus null"],
     );
 }
 
@@ -48,6 +48,6 @@ function f(?int $n, bool $c): void
 }
 "#,
         "n",
-        expect!["(int) or (int) or $n before"],
+        expect!["int or int or $n before"],
     );
 }

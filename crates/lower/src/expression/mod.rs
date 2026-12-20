@@ -329,7 +329,21 @@ impl<'p> Lowerer<'_, 'p> {
                 range,
             },
         };
-        self.builder.add_expr(data)
+        let id = self.builder.add_expr(data);
+        // A body's literal is the value it spells, kept beside the node for the readers that ask.
+        // Only with bodies: a declaration's default is read by `default_literal` instead.
+        if self.lower_bodies
+            && !self.values_held_back
+            && let Expression::Literal(
+                mago_syntax::cst::Literal::String(_) | mago_syntax::cst::Literal::Integer(_),
+            ) = expression
+            && let Some(value) = self.value_literal(expression)
+            && !matches!(&value, phrost_model::LiteralTy::String(text)
+                if text.as_str().len() > phrost_hir::FileHir::WRITTEN_VALUE_TEXT)
+        {
+            self.builder.add_written_value(id, value);
+        }
+        id
     }
 
     fn variable(&mut self, variable: &Variable<'p>, range: TextRange) -> ExprData {

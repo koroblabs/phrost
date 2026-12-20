@@ -146,9 +146,41 @@ impl BodyFacts {
         offset: TextSize,
         never: NeverReturns<'_>,
     ) -> Option<TextSize> {
-        if site.range.start() <= offset {
+        // The write the position is *inside* as well: `$alt = 'b' === $alt ? '' : 'b'` reads, on
+        // every pass but the first, what the same line wrote on the pass before.
+        if site.range.end() < offset {
             return None;
         }
+        self.carried_round(hir, site, offset, never)
+    }
+
+    /// The same for a write *above* the position that does not reach it on the same pass: an
+    /// earlier arm of the `if` whose later arm the read is in. `if ($line === 'a') { $state =
+    /// 'first'; } elseif ($line === 'b') { ... $state ... }` reads the `'first'` of the pass before,
+    /// and a reader asking only about writes below said the `elseif` could never see it -- a state
+    /// machine over a loop read as stuck in the state it started in, which nobody could tell while a
+    /// literal was a bare `non-falsy-string` and every state the same type. The caller asks this only
+    /// where [`Self::reach_of`] said the write cannot have run before the position on this pass.
+    pub(crate) fn carried_from_above(
+        &self,
+        hir: &FileHir,
+        site: &WriteSite,
+        offset: TextSize,
+        never: NeverReturns<'_>,
+    ) -> Option<TextSize> {
+        if site.range.end() >= offset {
+            return None;
+        }
+        self.carried_round(hir, site, offset, never)
+    }
+
+    fn carried_round(
+        &self,
+        hir: &FileHir,
+        site: &WriteSite,
+        offset: TextSize,
+        never: NeverReturns<'_>,
+    ) -> Option<TextSize> {
         // A write in a `do ... while`'s condition, read in its body: the pass after the first sees
         // it. Innermost-last does not matter here, since a condition holds no nested loop's body.
         if let Some(&(_, _, start)) = self.tested_last.iter().find(|(condition, body, _)| {
@@ -162,7 +194,7 @@ impl BodyFacts {
                 range,
                 construct,
                 repeats,
-                escapes,
+                stops,
                 again,
                 ..
             } = &self.nodes[node]
@@ -177,9 +209,10 @@ impl BodyFacts {
                 continue;
             }
             // A branch the write is in that leaves the loop -- `$entry = FALSE; break;` -- has no
-            // pass after it, so what it wrote never comes round. Asked with `break` counting,
-            // because what matters here is exactly whether control reaches the top again.
-            if carried.is_some() && escapes.holds(hir, never) {
+            // pass after it, so what it wrote never comes round. Asked with `break` counting and
+            // `continue` not, because what matters here is exactly whether control reaches the top
+            // again -- and a `continue` is the way there.
+            if carried.is_some() && stops.holds(hir, never) {
                 return None;
             }
         }

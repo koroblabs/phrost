@@ -250,6 +250,15 @@ pub enum PathRoot {
     /// PHP 8.5. Folded into the arithmetic, every coercion the operators make would have been
     /// claimed for a step that does not make it.
     Stepped(Box<ValuePath>),
+    /// What the inner path holds with every value it lists read as its kind: `0` as `int`, `'b'`
+    /// as a `string`.
+    ///
+    /// What a name holds at the top of a loop that changes it from its own value -- `$i++`, `$alt
+    /// = 'b' === $alt ? '' : 'b'` -- which is a fixed point nothing here computes. The value before
+    /// the loop is one of what the name holds there and the rest are what the passes made of it,
+    /// so the kind of the first is the claim that stays true. Without it the loop's own write was
+    /// left out and the counter read as the `0` it started at on every pass.
+    Generalized(Box<ValuePath>),
     /// `$a ?? $b`, `$c ? $a : $b`, and `match ($k) { ... }` -- one value out of several the code
     /// wrote, and nothing here knows which.
     ///
@@ -861,6 +870,7 @@ impl PathRoot {
             | Self::Arithmetic { .. }
             | Self::Concatenation { .. }
             | Self::Stepped(..)
+            | Self::Generalized(..)
             | Self::EitherOf { .. }
             | Self::MaybeWritten { .. }
             | Self::RewrittenElements { .. }
@@ -1235,6 +1245,15 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                 kind: phrost_hir::body::LiteralKind::String,
                 ..
             } => ValuePath::of(PathRoot::StringLiteral(current)),
+            // An int is the value it spells, where lowering read one -- see
+            // `FileHir::value_written`. A string keeps its own root, which the view reads the same
+            // way: the text is what a class-string reader needs from it.
+            ExprData::Literal {
+                kind: phrost_hir::body::LiteralKind::Int,
+                ..
+            } if let Some(value) = hir.value_written(current) => {
+                ValuePath::of(PathRoot::Written(value))
+            }
             ExprData::Literal { kind, .. } => ValuePath::of(PathRoot::Builtin(builtin_of(*kind))),
             // An operator that decides its own result, and the four boolean shapes lowered as
             // themselves. `$a instanceof B` is a bool as surely as `$a === $b` is.

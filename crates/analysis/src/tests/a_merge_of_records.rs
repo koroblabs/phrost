@@ -58,13 +58,13 @@ fn a_merge_of_records_is_a_record() {
         ],
         expect![[r#"
             a later string key overwrites an earlier one
-            - code: array{kind: string, size: string, shown: true} $a
+            - code: array{kind: 'daily', size: 'large', shown: true} $a
             - note: assigned
             integer keys are renumbered in order
-            - code: array{0: int, 1: int, x: int, 2: int} $b
+            - code: array{0: 7, 1: 8, x: 1, 2: 9} $b
             - note: assigned
             rows naming the same keys merge as one
-            - code: array{name: string, unit: string, long: bool} $c
+            - code: array{name: 'hour'|'day', unit: 'h'|'d', long: bool} $c
             - note: assigned
             one argument that is not a record keeps the declaration
             - code: array $d

@@ -300,12 +300,12 @@ impl IndexView<'_> {
         };
         // Resolved where the write is, not where the slot is read: the value means what it meant
         // there, and a guard that held at the write may not hold at the read -- see `ElementWrite`.
-        if let Some(written) =
-            phrost_body::element_written(hir, offset, &prefix, named_key(&path.steps[index]))
+        let key = named_key(&path.steps[index]);
+        if let Some(written) = phrost_body::element_written(hir, offset, &prefix, key)
             && let Some(slot) =
                 self.resolve_path(written.at, hir, &written.value, budget.checked_sub(1)?)
         {
-            return Some(Written::Slot(slot));
+            return Some(Written::Slot(self.any_slot(hir, key, slot)));
         }
 
         // Already the last step, so the whole path *is* the prefix and asking again asks the same
@@ -326,9 +326,10 @@ impl IndexView<'_> {
             steps: before.to_vec(),
             may_be_absent: false,
         };
-        let written = phrost_body::element_written(hir, offset, &whole, named_key(last))?;
+        let key = named_key(last);
+        let written = phrost_body::element_written(hir, offset, &whole, key)?;
         self.resolve_path(written.at, hir, &written.value, budget.checked_sub(1)?)
-            .map(Written::Whole)
+            .map(|held| Written::Whole(self.any_slot(hir, key, held)))
     }
 
     /// The type a path ends at once every step has been applied to what its root held.
@@ -960,6 +961,19 @@ enum Written {
 ///
 /// `None` for a variable key, which reaches whichever slot it holds and nothing here knows which --
 /// so it is read as no key at all.
+impl IndexView<'_> {
+    /// What one write says about a read whose key names no slot: the last write into *any* slot,
+    /// which is one of the values an element holds and not all of them -- so the values it lists
+    /// are read as their kinds. `$stack[] = $operator; ... $stack[$at] = '?:';` read every element
+    /// of `$stack` as the `'?:'`, and the `'?' !== $stack[$at]` above the write as always true.
+    fn any_slot(&self, hir: &FileHir, key: Option<&str>, held: Held) -> Held {
+        match key {
+            Some(_) => held,
+            None => self.generalized(hir, held),
+        }
+    }
+}
+
 fn named_key(step: &PathStep) -> Option<&str> {
     match step {
         PathStep::Element(Some(phrost_body::ElementKey::Literal(written))) => {

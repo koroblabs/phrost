@@ -77,13 +77,13 @@ class Build
         ],
         expect![[r#"
             an empty literal
-            - string
+            - ''
             '0'
-            - non-empty-string
+            - '0'
             a word
-            - non-falsy-string
+            - 'word'
             an escape that spells '0'
-            - non-empty-string
+            - '0'
             two strings that may be empty
             - string
             a literal tail
@@ -196,7 +196,7 @@ class Guards
             a needle found
             - non-falsy-string
             a strict search
-            - non-falsy-string
+            - 'draft'|'sent'
             a loose search among a number
             - non-empty-string
             is_numeric()
@@ -240,9 +240,9 @@ class Joins
         ],
         expect![[r#"
             '' or 'x'
-            - string
+            - 'x'|''
             'y' or 'x'
-            - non-falsy-string
+            - 'x'|'y'
             an empty string replaced
             - non-empty-string
         "#]],

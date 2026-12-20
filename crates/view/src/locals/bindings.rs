@@ -111,6 +111,19 @@ impl IndexView<'_> {
             }
             return held;
         }
+        // A string value is one string until a write into one of its offsets makes it another:
+        // `$mask = 'xx'; $mask[0] = $c;` is no longer `'xx'`. What the write leaves is a non-empty
+        // string whatever it started as -- PHP refuses an empty string written into an offset and
+        // pads a short one out to the offset -- and no more: `'x'` given a `'0'` is falsy.
+        if let Some(phrost_model::LiteralTy::String(_)) = self.literal_of_held(hir, &held)
+            && let Some(since) = bound.written_at
+            && !phrost_body::slots_filled_since(hir, offset, name, since, &|hir, expr| {
+                self.call_never_returns(offset, hir, expr)
+            })
+            .is_empty()
+        {
+            return Held::Builtin(phrost_model::BuiltinTy::NonEmptyString);
+        }
         // So is a sealed shape, which names every key it has: a parameter declared `array{id: int}`
         // and given `$row['name'] = ...` holds two keys afterwards, and judged by its declaration
         // alone it lacks one. Read as the record it is, the writes fold in the same way -- and only

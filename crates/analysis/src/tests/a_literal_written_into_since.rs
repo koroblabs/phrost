@@ -94,25 +94,25 @@ fn the_writes_since_the_literal_are_part_of_what_it_holds() {
         ],
         expect![[r#"
             an append takes the next integer key
-            - code: array{0: string, 1: string} $a
+            - code: array{0: '--force', 1: string} $a
             - note: assigned
             a key written, and one rewritten in a branch beside what it held
-            - code: array{id: ?int, name: string} $b
+            - code: array{id: 1|null, name: 'x'} $b
             - note: assigned
             an append that may not have run grows a list
-            - code: array<int|string> $c
+            - code: array<1|2|'three'> $c
             - note: assigned
             a key nothing names makes a map, keyed as its value is
-            - code: array<string, int|float> $d
+            - code: array<string, 1|float> $d
             - note: assigned
             an int key keys by int
-            - code: array<int, string> $i
+            - code: array<int, 'zero'|'more'> $i
             - note: assigned
             a write through a slot leaves an array in that slot
             - code: array{children: array, id: int} $e
             - note: assigned
             a write a loop carries round to the top of the pass
-            - code: array<int|string> $f
+            - code: array<int|'pushed'> $f
             - note: assigned
             past the cap the record is an array and no more
             - code: array $g

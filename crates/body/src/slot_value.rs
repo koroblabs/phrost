@@ -306,6 +306,14 @@ fn written_at(
     {
         return Some(Written::Withdrawn(withdrawn));
     }
+    // A call since then that writes the slot again: what was written stays one of the values
+    // it may hold, as its kind -- see `rewritten_by_a_call`.
+    let rewritten =
+        rewritten_by_a_call(hir, scope.body(), subject, latest, offset, never).is_some();
+    let kind_of = |value: ValuePath| match rewritten {
+        true => ValuePath::of(PathRoot::Generalized(Box::new(value))),
+        false => value,
+    };
     if !maybe.is_empty() {
         // Joined whatever the branch guard proved about the skipped path, because what the slot held
         // before the construct is one of the operands -- read where the construct begins, with any
@@ -317,13 +325,118 @@ fn written_at(
         let subject_of = Subject::Expression(subject);
         return Some(
             match scope.maybe_written(hir, &maybe, offset, subject.clone(), subject_of, asserts) {
-                Some((at, value)) => Written::Value(at, value),
+                Some((at, value)) => Written::Value(at, kind_of(value)),
                 None => Written::Withdrawn(latest),
             },
         );
     }
     let (at, expr) = settled?;
-    Some(Written::Value(at, path_of(hir, expr)?))
+    Some(Written::Value(at, kind_of(path_of(hir, expr)?)))
+}
+
+/// Where a `$this->m()` called since `after` runs a method this file declares on the class around
+/// the body, and that method -- or one it calls the same way -- assigns `$this`'s property.
+///
+/// The half of "what a call in between could have done" (see the module's notes) this layer *can*
+/// answer, because the callee's body is in the file it is reading. `$this->line = ''; ...
+/// $this->moveToNextLine(); if ('---' === $this->line)` read the `''` past the call that replaces
+/// it, and the comparison as always false. What the slot holds then is read as the *kind* of what
+/// was written, not withdrawn to the declaration: `$this->out = ''; $this->writeNode();` appends
+/// with `.=`, and a test's `$this->mock = $this->createMock(...)` survives the `??=` a helper
+/// writes -- withdrawn, the first read as the declared `?string` and the second lost its mock.
+/// What the callee wrote is not joined in, and a call to a method declared anywhere else is
+/// still not asked about: both are the deliberate unsoundness the notes describe.
+fn rewritten_by_a_call(
+    hir: &FileHir,
+    body: phrost_hir::BodyId,
+    subject: &ValuePath,
+    after: TextSize,
+    offset: TextSize,
+    never: NeverReturns<'_>,
+) -> Option<TextSize> {
+    let (PathRoot::This, [PathStep::Property(property)]) =
+        (&subject.root, subject.steps.as_slice())
+    else {
+        return None;
+    };
+    let facts = BodyFacts::of(hir);
+    let mut calls = facts
+        .method_calls(body)
+        .iter()
+        .filter(|site| site.range.start() > after && site.range.end() <= offset)
+        .filter(|site| site.rooted_at("this"))
+        .filter_map(|site| {
+            let ExprData::MethodCall {
+                receiver,
+                name: Some(name),
+                ..
+            } = hir.expr(site.expr)
+            else {
+                return None;
+            };
+            matches!(hir.expr(*receiver), ExprData::Variable { name: on, .. } if on.as_str() == "this")
+                .then_some((site, name))
+        })
+        .peekable();
+    calls.peek()?;
+    let class = hir.classes().find_map(|(id, class)| {
+        hir.member_list(class.members)
+            .iter()
+            .any(|&member| hir.member(member).owner == id && hir.member(member).body == Some(body))
+            .then_some(class)
+    })?;
+    let method_body = |name: &Name| {
+        hir.member_list(class.members).iter().find_map(|&member| {
+            let member = hir.member(member);
+            (member.kind == phrost_hir::MemberKind::Method
+                && member.name.as_str().eq_ignore_ascii_case(name.as_str()))
+            .then_some(member.body)
+            .flatten()
+        })
+    };
+    // Whether a method assigns the property, following the `$this->` calls it makes through the
+    // methods this class declares here. `seen` bounds the walk at one visit per method.
+    let mut seen: Vec<phrost_hir::BodyId> = Vec::new();
+    let mut assigns = |start: phrost_hir::BodyId| {
+        let mut queue = vec![start];
+        while let Some(body) = queue.pop() {
+            if seen.contains(&body) {
+                continue;
+            }
+            seen.push(body);
+            let mut found = false;
+            crate::walk::visit_statements(
+                hir,
+                hir.body(body).statements,
+                &mut |hir, expr| match hir.expr(expr) {
+                    ExprData::Assign { target, .. } | ExprData::CompoundAssign { target, .. } => {
+                        found |= path_of(hir, *target).is_some_and(|written| {
+                            written.root == PathRoot::This
+                                && matches!(written.steps.as_slice(), [PathStep::Property(name)] if name == property)
+                        });
+                    }
+                    ExprData::MethodCall {
+                        receiver,
+                        name: Some(name),
+                        ..
+                    } if matches!(hir.expr(*receiver), ExprData::Variable { name: on, .. } if on.as_str() == "this") => {
+                        if let Some(next) = method_body(name) {
+                            queue.push(next);
+                        }
+                    }
+                    _ => {}
+                },
+            );
+            if found {
+                return true;
+            }
+        }
+        false
+    };
+    calls
+        .filter(|(site, _)| facts.reach_of(hir, site, offset, never).is_some())
+        .find(|(_, name)| method_body(name).is_some_and(&mut assigns))
+        .map(|(site, _)| site.range.start())
 }
 
 /// Whether a write could cover `subject`, judged by the variable under its target alone.

@@ -90,15 +90,15 @@ function unread(array $ints): void
         ],
         expect![[r#"
             a string written over ints
-            - array<int, int|non-falsy-string>
+            - array<int, int|'x'>
             an int written over ints
             - array<int, int>
             a null written on some passes
             - array<string, ?int>
             a literal's slots
-            - array{0: int|non-empty-string, 1: int|non-empty-string}
+            - array{0: 1|non-empty-string, 1: 2|non-empty-string}
             a container that may be null
-            - ?array<int, int|non-falsy-string>
+            - ?array<int, int|'x'>
             a write nothing resolves
             - array
         "#]],

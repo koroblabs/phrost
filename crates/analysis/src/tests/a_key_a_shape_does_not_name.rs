@@ -132,7 +132,7 @@ function run(): void
 }
 "#,
         expect![[r#"
-            12:11-12:19 error [incompatible-argument] $shape takes array{foo: int}, and this is array{tmp: int}
+            12:11-12:19 error [incompatible-argument] $shape takes array{foo: int}, and this is array{tmp: 2}
             16:11-16:16 error [incompatible-argument] $shape takes array{foo: int}, and this is array{tmp: int}
         "#]],
     );
@@ -155,7 +155,7 @@ function run(): void
 }
 "#,
         expect![[r#"
-            8:10-8:30 error [incompatible-argument] $pair takes list{0: string, 1: string}, and this is array{1: string, 0: string}
+            8:10-8:30 error [incompatible-argument] $pair takes list{0: string, 1: string}, and this is array{1: 'x', 0: 'y'}
         "#]],
     );
 }

@@ -234,6 +234,10 @@ impl IndexView<'_> {
             // Which string is known, though: a class's name is never empty and never `'0'`, and a
             // quoted literal says by its text -- see `quoted_string_holds`.
             PathRoot::ClassName(_) => Held::Builtin(BuiltinTy::NonFalsyString),
+            // The value it spells, where lowering read one -- see `FileHir::value_written`.
+            PathRoot::StringLiteral(literal) if let Some(value) = hir.value_written(*literal) => {
+                Held::Written(value)
+            }
             PathRoot::StringLiteral(literal) => Held::Builtin(match hir.expr(*literal) {
                 phrost_hir::body::ExprData::Literal { range, .. } => {
                     self.literal_string_holds(offset, *range)
@@ -456,6 +460,12 @@ impl IndexView<'_> {
             // builtin arrives in three spellings and only one of them is `Held::Builtin`. The one
             // object that does step that way is of a class overloading the operators: see
             // `stepped_object`.
+            // The same budget: a wrapper around a path, not a step along one, so it cannot go
+            // round -- and charging for it cut long chains short a level early.
+            PathRoot::Generalized(inner) => {
+                let held = self.resolve_path(offset, hir, inner, budget)?;
+                self.generalized(hir, held)
+            }
             PathRoot::Stepped(target) => {
                 let budget = budget.checked_sub(1)?;
                 let target = self.resolve_path(offset, hir, target, budget)?;

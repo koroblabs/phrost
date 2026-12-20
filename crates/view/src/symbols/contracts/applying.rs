@@ -181,7 +181,13 @@ impl IndexView<'_> {
             let filled = arguments
                 .iter()
                 .map(|branch| {
-                    self.held_of_branch(at, branch.clone(), &entry.row.params, Some(scope.clone()))
+                    let held = self.held_of_branch(
+                        at,
+                        branch.clone(),
+                        &entry.row.params,
+                        Some(scope.clone()),
+                    )?;
+                    Some(self.as_a_class_argument(at, branch, &entry.row.params, held))
                 })
                 .collect();
             return self
@@ -252,7 +258,10 @@ impl IndexView<'_> {
             } => {
                 let filled = arguments
                     .iter()
-                    .map(|branch| self.held_of_branch(at, branch.clone(), &params, None))
+                    .map(|branch| {
+                        let held = self.held_of_branch(at, branch.clone(), &params, None)?;
+                        Some(self.as_a_class_argument(at, branch, &params, held))
+                    })
                     .collect();
                 self.applied_either(at, *class, alternatives, filled, None)
                     .map(|held| Shape::of(None, *many).around(held))
@@ -297,6 +306,63 @@ impl IndexView<'_> {
     /// callback made models -- `TModel of Model` -- and a base collection otherwise, so a callback
     /// building arrays leaves `Support\Collection<int, array{...}>` and nothing else. Kept, the
     /// union read every `->get()->map(fn () => [...])` as a collection of models too, and a
+    /// What a call's argument fills a class's slot with: its kind where it was a value, which is
+    /// PHPStan's `generalizeInferredTemplateType` -- `Bag::make([1])` is a `Bag<int, int>`, and a
+    /// `Bag<int, 1>` refused the `push(2)` after it. See `generalized`.
+    ///
+    /// Kept as the value where the template is bounded by a scalar, PHPStan's exception: psl's
+    /// `literal_scalar('PENDING')` declares `@template T of string|int|float|bool` precisely so that
+    /// the value survives. The bound of a method's template is not kept, but where the parameter is
+    /// the template outright its native hint states that bound, and a scalar one is the tell.
+    fn as_a_class_argument(
+        &self,
+        at: &CallFacts<'_>,
+        branch: &phrost_sema::ReturnBranch,
+        params: &[phrost_sema::ParamRow],
+        held: Held,
+    ) -> Held {
+        let hinted_scalar = match branch {
+            phrost_sema::ReturnBranch::ArgumentType { parameter, .. } => params
+                .get(usize::from(*parameter))
+                .and_then(|param| param.ty)
+                .is_some_and(|ty| self.is_scalar_hint(ty)),
+            _ => false,
+        };
+        match hinted_scalar {
+            true => held,
+            false => self.generalized(at.hir, held),
+        }
+    }
+
+    /// Whether a native hint admits scalars and nothing else: `string`, `int|string`,
+    /// `string|int|float|bool`, with or without a null.
+    fn is_scalar_hint(&self, ty: phrost_ty::TypeId) -> bool {
+        let types = self.skeleton.types();
+        match types.get(ty) {
+            phrost_ty::TypeRef::Builtin(kind) => {
+                kind.is_string()
+                    || matches!(
+                        kind,
+                        phrost_model::BuiltinTy::Int
+                            | phrost_model::BuiltinTy::Float
+                            | phrost_model::BuiltinTy::Bool
+                            | phrost_model::BuiltinTy::True
+                            | phrost_model::BuiltinTy::False
+                    )
+            }
+            phrost_ty::TypeRef::Nullable(inner) => self.is_scalar_hint(*inner),
+            phrost_ty::TypeRef::Union(operands) => {
+                types.operands(*operands).iter().all(|&operand| {
+                    matches!(
+                        types.get(operand),
+                        phrost_ty::TypeRef::Builtin(phrost_model::BuiltinTy::Null)
+                    ) || self.is_scalar_hint(operand)
+                })
+            }
+            _ => false,
+        }
+    }
+
     /// `prepend([...])` on it as an argument the model half refuses. Only where something is left:
     /// a lone class whose bound is broken is still what the declaration says.
     fn applied_either(

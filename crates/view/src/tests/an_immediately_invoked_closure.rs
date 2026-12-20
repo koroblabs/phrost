@@ -45,7 +45,7 @@ class Form
             an arrow function's first parameter
             - Reseller
             and its second
-            - non-falsy-string
+            - 'x'
             a named argument is not read by position
             - (no type)
             a parameter nothing is passed to stays untyped

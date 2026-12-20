@@ -105,7 +105,7 @@ fn a_table_built_from_a_list_is_keyed_by_what_the_list_holds() {
             - code: array<int, string> $byWeight
             - note: assigned
             a literal list of names keys the result
-            - code: array<string, int> $sizes
+            - code: array<'tall'|'wide', 2|3> $sizes
             - note: assigned
             the keys alone are still a list
             - code: string[] $names
@@ -114,7 +114,7 @@ fn a_table_built_from_a_list_is_keyed_by_what_the_list_holds() {
             - code: array<int|string, true> $byRatio
             - note: assigned
             a null key is the empty string
-            - code: array<string, int> $byTag
+            - code: array<string, 1> $byTag
             - note: assigned
             array_flip stores no float, so nothing says what keys it
             - code: array<int|string, int> $flippedRatios

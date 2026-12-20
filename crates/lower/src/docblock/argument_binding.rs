@@ -126,8 +126,16 @@ impl Lowerer<'_, '_> {
         }
 
         let written = slice(&text, returned.span());
-        if let Some((parameter, evaluated)) =
-            self.bound_by_a_parameter_evaluated(document, &text, params, written)
+        // The two shapes below match the return against a parameter by the name as written, so the
+        // name has to be one the docblock declares as a template. The word alone lets prose in:
+        // WordPress's `get_theme_mod` says "the template directory URI" in its description, and its
+        // `@return mixed` matched `@param mixed $default_value` -- so every call returned the
+        // default it was handed, and `get_theme_mod('image_filter', 1)` was certainly `1`.
+        let templates = super::template::declared_templates(document);
+        let templated = super::template::names_a_template(written, &templates);
+        if templated
+            && let Some((parameter, evaluated)) =
+                self.bound_by_a_parameter_evaluated(document, &text, params, written)
         {
             return Some(phrost_hir::ContractData::AgreedReturn(
                 phrost_hir::ReturnBranchData::ArgumentType {
@@ -139,7 +147,10 @@ impl Lowerer<'_, '_> {
         }
         // A callable's own return type, next: it is the least direct of the four, and a declaration
         // that binds the same template to a parameter *and* to a callback means the parameter.
-        if let Some(parameter) = self.bound_by_a_callback_return(document, &text, params, written) {
+        if templated
+            && let Some(parameter) =
+                self.bound_by_a_callback_return(document, &text, params, written)
+        {
             return Some(phrost_hir::ContractData::AgreedReturn(
                 phrost_hir::ReturnBranchData::CallbackResult { parameter },
             ));

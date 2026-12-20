@@ -713,7 +713,23 @@ pub(crate) fn destructured_value(
     {
         return path_of(hir, exact);
     }
-    Some(into_slot(path_of(hir, assignment)?, slot))
+    // What the write put in the name, which for `$i++` is not what the expression hands back: the
+    // postfix's value is the target before the step, and reading the binding through it made the
+    // name its own previous value -- `$n = 0; $n++;` still `0`, invisible while a literal `0` was
+    // a bare `int` and plainly wrong once it is the value it spells.
+    let written = match hir.expr(assignment) {
+        ExprData::CompoundAssign {
+            target,
+            value: None,
+            arithmetic: None,
+            produces: None,
+            ..
+        } => ValuePath::of(crate::path::PathRoot::Stepped(Box::new(path_of(
+            hir, *target,
+        )?))),
+        _ => path_of(hir, assignment)?,
+    };
+    Some(into_slot(written, slot))
 }
 
 fn into_slot(path: ValuePath, slot: &[phrost_model::Name]) -> ValuePath {

@@ -163,7 +163,7 @@ class Runner
             names no class
             - (type not known here)
             and says so
-            - Closure(): int
+            - Closure(): 1
         "#]],
     );
 }

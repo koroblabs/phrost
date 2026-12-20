@@ -59,7 +59,7 @@ class Runner
             a template left out
             - Foo
             the same template passed
-            - Foo|int
+            - Foo|5
             no default: the parameter's own
             - ?Foo
         "#]],

@@ -39,7 +39,7 @@ function run(): void
 }
 "#,
         expect![[r#"
-            15:19-15:24 error [incompatible-argument] $output takes ?array, and this is string
+            15:19-15:24 error [incompatible-argument] $output takes ?array, and this is 'log'
         "#]],
     );
 }

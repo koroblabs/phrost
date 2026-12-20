@@ -77,7 +77,7 @@ function example(bool $flag): void {
             the other arm
             - null
             written after
-            - int
+            - 5
             nothing before the try
             - Missing
             narrowed inside, the try leaves

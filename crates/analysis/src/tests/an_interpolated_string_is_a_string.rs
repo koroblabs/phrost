@@ -51,7 +51,7 @@ function run(Takes $takes, string $field): void
 "#
         ),
         expect![[r#"
-            9:18-9:26 error [incompatible-argument] $value takes array, and this is string
+            9:18-9:26 error [incompatible-argument] $value takes array, and this is 'order'
             10:18-10:31 error [incompatible-argument] $value takes array, and this is string
             11:18-11:31 error [incompatible-argument] $value takes array, and this is string
         "#]],

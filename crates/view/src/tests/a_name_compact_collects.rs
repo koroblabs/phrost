@@ -33,7 +33,7 @@ function render(): array
             a class
             - Row
             a scalar
-            - int
+            - 3
             a name nothing binds
             - (no type)
         "#]],

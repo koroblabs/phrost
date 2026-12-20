@@ -56,7 +56,7 @@ fn a_call_documented_mixed_beside_a_class_is_not_judged() {
     diagnostics::check(
         &fixture,
         expect![[r#"
-        18:11-18:14 error [incompatible-argument] $value takes string, and this is array{0: int}
-    "#]],
+            18:11-18:14 error [incompatible-argument] $value takes string, and this is array{0: 1}
+        "#]],
     );
 }

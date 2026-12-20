@@ -79,9 +79,9 @@ class Caller
         ],
         expect![[r#"
             a record names its keys
-            - array{id: int, name: non-falsy-string, row: Row}
+            - array{id: 1, name: 'x', row: Row}
             a key holds what it was given
-            - int
+            - 1
             and an object stays one
             - Row
             a key it does not name is a miss
@@ -89,11 +89,11 @@ class Caller
             a slot whose value says nothing is still a slot
             - array{there: mixed}
             a record inside a record
-            - non-falsy-string
+            - 'x'
             PHP keeps the last of a repeated key
-            - array{k: non-falsy-string}
+            - array{k: 'last'}
             a keyed entry beside a bare one
-            - array{k: int, 0: int}
+            - array{k: 1, 0: 2}
         "#]],
     );
 }
@@ -145,7 +145,7 @@ class Caller
             what a call made of it is not what went in
             - array
             one argument alone is what its slots say, without their names
-            - array<non-falsy-string, string>
+            - array<non-falsy-string, ''>
         "#]],
     );
 }

@@ -50,7 +50,7 @@ function run(Renderer $renderer, bool $flag): void
 }
 "#,
         expect![[r#"
-            5:23-5:59 error [incompatible-argument] $viewport takes array{scrollOffset: int, lines: int, title?: string}, and this is array{scroll_offset: int, lines: int}
+            5:23-5:59 error [incompatible-argument] $viewport takes array{scrollOffset: int, lines: int, title?: string}, and this is array{scroll_offset: 0, lines: 2}
         "#]],
     );
 }

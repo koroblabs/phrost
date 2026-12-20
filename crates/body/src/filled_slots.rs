@@ -155,13 +155,24 @@ fn fills_in(
     never: NeverReturns<'_>,
 ) -> Vec<SlotFill> {
     // Whether a write or a removal can have run before the position, and whether it certainly did.
-    // A write a loop carries round counts when the loop began after the binding.
+    // A write a loop carries round counts when the loop began after the binding -- one below the
+    // position, and one above it in an arm the position is not in, which only the pass before can
+    // have run: `case '(': $stack[] = $next;` beside `case ':': ... $stack[$at]` in a loop over
+    // the tokens.
+    let carried = |loop_start: Option<TextSize>| match loop_start {
+        Some(loop_start) if loop_start > since => Some(Reach::Possible(loop_start)),
+        _ => None,
+    };
+    //
+    // Not a write the position is inside: its value is what is being resolved, and reading the
+    // slot through it goes round until the budget runs out and leaves `mixed` in the element --
+    // `$names[$k] = str_replace(..., $name)` inside a `foreach ($names as $k => $name)`.
     let reach = |site: &crate::facts::WriteSite| match site.range.end() >= offset {
-        true => match facts.carried_from(hir, site, offset, never) {
-            Some(loop_start) if loop_start > since => Some(Reach::Possible(loop_start)),
-            _ => None,
-        },
-        false => facts.reach_of(hir, site, offset, never),
+        true if site.range.start() <= offset => None,
+        true => carried(facts.carried_from(hir, site, offset, never)),
+        false => facts
+            .reach_of(hir, site, offset, never)
+            .or_else(|| carried(facts.carried_from_above(hir, site, offset, never))),
     };
 
     let mut fills = Vec::new();

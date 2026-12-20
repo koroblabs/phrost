@@ -180,7 +180,7 @@ function fill(Sheet $sheet, ?string $memo, array $data): void
 "#,
         expect![[r#"
             9:21-9:26 warning [doc-property-assignment] Depot\Sheet::$title is documented as string, and this is ?string
-            10:20-10:26 warning [doc-property-assignment] Depot\Sheet::$rows is documented as int, and this is non-falsy-string
+            10:20-10:26 warning [doc-property-assignment] Depot\Sheet::$rows is documented as int, and this is 'many'
             11:21-11:35 warning [doc-property-assignment] Depot\Sheet::$title is documented as string, and this may be false
         "#]],
     );

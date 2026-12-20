@@ -174,6 +174,28 @@ impl Scope {
         never: crate::walk::NeverReturns<'_>,
         asserts: crate::walk::AssertsArguments<'_>,
     ) -> Option<(TextSize, ValuePath)> {
+        let mut fixed_point = false;
+        let (at, value) =
+            self.assignment_before_noting(hir, offset, name, never, asserts, &mut fixed_point)?;
+        // A write the loop makes from the name's own value was left out below, so what the name
+        // held before it stands for every pass -- as its kind, which is the claim that stays true.
+        // Not over an array literal, whose emptiness the readers of a binding ask about directly
+        // and whose slots the record layer fills in.
+        if fixed_point && !matches!(value.root, PathRoot::ArrayLiteral(_)) {
+            return Some((at, ValuePath::of(PathRoot::Generalized(Box::new(value)))));
+        }
+        Some((at, value))
+    }
+
+    fn assignment_before_noting(
+        &self,
+        hir: &FileHir,
+        offset: TextSize,
+        name: &str,
+        never: crate::walk::NeverReturns<'_>,
+        asserts: crate::walk::AssertsArguments<'_>,
+        fixed_point: &mut bool,
+    ) -> Option<(TextSize, ValuePath)> {
         let mut certain: Option<(TextSize, ExprId, Vec<phrost_model::Name>)> = None;
         // Where the certain write ends, for the join below: see `maybe_written`'s `settled`.
         let mut certain_end = None;
@@ -209,6 +231,26 @@ impl Scope {
             //
             // Below it, a loop is the one thing that brings control back round -- see
             // `BodyFacts::carried_from`, which is where that direction is decided.
+            // Whether the write comes round a loop to the position rather than running before it on
+            // the same pass: below it, or above it in an arm the position is not in.
+            let mut carried_round = site.range.end() >= offset;
+            // A write the position is *inside* reads the name in its own value -- `$alt = 'b' ===
+            // $alt ? '' : 'b'` -- so what it wrote on the pass before is a fixed point, never a
+            // value to join: it only says the name's value is not the one it started the loop
+            // with. And only a write of the whole name; one into a slot of it is the record
+            // layer's.
+            if site.range.start() <= offset && site.range.end() >= offset {
+                let whole = match hir.expr(site.expr) {
+                    ExprData::Assign { target, .. } | ExprData::CompoundAssign { target, .. } => {
+                        matches!(bound_by(hir, *target), Some(bound @ Bound::Whole(_)) if bound.name().as_str() == name)
+                    }
+                    _ => false,
+                };
+                if whole && facts.carried_from(hir, site, offset, never).is_some() {
+                    *fixed_point = true;
+                }
+                continue;
+            }
             let reach = match site.range.end() >= offset {
                 true => match facts.carried_from(hir, site, offset, never) {
                     // A write whose value depends on anything the loop also writes is a fixed
@@ -226,6 +268,7 @@ impl Scope {
                     Some(_)
                         if Self::depends_on_the_loop(hir, facts, self.body(), site.expr, name) =>
                     {
+                        *fixed_point = true;
                         continue;
                     }
                     Some(from) => Reach::Possible(from),
@@ -233,7 +276,27 @@ impl Scope {
                 },
                 false => match facts.reach_of(hir, site, offset, never) {
                     Some(reach) => reach,
-                    None => continue,
+                    // Not on this pass, and perhaps on the next: see `carried_from_above`. The
+                    // same fixed-point rule as a write below.
+                    None => match facts.carried_from_above(hir, site, offset, never) {
+                        Some(_)
+                            if Self::depends_on_the_loop(
+                                hir,
+                                facts,
+                                self.body(),
+                                site.expr,
+                                name,
+                            ) =>
+                        {
+                            *fixed_point = true;
+                            continue;
+                        }
+                        Some(from) => {
+                            carried_round = true;
+                            Reach::Possible(from)
+                        }
+                        None => continue,
+                    },
                 },
             };
             let (expr, range) = (site.expr, site.range);
@@ -265,7 +328,7 @@ impl Scope {
                         site,
                         since,
                         slot,
-                        carried: range.start() > offset,
+                        carried: carried_round,
                         repeated: facts.skipped_a_loop(site, offset),
                         ends: facts.branch_of(site, offset),
                         same_pass: facts.same_pass(site, offset),
@@ -296,7 +359,7 @@ impl Scope {
                         site,
                         since,
                         slot: Vec::new(),
-                        carried: range.start() > offset,
+                        carried: carried_round,
                         repeated: facts.skipped_a_loop(site, offset),
                         ends: facts.branch_of(site, offset),
                         same_pass: facts.same_pass(site, offset),
@@ -546,7 +609,15 @@ impl Scope {
     ) -> bool {
         // A compound assignment reads the very name it writes, so a pass's write is what the
         // next pass reads: `$total += $row->amount` is a fixed point, never a value arriving whole.
-        if matches!(hir.expr(assignment), ExprData::CompoundAssign { .. }) {
+        // And so does `??=`, whose value is what the name held unless that was null.
+        if matches!(
+            hir.expr(assignment),
+            ExprData::CompoundAssign { .. }
+                | ExprData::Assign {
+                    operator: phrost_hir::body::AssignOp::Coalesce,
+                    ..
+                }
+        ) {
             return true;
         }
         let ExprData::Assign { value, .. } = hir.expr(assignment) else {

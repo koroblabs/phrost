@@ -343,6 +343,7 @@ impl IndexView<'_> {
                 });
                 let mut kept = Vec::with_capacity(operands.len());
                 for (held, value) in operands.into_vec().into_iter().zip(values) {
+                    let is_value = value.is_some();
                     // A value stays itself, once -- unless a string or an int no value names sits
                     // beside it, where it is one of the kind's values and the kind's rules take it.
                     if let Some(value) = value {
@@ -374,7 +375,9 @@ impl IndexView<'_> {
                         (Some(scalar), Some(joined)) if scalar.is_string() => {
                             if !seen.contains(&joined) {
                                 seen.push(joined);
-                                kept.push(match scalar == joined {
+                                // A value standing first for its kind is written as the kind:
+                                // `''` beside a `string` is the `string`.
+                                kept.push(match scalar == joined && !is_value {
                                     true => held,
                                     false => Held::Builtin(joined),
                                 });
@@ -383,7 +386,10 @@ impl IndexView<'_> {
                         (Some(scalar), _) if seen.contains(&scalar) => {}
                         (Some(scalar), _) => {
                             seen.push(scalar);
-                            kept.push(held);
+                            kept.push(match is_value {
+                                true => Held::Builtin(scalar),
+                                false => held,
+                            });
                         }
                         (None, _) => kept.push(held),
                     }
