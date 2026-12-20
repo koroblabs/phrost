@@ -162,11 +162,23 @@ impl IndexView<'_> {
                 test,
                 phrost_sema::ConditionTest::OfKind(BuiltinTy::Array | BuiltinTy::String)
             );
+            // A union with a `mixed` in it is no better known: `@return mixed|SettingService`
+            // keeps the class beside the `mixed`, and the subject was still anything at all.
             let unknown = internal
                 && asks_for_an_array
                 && match self.argument_held(at, params, *argument) {
                     None => true,
-                    Some(held) => self.kind_of_held(at.hir, &held) == Some(BuiltinTy::Mixed),
+                    Some(held) => {
+                        self.kind_of_held(at.hir, &held) == Some(BuiltinTy::Mixed)
+                            || self.union_operands(at.offset, at.hir, &held).is_some_and(
+                                |operands| {
+                                    operands.iter().any(|operand| {
+                                        self.kind_of_held(at.hir, &operand.held)
+                                            == Some(BuiltinTy::Mixed)
+                                    })
+                                },
+                            )
+                    }
                 };
             return Some(
                 match (unknown, Settled::of(vec![then.clone(), otherwise.clone()])) {

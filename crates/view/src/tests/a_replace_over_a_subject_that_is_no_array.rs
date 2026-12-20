@@ -4,7 +4,8 @@
 //! asked `is string` first, and is changed here, see its README -- and a union of kinds answered no
 //! kind test at all, so `string|false` read as maybe an array. PHP 8.6.1 converts a `false`, a
 //! `null`, an `int` and a `Stringable` alike and hands back a string. A subject that may be an array
-//! keeps both arms, and one nothing is known about is the `mixed` PHPStan's benevolent union reads.
+//! keeps both arms, and one nothing is known about is the `mixed` PHPStan's benevolent union reads
+//! -- and so is one declared `mixed` beside a class, `@return mixed|Settings`, which says no more.
 
 use expect_test::expect;
 
@@ -46,8 +47,12 @@ final class Slug
     public function __toString(): string { return 'a/b'; }
 }
 
+/** @return mixed|Slug */
+function setting(string $key): mixed {}
+
 function clean(string|false $path, Slug $slug, int $count, string|array $either, mixed $any): void
 {
+    $m@mostly@ostly = str_replace('a', 'b', setting('k'));
     $f@lookup@alse = str_replace('a', 'b', $path);
     $s@slug@lug = preg_replace('/a/', 'b', $slug);
     $i@count@nt = str_ireplace('a', 'b', $count);
@@ -61,6 +66,7 @@ function clean(string|false $path, Slug $slug, int $count, string|array $either,
             Query::variable_type("an int", "count"),
             Query::variable_type("a string or an array", "either"),
             Query::variable_type("nothing known", "any"),
+            Query::variable_type("mixed beside a class", "mostly"),
         ],
         expect![[r#"
             a string or false
@@ -72,6 +78,8 @@ function clean(string|false $path, Slug $slug, int $count, string|array $either,
             a string or an array
             - array<int|string, string>|string|null
             nothing known
+            - mixed
+            mixed beside a class
             - mixed
         "#]],
     );
