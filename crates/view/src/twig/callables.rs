@@ -105,6 +105,69 @@ impl IndexView<'_> {
         }
     }
 
+    /// Every filter, function and test `text` calls that no extension declares.
+    ///
+    /// Twig compiles a template before it renders a line of it, and a name no loaded extension
+    /// declares is `Unknown "trnas" filter` at that point -- so a miss here is a template that cannot
+    /// render, wherever the call sits. The index keeps every extension's declarations, Twig's own
+    /// and a dependency's, so a name it does not hold is one nothing declares; an extension the
+    /// project never adds to its environment only makes this say less.
+    pub(crate) fn twig_callable_problems(
+        &self,
+        text: &str,
+    ) -> Vec<crate::configuration::ConfigProblem> {
+        if self.skeleton.returns().twig_callables().is_none() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        let reading = phrost_twig::read(text);
+        for called in &reading.called {
+            let Some(name) = text
+                .get(called.name.clone())
+                .filter(|name| !name.is_empty())
+            else {
+                continue;
+            };
+            let kind = TwigCallableKind::of(called.kind);
+            // `{% from 'forms.twig' import field %}` makes `field()` a macro, which is written as a
+            // function call and is one no extension declares. Wherever in the template it is
+            // imported: what a person reads as the same name is, and saying otherwise about a tag
+            // above or below is a scope rule this would be the only reader of.
+            if kind == TwigCallableKind::Function
+                && reading.bindings.iter().any(|binding| {
+                    binding.name == name && binding.kind == phrost_twig::BindingKind::Macro
+                })
+            {
+                continue;
+            }
+            if self.twig_construction(kind, name).is_some() {
+                continue;
+            }
+            let Some(catalog) = self.twig_catalog(kind) else {
+                continue;
+            };
+            out.push(crate::configuration::ConfigProblem {
+                range: called.name.clone(),
+                used: crate::catalog_uses::CatalogUse {
+                    key: name.into(),
+                    range: TextRange::default(),
+                    catalog: catalog.into(),
+                    known: false,
+                    closed: true,
+                    nearest: self.nearest_twig_callable(kind, name),
+                },
+            });
+        }
+        out
+    }
+
+    /// The one declared name a single edit away, as a catalog's near miss is found.
+    fn nearest_twig_callable(&self, kind: TwigCallableKind, name: &str) -> Option<Box<str>> {
+        let names = self.twig_callable_names(kind);
+        phrost_index::ReturnContracts::nearest_of(name, names.iter().map(|found| &*found.name))
+            .map(Into::into)
+    }
+
     /// Every callable of this kind a template can call, each once, with what runs it beside it.
     pub(super) fn twig_callable_names(&self, kind: TwigCallableKind) -> Vec<TwigCandidate> {
         let Some(catalog) = self.twig_catalog(kind) else {

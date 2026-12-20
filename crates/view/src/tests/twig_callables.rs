@@ -176,3 +176,33 @@ fn a_filter_being_written_is_offered_every_filter() {
     "#]]
     .assert_eq(&out);
 }
+
+/// A name no extension declares is a template Twig refuses to compile, and is said -- with the one
+/// declared name a single edit away, when there is one. A macro a `from` imports is written as a
+/// function call and is not one, and a test is judged against the tests, which here declare none.
+#[test]
+fn a_name_no_extension_declares_is_a_problem() {
+    let world = world();
+    let text = "{% from 'forms.twig' import field as input %}\
+                {{ title|uper }}{{ title|upperr }}{{ 'x'|t }}{{ input('a') }}{{ pathh('home') }}\
+                {% if a is odd %}{% endif %}";
+    let open = world.open(OpenScope::EveryFile, None);
+    let view = IndexView::new(world.skeleton(), &open);
+    let mut out = String::new();
+    for problem in view.twig_callable_problems(text) {
+        out.push_str(&format!(
+            "{} `{}` in {}, nearest {:?}\n",
+            &text[problem.range.clone()],
+            problem.used.key,
+            problem.used.catalog,
+            problem.used.nearest
+        ));
+    }
+    expect![[r#"
+        uper `uper` in filter, nearest None
+        upperr `upperr` in filter, nearest Some("upper")
+        pathh `pathh` in function, nearest Some("path")
+        odd `odd` in test, nearest None
+    "#]]
+    .assert_eq(&out);
+}

@@ -1541,6 +1541,16 @@ it -- `sort`, `filter`, `default`, `first` -- because their PHP says `array` and
 it keeps the elements. On the reference project every one of the 1 388 filters and functions its
 templates call is answered, and 15 more variables are typed through them.
 
+Which is also what makes a name _no_ construction declares a finding: Twig compiles a template
+before it renders any of it, and an undeclared filter, function or test is `Unknown "trnas" filter`
+at that point -- so `unknown-catalog-key` reports it as an error, with the one declared name a
+single edit away. Measured over all 1 338 templates of the reference checkout -- its own, core's and
+contrib's -- before it shipped: **zero**, and a probe buffer of four misspellings reported all four.
+The first cut also reported `{{ input() }}` under `{% from 'forms.twig' import field as input %}`,
+which is a macro written as a call; a name a `from` binds is left alone wherever in the template it
+is imported. Not read: the filters of an `{% apply %}` tag, which the template reader does not yet
+see, so a misspelling there stays silent.
+
 - **`array $tags = null` is two rules, and which one depends on whether the parameter promotes.** On
   an ordinary parameter the default makes the type nullable -- deprecated since 8.4, and the file
   loads; on a promoted one the default is the _property's_, a property is never implicitly nullable,

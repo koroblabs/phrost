@@ -385,25 +385,32 @@ impl ReturnContracts {
     /// guess, and a person shown two suggestions has learned nothing -- and when the catalog holds
     /// the key already, which is the caller's question and not this one.
     pub fn nearest_catalog_key(&self, catalog: &str, key: &str) -> Option<&str> {
+        Self::nearest_of(
+            key,
+            self.catalogs
+                .get(catalog)
+                .into_iter()
+                .flat_map(|keys| keys.keys())
+                .chain(
+                    self.declared
+                        .get(catalog)
+                        .into_iter()
+                        .flat_map(|keys| keys.keys()),
+                )
+                .map(|candidate| &**candidate),
+        )
+    }
+
+    /// The one candidate a single edit from `key`, by the rule [`Self::nearest_catalog_key`] gives
+    /// -- for a list of names some other store holds, such as the filters Twig's extensions declare.
+    pub fn nearest_of<'k>(key: &str, candidates: impl Iterator<Item = &'k str>) -> Option<&'k str> {
         if key.len() < NEAR_MISS_FLOOR {
             return None;
         }
 
         let mut best: Option<(&str, usize)> = None;
         let mut tied = false;
-        for candidate in self
-            .catalogs
-            .get(catalog)
-            .into_iter()
-            .flat_map(|keys| keys.keys())
-            .chain(
-                self.declared
-                    .get(catalog)
-                    .into_iter()
-                    .flat_map(|keys| keys.keys()),
-            )
-        {
-            let candidate = &**candidate;
+        for candidate in candidates {
             // The cheap gate, and it is what makes this affordable over a catalog of a thousand
             // route names: a key whose length differs by more than the bound cannot be within it,
             // and comparing lengths is one subtraction.

@@ -72,36 +72,40 @@ impl IndexView<'_> {
         let Some(first) = loaders.first() else {
             return Vec::new();
         };
-        phrost_twig::template_names(text)
-            .into_iter()
-            .filter(|found| held_by(contracts, &found.name).is_none())
-            .map(|found| {
-                let missing = proved_missing(contracts, &found);
-                // The loader the name is closest to a template of, so a near miss is said in the
-                // catalog it was a near miss of.
-                let (loader, nearest) = loaders
-                    .iter()
-                    .find_map(|loader| {
-                        contracts
-                            .nearest_catalog_key(&loader.templates, &found.name)
-                            .map(|near| (loader, Some(near)))
-                    })
-                    .unwrap_or((missing.unwrap_or(first), None));
-                ConfigProblem {
-                    range: found.written.clone(),
-                    used: crate::catalog_uses::CatalogUse {
-                        key: found.name.as_str().into(),
-                        // Offsets into the text handed in, which is what the caller has too -- the
-                        // index holds nothing about this file.
-                        range: phrost_model::TextRange::default(),
-                        catalog: loader.templates.clone(),
-                        known: false,
-                        closed: missing.is_some(),
-                        nearest: nearest.map(Into::into),
-                    },
-                }
-            })
-            .collect()
+        let mut problems = self.twig_callable_problems(text);
+        problems.extend(
+            phrost_twig::template_names(text)
+                .into_iter()
+                .filter(|found| held_by(contracts, &found.name).is_none())
+                .map(|found| {
+                    let missing = proved_missing(contracts, &found);
+                    // The loader the name is closest to a template of, so a near miss is said in the
+                    // catalog it was a near miss of.
+                    let (loader, nearest) = loaders
+                        .iter()
+                        .find_map(|loader| {
+                            contracts
+                                .nearest_catalog_key(&loader.templates, &found.name)
+                                .map(|near| (loader, Some(near)))
+                        })
+                        .unwrap_or((missing.unwrap_or(first), None));
+                    ConfigProblem {
+                        range: found.written.clone(),
+                        used: crate::catalog_uses::CatalogUse {
+                            key: found.name.as_str().into(),
+                            // Offsets into the text handed in, which is what the caller has too -- the
+                            // index holds nothing about this file.
+                            range: phrost_model::TextRange::default(),
+                            catalog: loader.templates.clone(),
+                            known: false,
+                            closed: missing.is_some(),
+                            nearest: nearest.map(Into::into),
+                        },
+                    }
+                }),
+        );
+        problems.sort_by_key(|problem| problem.range.start);
+        problems
     }
 
     /// What could be written where a template name is being written, and what it would replace.
