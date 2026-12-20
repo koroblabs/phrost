@@ -679,9 +679,11 @@ impl Workspace {
                     file_name: array
                         .file_name
                         .map(|named| (named.suffix.into(), named.written, named.named)),
-                    declared_in: array
-                        .declared_in
-                        .map(|declared| (declared.function_suffix.into(), declared.key.into())),
+                    declared_in: array.declared_in.map(|declared| phrost_index::DeclaredIn {
+                        function_suffix: declared.function_suffix.into(),
+                        key: declared.key.into(),
+                        element: declared.element.into(),
+                    }),
                 });
         }
         // The array arguments a derived key reads the entries of. Into the same set the

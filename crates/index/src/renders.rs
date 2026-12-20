@@ -56,6 +56,9 @@ pub enum RenderKind {
     /// where, and nothing about what it holds -- a default of `''` is a placeholder for markup, an
     /// object, anything -- so a reader of values skips it.
     Declared,
+    /// The registry naming the one variable a template is handed a whole element under: a string
+    /// literal beginning at `data`, `'render element' => 'form'`. Read as [`Self::Declared`] is.
+    DeclaredElement,
     /// One element write into a property holding a template's variables, beginning at `data`:
     /// `$this->variables['company'] = $name;`, whose key is the variable and whose value it holds.
     Element,
@@ -77,9 +80,28 @@ pub struct RenderArrayRule {
     /// How a template's file name says the name it renders by: the suffix taken off, and the
     /// character the file writes for the one the name has.
     pub file_name: Option<(Box<str>, char, char)>,
-    /// Where a registry declares the templates' variables: what the declaring function's name ends
-    /// in, and the key of a template's entry listing them. See [`RenderKind::Declared`].
-    pub declared_in: Option<(Box<str>, Box<str>)>,
+    /// Where a registry declares the templates' variables. See [`RenderKind::Declared`].
+    pub declared_in: Option<DeclaredIn>,
+}
+
+/// A registry declaring the variables of the templates a render array renders: a function whose name
+/// ends in `function_suffix` returns an array keyed by template name.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DeclaredIn {
+    pub function_suffix: Box<str>,
+    /// The key of a template's entry listing its variables: `variables`.
+    pub key: Box<str>,
+    /// The key of an entry naming the one variable a whole element is handed under:
+    /// `'render element' => 'form'`.
+    pub element: Box<str>,
+}
+
+impl RenderKind {
+    /// Whether the site is a registry's declaration, which says a variable exists and where and
+    /// nothing about what it holds.
+    pub fn is_declaration(self) -> bool {
+        matches!(self, Self::Declared | Self::DeclaredElement)
+    }
 }
 
 impl RenderArrayRule {
@@ -134,7 +156,7 @@ impl ProjectSkeleton {
         let mut found = Vec::new();
         let registries = Self::declaring_functions(returns, hir);
         for (_, expr) in hir.expressions() {
-            if let Some(site) = Self::declared_site(hir, &registries, expr) {
+            if let Some(site) = Self::declared_site(text, hir, &registries, expr) {
                 found.push(site);
                 continue;
             }
@@ -376,19 +398,20 @@ impl ProjectSkeleton {
     fn declaring_functions<'r>(
         returns: &'r ReturnContracts,
         hir: &FileHir,
-    ) -> Vec<(phrost_model::TextRange, &'r str)> {
+    ) -> Vec<(phrost_model::TextRange, &'r DeclaredIn)> {
         returns
             .render_arrays()
             .iter()
             .filter_map(|rule| rule.declared_in.as_ref())
-            .flat_map(|(suffix, key)| {
+            .flat_map(|declared| {
+                let suffix = &*declared.function_suffix;
                 hir.functions().filter_map(move |(_, function)| {
                     let name = function.name.as_str();
                     (name.len() > suffix.len()
                         && name
                             .get(name.len() - suffix.len()..)
                             .is_some_and(|end| end.eq_ignore_ascii_case(suffix)))
-                    .then_some((function.full_range, &**key))
+                    .then_some((function.full_range, declared))
                 })
             })
             .collect()
@@ -397,8 +420,9 @@ impl ProjectSkeleton {
     /// One template's entry in a registry: `'mail_notice' => ['variables' => ['url' => '', ...]]`
     /// inside a declaring function, as the template's name and the array of its variables.
     fn declared_site(
+        text: &str,
         hir: &FileHir,
-        registries: &[(phrost_model::TextRange, &str)],
+        registries: &[(phrost_model::TextRange, &DeclaredIn)],
         expr: &ExprData,
     ) -> Option<RenderSite> {
         let ExprData::ArrayElement {
@@ -409,48 +433,69 @@ impl ProjectSkeleton {
         else {
             return None;
         };
-        let key = registries
+        let declared = registries
             .iter()
             .find(|(body, _)| body.contains_range(*range))?
             .1;
         let ExprData::ArrayLiteral { elements, .. } = hir.expr(*value) else {
             return None;
         };
-        let (data, variables) =
-            hir.expr_list(*elements)
-                .iter()
-                .find_map(|&element| match hir.expr(element) {
-                    ExprData::ArrayElement {
-                        kind: ArrayElementKind::LiteralKey { name, .. },
-                        value,
-                        ..
-                    } if name.as_str() == key => match hir.expr(*value) {
-                        ExprData::ArrayLiteral { elements, range } => {
-                            Some((range.start(), *elements))
-                        }
-                        _ => None,
-                    },
-                    _ => None,
-                })?;
-        let keys = hir
-            .expr_list(variables)
-            .iter()
-            .filter_map(|&element| match hir.expr(element) {
-                ExprData::ArrayElement {
-                    kind: ArrayElementKind::LiteralKey { name, .. },
-                    ..
-                } => Some(name.as_str().into()),
-                _ => None,
-            })
-            .collect::<Box<[Box<str>]>>();
-        (!keys.is_empty()).then(|| RenderSite {
+        let site = |data: TextSize, keys: Box<[Box<str>]>, kind: RenderKind| RenderSite {
             template: template.as_str().into(),
             data,
             keys,
-            kind: RenderKind::Declared,
+            kind,
             class: None,
             inherits: false,
-        })
+        };
+        hir.expr_list(*elements)
+            .iter()
+            .find_map(|&element| match hir.expr(element) {
+                ExprData::ArrayElement {
+                    kind: ArrayElementKind::LiteralKey { name, .. },
+                    value,
+                    ..
+                } if name.as_str() == &*declared.key => match hir.expr(*value) {
+                    ExprData::ArrayLiteral { elements, range } => {
+                        let keys = hir
+                            .expr_list(*elements)
+                            .iter()
+                            .filter_map(|&element| match hir.expr(element) {
+                                ExprData::ArrayElement {
+                                    kind: ArrayElementKind::LiteralKey { name, .. },
+                                    ..
+                                } => Some(name.as_str().into()),
+                                _ => None,
+                            })
+                            .collect::<Box<[Box<str>]>>();
+                        (!keys.is_empty()).then(|| site(range.start(), keys, RenderKind::Declared))
+                    }
+                    _ => None,
+                },
+                // `'render element' => 'form'`: the one variable, named by the string.
+                ExprData::ArrayElement {
+                    kind: ArrayElementKind::LiteralKey { name, .. },
+                    value,
+                    ..
+                } if name.as_str() == &*declared.element => match hir.expr(*value) {
+                    ExprData::Literal {
+                        kind: LiteralKind::String,
+                        range,
+                        ..
+                    } => {
+                        let variable = crate::dispatch::unquoted(text, *range)?;
+                        (!variable.is_empty()).then(|| {
+                            site(
+                                range.start(),
+                                Box::new([Box::from(variable)]),
+                                RenderKind::DeclaredElement,
+                            )
+                        })
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
     }
 
     /// A write into the property a project said holds an inline template's variables, inside a

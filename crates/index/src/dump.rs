@@ -119,6 +119,7 @@ pub fn dump_skeleton(
                     crate::RenderKind::Named => " (named)",
                     crate::RenderKind::Writes => " (writes)",
                     crate::RenderKind::Declared => " (declared)",
+                    crate::RenderKind::DeclaredElement => " (declared element)",
                     crate::RenderKind::Element => " (element)",
                 },
                 site.class

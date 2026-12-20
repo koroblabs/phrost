@@ -62,8 +62,13 @@ pub enum TwigSymbolKind {
 pub enum TwigOrigin {
     /// A tag in the template binds it, at this range.
     Bound(Range<usize>),
-    /// What renders the template hands it over: the file, and where the key is written there.
-    Rendered { file: FileId, range: TextRange },
+    /// What renders the template hands it over: the file, and where the key is written there --
+    /// or, `declared`, where a registry declares it and nothing found hands it over.
+    Rendered {
+        file: FileId,
+        range: TextRange,
+        declared: bool,
+    },
     /// A template including this one hands it over: that template, and where in it -- the key of
     /// its `with`, or the binding of the variable it passes on whole.
     Included {
@@ -294,9 +299,9 @@ impl<'v, 'a> Typed<'v, 'a> {
             // A registry's declaration names the variables as the template reads them, with none
             // of the prefix a render array writes.
             .map(|(file, site, rule)| {
-                let prefix = match site.kind {
-                    phrost_index::RenderKind::Declared => Box::default(),
-                    _ => rule.prefix.clone(),
+                let prefix = match site.kind.is_declaration() {
+                    true => Box::default(),
+                    false => rule.prefix.clone(),
                 };
                 (file, site, prefix)
             })
@@ -470,7 +475,7 @@ impl<'v, 'a> Typed<'v, 'a> {
         }
         // A site handing the value over first, and the registry's declaration only where none does:
         // the value is what a reader following the variable is after.
-        let declared = |site: &&RenderSite| site.kind == phrost_index::RenderKind::Declared;
+        let declared = |site: &&RenderSite| site.kind.is_declaration();
         let ordered = self
             .sites
             .iter()
@@ -481,7 +486,11 @@ impl<'v, 'a> Typed<'v, 'a> {
             if site.keys.iter().any(|known| **known == *key) {
                 let view = IndexView::in_file(self.view.skeleton, self.view.open, *file);
                 if let Some(range) = view.rendered_key(site, &key) {
-                    return TwigOrigin::Rendered { file: *file, range };
+                    return TwigOrigin::Rendered {
+                        file: *file,
+                        range,
+                        declared: site.kind.is_declaration(),
+                    };
                 }
             }
         }
@@ -501,9 +510,7 @@ impl<'v, 'a> Typed<'v, 'a> {
         for (file, site, prefix) in &self.sites {
             let key = format!("{prefix}{name}");
             // A declaration says the variable exists, not what it holds.
-            if site.kind == phrost_index::RenderKind::Declared
-                || !site.keys.iter().any(|known| **known == *key)
-            {
+            if site.kind.is_declaration() || !site.keys.iter().any(|known| **known == *key) {
                 continue;
             }
             let view = IndexView::in_file(self.view.skeleton, self.view.open, *file);

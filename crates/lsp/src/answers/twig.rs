@@ -61,7 +61,7 @@ pub(crate) fn jump(
                     ),
                 ),
             )),
-            TwigOrigin::Rendered { file, range } => {
+            TwigOrigin::Rendered { file, range, .. } => {
                 let (text, lines) = workspace.text_for_positions(*file)?;
                 Some(Location::new(
                     Uri::from_file_path(workspace.path_of(*file))?,
@@ -119,7 +119,15 @@ pub(crate) fn describe(workspace: &Workspace, view: &IndexView<'_>, found: &Twig
             };
             let said = match origin {
                 TwigOrigin::Bound(_) => Some("Bound in this template.".to_owned()),
-                TwigOrigin::Rendered { file, range } => {
+                TwigOrigin::Rendered {
+                    file,
+                    range,
+                    declared,
+                } => {
+                    let said = match declared {
+                        true => "Declared in",
+                        false => "Handed over in",
+                    };
                     let full = workspace.path_of(*file);
                     let shown = full.file_name().map_or_else(
                         || full.display().to_string(),
@@ -129,8 +137,8 @@ pub(crate) fn describe(workspace: &Workspace, view: &IndexView<'_>, found: &Twig
                         convert::range_of(&text, &lines, *range).start.line + 1
                     });
                     Some(match line {
-                        Some(line) => format!("Handed over in `{shown}:{line}`."),
-                        None => format!("Handed over in `{shown}`."),
+                        Some(line) => format!("{said} `{shown}:{line}`."),
+                        None => format!("{said} `{shown}`."),
                     })
                 }
                 TwigOrigin::Included { template, range } => {

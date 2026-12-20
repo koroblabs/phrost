@@ -117,6 +117,7 @@ function shop_settings(): array
             state ready
             file src/registry.php [User]
               renders receipt at 107 with order, total (declared)
+              renders form_panel at 209 with form (declared element)
               function shop_registry @ 2:10-2:23
               function shop_settings @ 12:10-12:23
               function shop_registry(array $existing): array

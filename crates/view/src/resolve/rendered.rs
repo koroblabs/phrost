@@ -378,6 +378,17 @@ impl IndexView<'_> {
             }
             phrost_index::RenderKind::Writes => Some(self.written_element(site.data, name)?.0),
             phrost_index::RenderKind::Element => Some(self.element_write(site.data, name)?.0),
+            // The string naming the variable, its quotes left out.
+            phrost_index::RenderKind::DeclaredElement => {
+                let literal = hir.string_at(site.data + TextSize::from(1))?;
+                let range = TextRange::new(
+                    literal.start() + TextSize::from(1),
+                    literal.end() - TextSize::from(1),
+                );
+                let text = self.current()?.text();
+                (text.get(usize::from(range.start())..usize::from(range.end())) == Some(name))
+                    .then_some(range)
+            }
             phrost_index::RenderKind::Named => Some(Self::named_argument(hir, site.data, name)?.0),
             // The string naming the local, or the variable's name in a call sharing one.
             phrost_index::RenderKind::Compact | phrost_index::RenderKind::Shared => {
@@ -452,7 +463,9 @@ impl IndexView<'_> {
             phrost_index::RenderKind::Shared => *Self::arguments_at(hir, site.data)?.get(1)?,
             phrost_index::RenderKind::Array => self.rendered_element(site.data, name)?.1,
             // A default, which is not what the variable holds -- see the kind.
-            phrost_index::RenderKind::Declared => return None,
+            phrost_index::RenderKind::Declared | phrost_index::RenderKind::DeclaredElement => {
+                return None;
+            }
             phrost_index::RenderKind::Writes => self.written_element(site.data, name)?.1,
             phrost_index::RenderKind::Element => self.element_write(site.data, name)?.1,
             phrost_index::RenderKind::Named => Self::named_argument(hir, site.data, name)?.1,

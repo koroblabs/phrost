@@ -94,7 +94,7 @@ fn a_class_template_reads_what_the_class_and_its_parents_write() {
                 let ty = found.ty.as_deref().unwrap_or("?");
                 match &found.kind {
                     TwigSymbolKind::Variable { origin, .. } => match origin {
-                        TwigOrigin::Rendered { file, range } => {
+                        TwigOrigin::Rendered { file, range, .. } => {
                             format!(
                                 "variable: {ty} (written at {})",
                                 world.render_range(*file, *range)

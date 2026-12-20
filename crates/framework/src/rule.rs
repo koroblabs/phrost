@@ -691,6 +691,9 @@ pub struct DeclaredVariables {
     pub function_suffix: &'static str,
     /// The key of a template's entry that lists its variables: `variables`.
     pub key: &'static str,
+    /// The key of an entry naming the one variable the template is handed a whole element under:
+    /// `'render element' => 'form'`.
+    pub element: &'static str,
 }
 
 /// A template file's name read as the name a render array renders it by: `item-list.html.twig` is

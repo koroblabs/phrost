@@ -179,6 +179,7 @@ pub(super) fn write(
             crate::RenderKind::Writes => 4,
             crate::RenderKind::Declared => 5,
             crate::RenderKind::Element => 6,
+            crate::RenderKind::DeclaredElement => 7,
         });
         out.option(site.class.as_ref(), |out, class| out.str(class.as_str()));
         out.bool(site.inherits);
@@ -521,6 +522,7 @@ pub(super) fn read(
                     4 => crate::RenderKind::Writes,
                     5 => crate::RenderKind::Declared,
                     6 => crate::RenderKind::Element,
+                    7 => crate::RenderKind::DeclaredElement,
                     _ => return None,
                 },
                 class: input.option(|input| Some(interner.name(input.str()?)))?,

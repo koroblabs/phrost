@@ -143,7 +143,11 @@ fn world() -> World {
             prefix: "#".into(),
             own: ["#theme".into(), "#cache".into()].into(),
             file_name: Some((".html.twig".into(), '-', '_')),
-            declared_in: Some(("_theme".into(), "variables".into())),
+            declared_in: Some(phrost_index::DeclaredIn {
+                function_suffix: "_theme".into(),
+                key: "variables".into(),
+                element: "render element".into(),
+            }),
         });
         contracts.add_twig_loader(phrost_index::TwigLoader {
             templates: "template".into(),
@@ -262,9 +266,15 @@ fn check(twig: &str, expect: Expect) {
                 TwigSymbolKind::Variable { name, origin } => {
                     let origin = match origin {
                         TwigOrigin::Bound(range) => format!("bound at {range:?}"),
-                        TwigOrigin::Rendered { file, range } => {
-                            format!("handed over at {}", world.render_range(*file, *range))
-                        }
+                        TwigOrigin::Rendered {
+                            file,
+                            range,
+                            declared,
+                        } => format!(
+                            "{} at {}",
+                            if *declared { "declared" } else { "handed over" },
+                            world.render_range(*file, *range)
+                        ),
                         TwigOrigin::Global => "global".to_owned(),
                         TwigOrigin::Unbound => "unbound".to_owned(),
                         TwigOrigin::Included { range, .. } => format!("included at {range:?}"),
@@ -414,7 +424,7 @@ fn a_variable_written_into_a_render_array_is_its_last_write() {
             return "(not a variable)".to_owned();
         };
         let origin = match origin {
-            TwigOrigin::Rendered { file, range } => world.render_range(*file, *range),
+            TwigOrigin::Rendered { file, range, .. } => world.render_range(*file, *range),
             other => format!("{other:?}"),
         };
         format!("{} from {origin}", found.ty.as_deref().unwrap_or("?"))
@@ -456,7 +466,7 @@ fn a_section_sees_the_variables_of_the_page_the_project_names() {
             return "(not a variable)".to_owned();
         };
         let origin = match origin {
-            TwigOrigin::Rendered { file, range } => format!(
+            TwigOrigin::Rendered { file, range, .. } => format!(
                 "{} {}",
                 world.path_of(*file),
                 world.render_range(*file, *range)
@@ -563,7 +573,7 @@ fn a_variable_the_registry_declares_is_found_where_it_does() {
     check(
         "{{ foot¦note }}{{ no¦de }}{{ str¦ay }}",
         expect![[r#"
-            7 variable footnote: ? (handed over at 9:45-9:55)
+            7 variable footnote: ? (declared at 9:45-9:55)
             19 variable node: Node (handed over at 11:13-11:20)
             30 variable stray: ? (unbound)
         "#]],

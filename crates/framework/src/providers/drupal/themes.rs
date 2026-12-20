@@ -86,6 +86,7 @@ pub(super) static RENDER_ARRAYS: &[RenderArray] = &[RenderArray {
     declared_in: Some(DeclaredVariables {
         function_suffix: "_theme",
         key: "variables",
+        element: "render element",
     }),
 }];
 
