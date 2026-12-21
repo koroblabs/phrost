@@ -25,6 +25,7 @@ impl IndexView<'_> {
     ) -> Option<Name> {
         match held {
             // The name of a class, not an instance of one.
+            Held::Optional(inner) => self.class_of_held(offset, hir, inner),
             Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Class(name) => Some(name.clone()),
@@ -215,6 +216,7 @@ impl IndexView<'_> {
         held: &Held,
     ) -> Vec<Name> {
         match held {
+            Held::Optional(inner) => self.intersection_of_held(offset, hir, inner),
             Held::ClassString(_) => Vec::new(),
             Held::Object(_) => Vec::new(),
             Held::Nullable(inner) => self.intersection_of_held(offset, hir, inner),

@@ -32,10 +32,10 @@ function summary(bool $withRefunds): int
         ],
         expect![[r#"
             the loop's subject
-            - code: array{open: 3, refunded: 'none'} $orders
+            - code: array{open: 3, refunded?: 'none'} $orders
             - note: assigned
             an argument
-            - code: array{open: 3, refunded: 'none'} $orders
+            - code: array{open: 3, refunded?: 'none'} $orders
             - note: assigned
         "#]],
     );

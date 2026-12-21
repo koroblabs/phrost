@@ -196,7 +196,12 @@ impl IndexView<'_> {
             let keys = fields
                 .iter()
                 .fold(key, |keys, (name, _)| keys.and(Keys::of_name(name)));
-            let values = Self::one_of(fields.into_iter().map(|(_, value)| value).collect());
+            let values = Self::one_of(
+                fields
+                    .into_iter()
+                    .map(|(_, value)| value.present().clone())
+                    .collect(),
+            );
             return match (listed, value) {
                 (true, Some(value)) => Filling::List(Self::one_of(vec![values, value])),
                 (true, None) => Filling::Bare,
@@ -209,6 +214,20 @@ impl IndexView<'_> {
             Some(_) if fill.compound => {}
             Some((_, old)) => {
                 let new = value.unwrap_or(Held::Builtin(BuiltinTy::Mixed));
+                // A key that may be absent stays so unless this write certainly ran: what it holds
+                // when it is there grows by the write, and whether it is there does not.
+                if let Held::Optional(inner) = old {
+                    *old = match fill.certain {
+                        true => new,
+                        false => {
+                            Held::Optional(Box::new(Self::one_of(vec![(**inner).clone(), new])))
+                        }
+                    };
+                    return match fields.len() > FILLED_ENTRIES {
+                        true => Filling::Bare,
+                        false => Filling::Record(fields),
+                    };
+                }
                 // `$card['extra'] = []` and then `$card['extra']['file'] = ...` in a branch: the
                 // write into the slot leaves an array that may be empty itself, so the empty one
                 // beside it is one of its values and not a second claim -- kept, it read as a slot
@@ -224,7 +243,17 @@ impl IndexView<'_> {
                     false => Self::one_of(vec![old.clone(), new]),
                 };
             }
-            None => fields.push((key, value.unwrap_or(Held::Builtin(BuiltinTy::Mixed)))),
+            // A key written in a branch is one the path that skipped the branch never had.
+            None => {
+                let value = value.unwrap_or(Held::Builtin(BuiltinTy::Mixed));
+                fields.push((
+                    key,
+                    match fill.certain {
+                        true => value,
+                        false => Held::Optional(Box::new(value)),
+                    },
+                ));
+            }
         }
         // Past the cap the record is an array and no more, and not a map of the union: a map
         // answers every key with every value, which for `$payload['html_content']` is the

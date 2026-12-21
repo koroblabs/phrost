@@ -512,6 +512,7 @@ impl IndexView<'_> {
         naming: Naming,
     ) -> Option<String> {
         match held {
+            Held::Optional(inner) => self.render_held(offset, hir, inner, naming),
             Held::ClassString(name) => {
                 Some(format!("class-string<{}>", naming.write(name.as_str())))
             }
@@ -534,8 +535,12 @@ impl IndexView<'_> {
                 fields
                     .iter()
                     .map(|(key, value)| format!(
-                        "{}: {}",
+                        "{}{}: {}",
                         phrost_ty::shape_key(key.as_str()),
+                        match value {
+                            Held::Optional(_) => "?",
+                            _ => "",
+                        },
                         self.render_held(offset, hir, value, naming)
                             .unwrap_or_else(|| "mixed".to_owned())
                     ))

@@ -18,6 +18,7 @@ impl IndexView<'_> {
         name: &str,
     ) -> Option<Held> {
         match held {
+            Held::Optional(inner) => self.object_shape_property(hir, inner, name),
             Held::ClassString(_) => None,
             Held::Object(fields) => fields
                 .iter()

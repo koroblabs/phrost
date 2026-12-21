@@ -58,6 +58,7 @@ impl IndexView<'_> {
         held: &Held,
     ) -> Vec<ShapeKey> {
         match held {
+            Held::Optional(inner) => self.keys_of_held(offset, hir, inner),
             Held::ClassString(_) => Vec::new(),
             Held::Object(_) => Vec::new(),
             // Indexing a `?array{...}` is what the author meant even though PHP would warn about

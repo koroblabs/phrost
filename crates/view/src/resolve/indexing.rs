@@ -139,6 +139,7 @@ impl IndexView<'_> {
     /// difference matters, because `$word[0]` is a string and everything else's element is not.
     fn holds_a_string(&self, hir: &FileHir, held: &Held) -> bool {
         match held {
+            Held::Optional(inner) => self.holds_a_string(hir, inner),
             Held::ClassString(_) => true,
             Held::Object(_) => false,
             // What the string holds is no matter: a character of it is a string either way.
@@ -209,11 +210,18 @@ impl IndexView<'_> {
             return Some(Self::one_of(values));
         }
         match held {
+            Held::Optional(inner) => self.every_shape_value(offset, hir, inner),
             Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Nullable(inner) => self.every_shape_value(offset, hir, inner),
-            Held::Record(fields) => (!fields.is_empty())
-                .then(|| Self::one_of(fields.iter().map(|(_, value)| value.clone()).collect())),
+            Held::Record(fields) => (!fields.is_empty()).then(|| {
+                Self::one_of(
+                    fields
+                        .iter()
+                        .map(|(_, value)| value.present().clone())
+                        .collect(),
+                )
+            }),
             Held::Stored { ty, scope } => {
                 let ty = match self.skeleton.types().get(*ty) {
                     phrost_ty::TypeRef::Nullable(inner) => *inner,
@@ -333,6 +341,7 @@ impl IndexView<'_> {
         }
 
         match held {
+            Held::Optional(inner) => self.keyed_of_held(offset, hir, inner, key),
             Held::ClassString(_) => {
                 self.keyed_of_held(offset, hir, &Held::Builtin(BuiltinTy::NonFalsyString), key)
             }
@@ -343,7 +352,7 @@ impl IndexView<'_> {
             Held::Record(fields) => fields
                 .iter()
                 .find(|(named, _)| named.as_str() == key)
-                .map(|(_, value)| value.clone()),
+                .map(|(_, value)| value.present().clone()),
             Held::Written(id) => Self::keyed_of_type_ref(hir, *id, key).map(Held::Written),
             // Through a null, as the written spelling and `Held::Nullable` already go: a
             // `@return ?array{file: Doc}` from another file keyed by `'file'` is the `Doc`, and

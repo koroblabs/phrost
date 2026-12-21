@@ -59,6 +59,14 @@ pub(crate) enum Held {
     /// Never empty: `[]` says nothing a bare `array` does not, and a wrapper around nothing would
     /// make two spellings of one value compare unequal.
     Record(Box<[(Name, Held)]>),
+    /// A record's key that may not be there, holding what it holds when it is: `items?: string`.
+    ///
+    /// Only ever the value of a [`Self::Record`] field. A write in a branch adds a key the path
+    /// that skipped it never had, and a docblock's `items?:` says the same -- so the record states
+    /// it rather than claiming a key that may be gone. Read through, it is what it holds: whether
+    /// a read of such a key should say "or nothing" is a check's question, and every reader here
+    /// answers as it did before the key could be marked.
+    Optional(Box<Held>),
     /// An object whose named properties are known, each with what it holds.
     ///
     /// What an `object{pivot: TPivotModel}` shape becomes once its templates are filled for one
@@ -137,6 +145,15 @@ pub(crate) enum Held {
 }
 
 impl Held {
+    /// What a record's field holds when the key is there: the field itself, or what an
+    /// [`Self::Optional`] wraps.
+    pub(crate) fn present(&self) -> &Held {
+        match self {
+            Held::Optional(inner) => inner.present(),
+            other => other,
+        }
+    }
+
     /// Whether this is exactly PHP's null, which is the one operand a union folds out of itself.
     fn is_null(&self) -> bool {
         matches!(self, Self::Builtin(BuiltinTy::Null))

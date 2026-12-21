@@ -409,6 +409,7 @@ impl IndexView<'_> {
     /// the safe direction: a value we failed to describe must not be reported as the wrong type.
     fn describe(&self, offset: TextSize, hir: &FileHir, value: &Held) -> ValueTy {
         match value {
+            Held::Optional(inner) => self.describe(offset, hir, inner),
             Held::ClassString(_) => ValueTy::Builtin(phrost_model::BuiltinTy::NonFalsyString),
             Held::Object(_) => ValueTy::Builtin(phrost_model::BuiltinTy::Object),
             Held::Class(name) => ValueTy::Named(name.clone()),

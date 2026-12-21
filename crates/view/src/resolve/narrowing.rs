@@ -29,6 +29,7 @@ impl IndexView<'_> {
         held: &Held,
     ) -> Option<Vec<UnionOperand>> {
         match held {
+            Held::Optional(inner) => self.union_operands(offset, hir, inner),
             Held::ClassString(_) => None,
             Held::Object(_) => None,
             Held::Nullable(inner) => self.union_operands(offset, hir, inner),
