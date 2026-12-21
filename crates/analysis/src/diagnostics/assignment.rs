@@ -46,6 +46,15 @@ impl Check for IncompatibleAssignment {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[INCOMPATIBLE_ASSIGNMENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A write into a typed property, or an annotated local, of a value its declared \
+         type cannot take, such as a string into an `int` property."
+    }
 }
 
 /// A write into a typed property of a value that may be `false` where it does not take one.
@@ -78,5 +87,14 @@ impl Check for SentinelAssignment {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[FALSE_ASSIGNMENT, POSSIBLY_FALSE_ASSIGNMENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A write into a typed property of a value that is or may be `false` where the \
+         property does not take one."
     }
 }

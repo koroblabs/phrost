@@ -11,6 +11,7 @@ mod index;
 mod perf;
 mod progress;
 mod query;
+mod reference;
 mod reprint;
 mod sweep;
 mod unused;
@@ -175,6 +176,11 @@ enum Command {
         #[arg(long)]
         style: Option<String>,
     },
+    /// Print the reference of every check and lint rule a project can name, as Markdown.
+    ///
+    /// What `docs/checks.md` holds: the codes, what each reports, and whether it runs without
+    /// `phrost.toml` asking for it.
+    Checks,
     /// Report the class-likes a project declares and nothing reaches.
     Unused {
         /// Project root. Defaults to the working directory.
@@ -280,6 +286,7 @@ async fn dispatch() -> std::process::ExitCode {
             column,
         } => query::run(&root, &file, line, column),
         Command::Reprint { root, out, style } => reprint::run(root, out, style),
+        Command::Checks => reference::run(),
     };
 
     match result {

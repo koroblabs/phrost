@@ -36,9 +36,13 @@
 
 use phrost_view::IndexView;
 
-use super::{Check, Diagnostic, Severity};
+use super::{Check, CheckEntry, Diagnostic, Reads, Severity};
 
 pub(crate) const UNKNOWN_CATALOG_KEY: &str = "unknown-catalog-key";
+
+const ABOUT: &str = "A service id, route, permission or other framework key that nothing \
+                     registers -- or, where the framework cannot list them all, one that looks \
+                     like a misspelling of a key that is registered.";
 
 pub(super) struct UnknownCatalogKey;
 
@@ -46,7 +50,24 @@ impl Check for UnknownCatalogKey {
     fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
         out.extend(view.catalog_uses().iter().filter_map(reported));
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNKNOWN_CATALOG_KEY]
+    }
+
+    fn about(&self) -> &'static str {
+        ABOUT
+    }
 }
+
+/// The same judgement over a framework's configuration files, which reach it through
+/// [`config_diagnostics`](super::config_diagnostics) rather than as a [`Check`].
+pub(super) const CONFIG_ENTRY: CheckEntry = CheckEntry {
+    codes: &[UNKNOWN_CATALOG_KEY],
+    about: ABOUT,
+    asked_for: None,
+    reads: Reads::ConfigFiles,
+};
 
 /// What to say about one key a catalog does not hold, and whether to say anything.
 ///

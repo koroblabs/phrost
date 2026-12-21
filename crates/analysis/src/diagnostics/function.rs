@@ -69,4 +69,13 @@ impl Check for UndefinedFunction {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNDEFINED_FUNCTION]
+    }
+
+    fn about(&self) -> &'static str {
+        "A call to a function that nothing in the project, its dependencies or the \
+            bundled stubs declares."
+    }
 }

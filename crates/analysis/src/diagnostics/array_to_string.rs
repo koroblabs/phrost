@@ -38,6 +38,15 @@ impl Check for ArrayToString {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[ARRAY_TO_STRING]
+    }
+
+    fn about(&self) -> &'static str {
+        "An array converted to a string, which prints the word `Array` and raises a \
+         warning."
+    }
 }
 
 pub(super) struct PossiblyArrayToString;
@@ -64,5 +73,14 @@ impl Check for PossiblyArrayToString {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[POSSIBLY_ARRAY_TO_STRING]
+    }
+
+    fn about(&self) -> &'static str {
+        "A value that may be an array, such as `string|array`, converted to a string, \
+         which prints `Array` on the runs that hand it an array."
     }
 }

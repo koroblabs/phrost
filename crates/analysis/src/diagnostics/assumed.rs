@@ -57,4 +57,13 @@ impl Check for AssumedNonNull {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[ASSUMED_NON_NULL]
+    }
+
+    fn about(&self) -> &'static str {
+        "A call read as never null because a framework contract guarantees it, though \
+         its declaration says `?T`; not a mistake, a disclosure of that assumption."
+    }
 }

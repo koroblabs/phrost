@@ -43,4 +43,13 @@ impl Check for ImpossibleInstanceof {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[IMPOSSIBLE_INSTANCEOF]
+    }
+
+    fn about(&self) -> &'static str {
+        "An `instanceof` test that no value of the subject's type can pass, so the \
+            branch it guards never runs."
+    }
 }

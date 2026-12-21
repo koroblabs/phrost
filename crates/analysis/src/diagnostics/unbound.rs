@@ -39,4 +39,13 @@ impl Check for UnboundLocal {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNBOUND_VARIABLE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A variable read where nothing in its scope ever gives it a value, usually a typo such \
+        as `$aplication`, which PHP evaluates as null."
+    }
 }

@@ -40,4 +40,13 @@ impl Check for ServiceLocatorCall {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[SERVICE_LOCATOR_CALL]
+    }
+
+    fn about(&self) -> &'static str {
+        "A static call into the container, such as `\\Drupal::service()`, from a class the \
+        container builds, which could have been handed the dependency instead."
+    }
 }

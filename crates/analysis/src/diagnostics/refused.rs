@@ -113,6 +113,15 @@ impl Check for RefusedDeclaration {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[REFUSED_DECLARATION, IMPLICITLY_NULLABLE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A declaration PHP refuses to compile, such as a readonly property without a type or a \
+        variadic that is not last, or a `T $x = null` parameter that PHP 8.4 deprecated."
+    }
 }
 
 pub(crate) const IMPLICITLY_NULLABLE: &str = "implicitly-nullable-parameter";

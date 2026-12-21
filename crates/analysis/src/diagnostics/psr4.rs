@@ -69,4 +69,13 @@ impl Check for Psr4 {
             deprecated: false,
         });
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[PSR4_MISMATCH]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class whose namespace or name does not match its file path, so the autoloader will \
+        never find it."
+    }
 }

@@ -39,4 +39,13 @@ impl Check for ImpossibleTypeCheck {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[IMPOSSIBLE_TYPE_CHECK]
+    }
+
+    fn about(&self) -> &'static str {
+        "A type predicate such as `is_string($x)` that no value of the subject's \
+            type can pass, so the branch it guards never runs."
+    }
 }

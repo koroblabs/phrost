@@ -41,6 +41,14 @@ impl Check for UnusedLocal {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNUSED_VARIABLE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A local variable that is assigned and never read."
+    }
 }
 
 /// A private member the class that declares it never uses.
@@ -92,6 +100,14 @@ impl Check for UnusedPrivateMember {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNUSED_MEMBER]
+    }
+
+    fn about(&self) -> &'static str {
+        "A private method, property or constant that the class declaring it never uses."
     }
 }
 
@@ -163,5 +179,14 @@ impl Check for UnusedDeclaration {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNUSED_DECLARATION]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class or public method or constant whose name no other file in the project writes, so \
+        nothing appears to reach it."
     }
 }

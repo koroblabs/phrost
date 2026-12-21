@@ -57,6 +57,15 @@ impl Check for PossiblyNonObjectReceiver {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[POSSIBLY_NON_OBJECT_RECEIVER]
+    }
+
+    fn about(&self) -> &'static str {
+        "A method call or property read on a value that may be a scalar as well as an object, \
+        such as `DateTime|int`, which fails on the runs where it is not an object."
+    }
 }
 
 pub(super) struct NonObjectReceiver;
@@ -90,5 +99,14 @@ impl Check for NonObjectReceiver {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[NON_OBJECT_RECEIVER]
+    }
+
+    fn about(&self) -> &'static str {
+        "A method call or property read on a value that can only be a scalar, such as \
+        `$name->format()` on a string, which PHP stops on."
     }
 }

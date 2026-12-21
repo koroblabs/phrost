@@ -29,4 +29,13 @@ impl Check for BadStringOffset {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[BAD_STRING_OFFSET]
+    }
+
+    fn about(&self) -> &'static str {
+        "A string read at an offset that is not a position, as in `$s['key']`, \
+            which throws a `TypeError`."
+    }
 }

@@ -52,6 +52,15 @@ impl Check for DocPropertyWrite {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_PROPERTY_ASSIGNMENT, NULL_INTO_NOT_NULL_COLUMN]
+    }
+
+    fn about(&self) -> &'static str {
+        "A write into an `@property` of a value its documented type cannot take, or a \
+         possible null into a column the migrations declare NOT NULL."
+    }
 }
 
 /// An `@property` on a model whose type never holds `null`, over a nullable column: every read of
@@ -73,5 +82,14 @@ impl Check for DocPropertyOmitsNull {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_PROPERTY_OMITS_NULL]
+    }
+
+    fn about(&self) -> &'static str {
+        "An `@property` on a model whose type never holds null over a nullable column, \
+         so reads go unchecked for the null the database returns."
     }
 }

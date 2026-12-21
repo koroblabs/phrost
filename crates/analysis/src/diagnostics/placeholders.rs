@@ -61,4 +61,13 @@ impl Check for PlaceholderMismatch {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MISSING_PLACEHOLDER, UNUSED_PLACEHOLDER]
+    }
+
+    fn about(&self) -> &'static str {
+        "A format string and its replacement map that disagree: `@name` has no value and prints \
+        as written, or a value is supplied that no placeholder uses."
+    }
 }

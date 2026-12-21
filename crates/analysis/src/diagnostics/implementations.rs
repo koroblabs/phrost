@@ -46,6 +46,15 @@ impl Check for MisnamedImplementation {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MISNAMED_IMPLEMENTATION]
+    }
+
+    fn about(&self) -> &'static str {
+        "A function documented `Implements hook_x().` whose name no installed \
+            extension can own, so the hook never calls it."
+    }
 }
 
 /// A docblock that claims to implement something that does not exist.
@@ -90,5 +99,14 @@ impl Check for UndeclaredImplementation {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNDECLARED_IMPLEMENTATION]
+    }
+
+    fn about(&self) -> &'static str {
+        "A function documented as implementing a hook that nothing declares or dispatches \
+            any more, often one a framework upgrade removed, so it never runs."
     }
 }

@@ -43,4 +43,12 @@ impl Check for UnusedImport {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNUSED_IMPORT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `use` import that nothing in the file refers to."
+    }
 }

@@ -232,4 +232,13 @@ impl Check for MisspeltDocTag {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_MISSPELT_TAG]
+    }
+
+    fn about(&self) -> &'static str {
+        "A docblock tag no tool reads, written where it plainly means one that \
+            every tool does, such as `@returns`, `@retrun` or `@yield`, so its type is lost."
+    }
 }

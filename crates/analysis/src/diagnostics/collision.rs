@@ -38,4 +38,13 @@ impl Check for TraitCollision {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[TRAIT_COLLISION]
+    }
+
+    fn about(&self) -> &'static str {
+        "Two traits that give one class the same method or an incompatible property, \
+         which PHP refuses to compose."
+    }
 }

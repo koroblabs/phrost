@@ -8,9 +8,18 @@
 
 use phrost_view::IndexView;
 
-use super::{AskedFor, Diagnostic, Severity};
+use super::{AskedFor, CheckEntry, Diagnostic, Reads, Severity};
 
 pub(crate) const UNBALANCED_DIRECTIVE: &str = "unbalanced-directive";
+
+/// Not a [`Check`](super::Check): it reads the template's own text, which no check is handed.
+pub(super) const ENTRY: CheckEntry = CheckEntry {
+    codes: &[UNBALANCED_DIRECTIVE],
+    about: "A Blade block directive such as `@if` or `@foreach` that is opened and never closed, \
+            or closed without being opened.",
+    asked_for: None,
+    reads: Reads::Templates,
+};
 
 /// Every block in the template `text` that does not pair up, reported where its directive is.
 /// Nothing for a file that is no template.

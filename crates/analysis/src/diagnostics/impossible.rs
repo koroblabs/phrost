@@ -88,4 +88,13 @@ impl Check for ImpossibleUse {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[IMPOSSIBLE_USE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A value used in a way no value of its kind allows, such as calling an \
+            object without `__invoke` or indexing one that is not an `ArrayAccess`."
+    }
 }

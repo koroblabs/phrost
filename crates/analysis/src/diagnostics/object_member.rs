@@ -54,4 +54,13 @@ impl Check for MemberOnObject {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MEMBER_ON_OBJECT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A member reached on a value declared `object`, which names no class, so \
+            nothing can say whether the member exists."
+    }
 }

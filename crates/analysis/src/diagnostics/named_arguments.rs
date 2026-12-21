@@ -45,4 +45,13 @@ impl Check for MisnamedArgument {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNKNOWN_NAMED_PARAMETER, NAMED_PARAMETER_TWICE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A named argument that matches no parameter of the function called, or that \
+            overwrites an argument already passed."
+    }
 }

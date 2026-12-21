@@ -58,4 +58,13 @@ impl Check for ReadonlyWrite {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[READONLY_WRITE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A write to a property its own declaration refuses, such as a readonly one from outside, \
+        a second write, a `private(set)` one or a get-only hook, which throws an Error."
+    }
 }

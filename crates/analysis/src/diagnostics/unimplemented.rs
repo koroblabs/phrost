@@ -38,6 +38,15 @@ impl Check for UnimplementedMethod {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNIMPLEMENTED_METHOD]
+    }
+
+    fn about(&self) -> &'static str {
+        "A concrete class that does not declare every method its interfaces or abstract parents \
+        require, which is a fatal error when it loads."
+    }
 }
 
 /// The missing methods, each qualified by what asks for it.

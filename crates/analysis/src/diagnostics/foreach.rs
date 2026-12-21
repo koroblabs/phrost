@@ -43,4 +43,18 @@ impl Check for NotIterableLoop {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[
+            NULL_ITERATION,
+            POSSIBLY_NULL_ITERATION,
+            FALSE_ITERATION,
+            POSSIBLY_FALSE_ITERATION,
+        ]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `foreach` over a value that is, or may be, null or false, which PHP \
+            warns about and then skips the loop body."
+    }
 }

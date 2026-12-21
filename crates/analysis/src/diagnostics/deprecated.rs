@@ -31,4 +31,13 @@ impl Check for DeprecatedUse {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DEPRECATED_USE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A use of a class, function, method or constant whose declaration is marked \
+         deprecated."
+    }
 }

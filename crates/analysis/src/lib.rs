@@ -55,8 +55,9 @@ pub use self::{
         completions, describe_completion,
     },
     diagnostics::{
-        AskedFor, CheckCost, Diagnostic, Severity, check_costs, config_diagnostics, diagnostics,
-        diagnostics_asked_for, template::template_diagnostics,
+        AskedFor, CheckCost, CheckEntry, Diagnostic, Reads, Severity, catalogue as check_catalogue,
+        check_costs, config_diagnostics, diagnostics, diagnostics_asked_for,
+        template::template_diagnostics,
     },
     hints::{InlayHint, InlayKind, inlay_hints},
     hover::{HoverBlock, HoverInfo, hover},

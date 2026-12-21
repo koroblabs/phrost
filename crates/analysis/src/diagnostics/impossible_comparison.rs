@@ -42,4 +42,13 @@ impl Check for ImpossibleComparison {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[IMPOSSIBLE_COMPARISON]
+    }
+
+    fn about(&self) -> &'static str {
+        "A strict comparison or `match` arm against a literal that the value's \
+            known possibilities leave out, so it can never match."
+    }
 }

@@ -68,6 +68,15 @@ impl Check for IncompatibleArgument {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[INCOMPATIBLE_ARGUMENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "An argument whose type, or the part of it that may arrive, the parameter \
+         cannot take, which PHP raises as a `TypeError`."
+    }
 }
 
 pub(super) struct SentinelArgument;
@@ -117,6 +126,19 @@ impl Check for SentinelArgument {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[
+            NULL_ARGUMENT,
+            POSSIBLY_NULL_ARGUMENT,
+            FALSE_ARGUMENT,
+            POSSIBLY_FALSE_ARGUMENT,
+        ]
+    }
+
+    fn about(&self) -> &'static str {
+        "An argument that is or may be null or false where the parameter takes neither."
+    }
 }
 
 impl Check for MissingArgument {
@@ -149,6 +171,15 @@ impl Check for MissingArgument {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MISSING_ARGUMENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A call that passes fewer arguments than the callee requires, which raises \
+         `ArgumentCountError`."
     }
 }
 
@@ -189,6 +220,14 @@ impl Check for ExtraArgument {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[EXTRA_ARGUMENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A call that passes more arguments than the callee has parameters for."
+    }
 }
 
 /// A `new` on something PHP will not instantiate.
@@ -214,6 +253,15 @@ impl Check for UninstantiableNew {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNINSTANTIABLE_CLASS]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `new` on an abstract class, an interface or a trait, which PHP will not \
+         instantiate."
     }
 }
 
@@ -246,5 +294,14 @@ impl Check for WrittenBackArgument {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[INCOMPATIBLE_REFERENCE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `&` argument naming a property that cannot hold what the callee may write \
+         back into it, such as a null into an `array` property."
     }
 }

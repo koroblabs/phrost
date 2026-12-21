@@ -33,4 +33,13 @@ impl Check for OutOfContext {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[OUT_OF_CONTEXT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `$this`, `self`, `static` or `parent` written where there is no object or \
+         class for it to refer to, which is fatal when the line runs."
+    }
 }

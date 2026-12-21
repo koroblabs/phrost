@@ -40,6 +40,15 @@ impl Check for DocVarOmitsNull {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_VAR_OMITS_NULL]
+    }
+
+    fn about(&self) -> &'static str {
+        "A local's `@var` that leaves out the null its value may be, which in \
+         production becomes a `TypeError`."
+    }
 }
 
 pub(super) struct DocContradictsHint;
@@ -66,6 +75,14 @@ impl Check for DocContradictsValue {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_CONTRADICTS_VALUE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class constant whose `@var` does not admit the constant's own value."
     }
 }
 
@@ -94,6 +111,15 @@ impl Check for DocContradictsHint {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_CONTRADICTS_HINT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `@param` or `@return` type that the native hint beside it rules out, so no \
+         value satisfies both."
+    }
 }
 
 impl Check for DocParamOmitsNull {
@@ -119,5 +145,14 @@ impl Check for DocParamOmitsNull {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_PARAM_OMITS_NULL]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `@param` that leaves out the null its native hint takes, such as `@param \
+         string $a` over `?string $a`."
     }
 }

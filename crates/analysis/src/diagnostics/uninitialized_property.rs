@@ -33,4 +33,13 @@ impl Check for UninitializedProperty {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNINITIALIZED_PROPERTY]
+    }
+
+    fn about(&self) -> &'static str {
+        "A typed property with no default that no constructor assigns, so reading it before a \
+        write throws an Error."
+    }
 }

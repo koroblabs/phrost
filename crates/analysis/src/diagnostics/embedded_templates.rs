@@ -29,4 +29,16 @@ impl Check for EmbeddedTemplates {
         }
         out.extend(twig_attributes::worded(missing));
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[
+            catalog::UNKNOWN_CATALOG_KEY,
+            twig_attributes::UNDEFINED_ATTRIBUTE,
+        ]
+    }
+
+    fn about(&self) -> &'static str {
+        "A Twig template inside a `<<<TWIG` heredoc that names a key nothing \
+            registers, or an attribute the object it is read from does not have."
+    }
 }

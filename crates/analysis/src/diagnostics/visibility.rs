@@ -54,6 +54,15 @@ impl Check for InaccessibleMember {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[INACCESSIBLE_MEMBER]
+    }
+
+    fn about(&self) -> &'static str {
+        "A private or protected member reached from where PHP will not allow it, which is a \
+        fatal error."
+    }
 }
 
 fn word_for(visibility: Visibility) -> &'static str {

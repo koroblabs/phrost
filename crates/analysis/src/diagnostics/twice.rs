@@ -27,4 +27,13 @@ impl Check for TwiceDeclared {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[TWICE_DECLARED]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class the project's own code declares in two files, so which one loads is an accident \
+        of the autoloader."
+    }
 }

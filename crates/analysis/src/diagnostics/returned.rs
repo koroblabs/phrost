@@ -38,4 +38,13 @@ impl Check for RefusedReturn {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[REFUSED_RETURN]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `return` or `yield` the declared return type refuses, such as a value from a void \
+        function or a bare `return` in a typed one."
+    }
 }

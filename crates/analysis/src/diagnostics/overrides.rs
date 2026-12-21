@@ -57,6 +57,15 @@ impl Check for NothingToOverride {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[NOTHING_TO_OVERRIDE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `#[Override]` on a method or constant that nothing above the class declares, so there \
+        is nothing for it to override."
+    }
 }
 
 impl Check for BadOverride {
@@ -77,6 +86,15 @@ impl Check for BadOverride {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[BAD_OVERRIDE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A method that cannot override the one above it: the parent is final, staticness or \
+        visibility changed, parameters dropped, or a new required one added."
     }
 }
 
@@ -155,6 +173,15 @@ impl Check for WidenedDocProperty {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[WIDENED_DOC_PROPERTY]
+    }
+
+    fn about(&self) -> &'static str {
+        "A property whose docblock type admits more than the parent's documents, so code written \
+        against the parent can read a value it never expected."
+    }
 }
 
 impl Check for NarrowedDocProperty {
@@ -179,5 +206,14 @@ impl Check for NarrowedDocProperty {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[NARROWED_DOC_PROPERTY]
+    }
+
+    fn about(&self) -> &'static str {
+        "A property whose docblock type admits less than the parent's, so a write through the \
+        parent may store something the subclass does not admit."
     }
 }

@@ -41,4 +41,13 @@ impl Check for ReadBeforeAssignment {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[READ_BEFORE_ASSIGNMENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A variable read on a line above the first one that gives it a value, as in \
+            `echo $total; $total = $a + $b;`, which PHP evaluates as null."
+    }
 }

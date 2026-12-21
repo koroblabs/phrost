@@ -34,4 +34,13 @@ impl Check for RedeclaredMember {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[REDECLARED_MEMBER]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class that declares the same method, property or constant twice, which is a fatal \
+        error when the class loads."
+    }
 }

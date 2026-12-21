@@ -91,6 +91,19 @@ impl Check for NullableReceiver {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[
+            NULL_RECEIVER,
+            POSSIBLY_NULL_RECEIVER,
+            POSSIBLY_FALSE_RECEIVER,
+        ]
+    }
+
+    fn about(&self) -> &'static str {
+        "A method, property or constant reached through a value that is, or may be, \
+            null or false, as in `$app->getId()` where `$app` is a `?Application`."
+    }
 }
 
 fn message(null: bool, certain: bool, access: &MemberAccess) -> String {

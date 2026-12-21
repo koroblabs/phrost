@@ -32,4 +32,13 @@ impl Check for UnreachableCode {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNREACHABLE_CODE]
+    }
+
+    fn about(&self) -> &'static str {
+        "Statements written after a `return`, `throw` or other point control cannot get past, so \
+        they never run."
+    }
 }

@@ -51,6 +51,15 @@ impl Check for IncompatibleReturn {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[INCOMPATIBLE_RETURN]
+    }
+
+    fn about(&self) -> &'static str {
+        "A returned value whose type the function's declared return type does not admit, such as \
+        `return 'x'` from a function declared `: int`."
+    }
 }
 
 pub(super) struct MissingReturn;
@@ -80,6 +89,14 @@ impl Check for MissingReturn {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MISSING_RETURN]
+    }
+
+    fn about(&self) -> &'static str {
+        "A function with a declared return type that can fall off its end and return nothing."
     }
 }
 
@@ -118,5 +135,14 @@ impl Check for NullableReturn {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[NULL_RETURN, POSSIBLY_NULL_RETURN, POSSIBLY_FALSE_RETURN]
+    }
+
+    fn about(&self) -> &'static str {
+        "A return that is, or may be, null or false from a function whose declared type admits \
+        neither."
     }
 }

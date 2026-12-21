@@ -26,6 +26,7 @@ use std::borrow::Cow;
 
 use phrost_syntax::text_range;
 
+pub mod catalogue;
 mod deprecation_notice;
 mod descent;
 mod explained_catch;
@@ -731,6 +732,8 @@ pub fn lint(
             {
                 return None;
             }
+            // Each filter here has its line in `catalogue::NARROWED`, which is what the reference
+            // says it drops.
             if code == "no-empty-catch-clause" && ExplainedCatch::is_explained_at(program, span) {
                 return None;
             }

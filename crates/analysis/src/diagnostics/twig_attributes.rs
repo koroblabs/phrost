@@ -4,9 +4,19 @@
 
 use phrost_view::IndexView;
 
-use super::{Diagnostic, Severity};
+use super::{CheckEntry, Diagnostic, Reads, Severity};
 
 pub(crate) const UNDEFINED_ATTRIBUTE: &str = "undefined-attribute";
+
+/// Not a [`Check`](super::Check): a `.twig` file is not PHP, and arrives through
+/// [`config_diagnostics`](super::config_diagnostics) with its text.
+pub(super) const ENTRY: CheckEntry = CheckEntry {
+    codes: &[UNDEFINED_ATTRIBUTE],
+    about: "A Twig attribute such as `{{ invoice.totl }}` that no property or getter on the \
+            object's class answers.",
+    asked_for: None,
+    reads: Reads::Templates,
+};
 
 /// `{{ invoice.totl }}` on a class with no `totl` property and no `totl()`, `getTotl()`, `isTotl()`
 /// or `hasTotl()`. A warning and not an error: without `strict_variables` Twig renders nothing there

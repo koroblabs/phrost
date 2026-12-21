@@ -27,4 +27,12 @@ impl Check for SyntaxProblems {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[SYNTAX]
+    }
+
+    fn about(&self) -> &'static str {
+        "Text the parser could not make sense of, such as a missing `;`."
+    }
 }

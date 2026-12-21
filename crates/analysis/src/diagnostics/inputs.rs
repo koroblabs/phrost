@@ -30,4 +30,13 @@ impl Check for UndefinedInput {
             }
         }));
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNDEFINED_INPUT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A command argument or option read by a name its `$signature` does not \
+            declare, which throws when the line runs."
+    }
 }

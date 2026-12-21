@@ -44,4 +44,13 @@ impl Check for NotCallableValue {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[POSSIBLY_NULL_CALLEE, POSSIBLY_FALSE_CALLEE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A value invoked as `$callback()` that may be null or false, which PHP raises \
+         as an `Error` when it is."
+    }
 }

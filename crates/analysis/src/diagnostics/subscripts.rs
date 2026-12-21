@@ -49,6 +49,15 @@ impl Check for MisspeltShapeKey {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MISSPELT_KEY]
+    }
+
+    fn about(&self) -> &'static str {
+        "A literal key read from an array shape that does not declare it but declares one a \
+        single edit away, so it is probably a typo."
+    }
 }
 
 /// A key the container itself says may not be there.
@@ -92,6 +101,15 @@ impl Check for PossiblyAbsentKey {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[POSSIBLY_ABSENT_KEY]
+    }
+
+    fn about(&self) -> &'static str {
+        "A key read from an array whose declared type says it may be absent, such as an \
+        `array{}` arm or a `key?:` field, which reads as null."
+    }
 }
 
 pub(super) struct NonArraySubscript;
@@ -118,6 +136,15 @@ impl Check for NonArraySubscript {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[NON_ARRAY_SUBSCRIPT]
+    }
+
+    fn about(&self) -> &'static str {
+        "An element read from a value that holds none, such as `$n['key']` where `$n` is an int, \
+        which PHP warns about and evaluates as null."
     }
 }
 
@@ -158,6 +185,20 @@ impl Check for NullableSubscript {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[
+            NULL_SUBSCRIPT,
+            POSSIBLY_NULL_SUBSCRIPT,
+            FALSE_SUBSCRIPT,
+            POSSIBLY_FALSE_SUBSCRIPT,
+        ]
+    }
+
+    fn about(&self) -> &'static str {
+        "An element read from a value that is, or may be, null or false, such as `$row['id']` on \
+        a `?array`, which evaluates as null with a warning."
+    }
 }
 
 /// A literal key the container's declared keys exclude: `$map[0]` on an `array<string, int>`,
@@ -179,5 +220,14 @@ impl Check for ImpossibleKey {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[IMPOSSIBLE_KEY]
+    }
+
+    fn about(&self) -> &'static str {
+        "A literal key the container's declared keys exclude, such as `$map[0]` on an \
+        `array<string, int>`."
     }
 }

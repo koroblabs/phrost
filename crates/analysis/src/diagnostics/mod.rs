@@ -122,6 +122,17 @@ pub enum Severity {
 trait Check: Sync {
     fn run(&self, view: &IndexView<'_>, out: &mut Vec<Diagnostic>);
 
+    /// Every code this check reports under.
+    ///
+    /// What `docs/checks.md` lists and what `phrost.toml` names, so it has to be the whole truth:
+    /// in a debug build every finding a check makes is held against this list as it is made (see
+    /// [`run_declared`]), which turns the whole test suite into the check that it is.
+    fn codes(&self) -> &'static [&'static str];
+
+    /// One sentence for a person deciding whether to switch the check on or off: what it reports,
+    /// in the words a finding would use, not how it works.
+    fn about(&self) -> &'static str;
+
     /// Whether the check needs the file to be whole, and not merely whole above its own finding.
     ///
     /// A check that reports the *absence* of something -- a variable nothing ever reads -- looks for
@@ -354,7 +365,7 @@ pub fn diagnostics(view: &IndexView<'_>) -> Vec<Diagnostic> {
 pub fn diagnostics_asked_for(view: &IndexView<'_>, asked: AskedFor<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for check in SYNTAX {
-        check.run(view, &mut out);
+        run_declared(*check, view, &mut out);
     }
     let broke_at = out.iter().map(|diagnostic| diagnostic.range.start()).min();
     // A template is read as the PHP its dialect made of it, and where a construct could not be
@@ -373,7 +384,7 @@ pub fn diagnostics_asked_for(view: &IndexView<'_>, asked: AskedFor<'_>) -> Vec<D
         if !asked.wants(*check) {
             continue;
         }
-        check.run(view, &mut semantic);
+        run_declared(*check, view, &mut semantic);
     }
     if let Some(at) = broke_at {
         // Strictly above, by the whole range: a finding that reaches across the break is partly
@@ -385,6 +396,72 @@ pub fn diagnostics_asked_for(view: &IndexView<'_>, asked: AskedFor<'_>) -> Vec<D
 
     out.sort_by_key(|diagnostic| diagnostic.range.start());
     out
+}
+
+/// Runs one check, and in a debug build holds what it found against the codes it declares.
+///
+/// A code a check reports and does not declare is a code `docs/checks.md` does not list and a
+/// person reading it cannot find. Asserted where findings are made rather than in one test of its
+/// own, because no single fixture reaches every branch a code is chosen on and the suite as a whole
+/// does; a release build pays nothing for it.
+fn run_declared(check: &dyn Check, view: &IndexView<'_>, out: &mut Vec<Diagnostic>) {
+    let before = out.len();
+    check.run(view, out);
+    debug_assert!(
+        out[before..]
+            .iter()
+            .all(|diagnostic| check.codes().contains(&diagnostic.code)),
+        "{} reported a code it does not declare: {:?}",
+        check.label(),
+        out[before..]
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .filter(|code| !check.codes().contains(code))
+            .collect::<Vec<_>>(),
+    );
+}
+
+/// One check as a person reads about it: what it reports, under which codes, and whether it runs
+/// without being asked.
+#[derive(Clone, Copy, Debug)]
+pub struct CheckEntry {
+    pub codes: &'static [&'static str],
+    pub about: &'static str,
+    /// The code a project names in `phrost.toml`'s `[lint]` `on` before this runs, or nothing when
+    /// it always runs.
+    pub asked_for: Option<&'static str>,
+    /// What it reads.
+    pub reads: Reads,
+}
+
+/// What a check reads, which is what a person needs to know to expect it anywhere.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reads {
+    /// PHP, and a template through the PHP its dialect makes of it.
+    Php,
+    /// A template as written: its own structure, which its PHP cannot say.
+    Templates,
+    /// A framework's configuration files -- services, routes, permissions -- which are not PHP.
+    ConfigFiles,
+}
+
+/// Every check, in the order the checker runs them, for the reference `phrost checks` prints.
+pub fn catalogue() -> Vec<CheckEntry> {
+    SYNTAX
+        .iter()
+        .chain(SEMANTIC)
+        .map(|check| CheckEntry {
+            codes: check.codes(),
+            about: check.about(),
+            asked_for: check.asked_for(),
+            reads: Reads::Php,
+        })
+        .chain([
+            template::ENTRY,
+            twig_attributes::ENTRY,
+            catalog::CONFIG_ENTRY,
+        ])
+        .collect()
 }
 
 /// What is wrong with a configuration file, which is not PHP and holds no declarations.

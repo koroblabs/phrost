@@ -51,4 +51,13 @@ impl Check for MemberOnPartOfUnion {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[MEMBER_ON_PART_OF_UNION]
+    }
+
+    fn about(&self) -> &'static str {
+        "A method or property used on a `User|Guest` value where one class of the union does not \
+        declare it, which fails on the runs that hand it that class."
+    }
 }

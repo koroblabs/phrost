@@ -41,4 +41,13 @@ impl Check for UnhandledCase {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNHANDLED_CASE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `match` over an enum with no `default` that leaves a case out, which \
+            throws `UnhandledMatchError` for that case."
+    }
 }

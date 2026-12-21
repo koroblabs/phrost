@@ -93,6 +93,15 @@ impl Check for MissingDocTags {
             }
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_MISSING_TAGS]
+    }
+
+    fn about(&self) -> &'static str {
+        "A function with a docblock that has no `@param` for one of its parameters or \
+         no `@return` although it returns a value."
+    }
 }
 
 impl Check for WrongDocParam {
@@ -127,6 +136,15 @@ impl Check for WrongDocParam {
                 });
             }
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_PARAM_NAME]
+    }
+
+    fn about(&self) -> &'static str {
+        "A `@param` tag naming a parameter the function does not have, usually a rename \
+         that stopped half way."
     }
 }
 
@@ -188,6 +206,15 @@ impl Check for UndocumentedThrow {
                 });
             }
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_MISSING_THROWS]
+    }
+
+    fn about(&self) -> &'static str {
+        "A function that can throw an exception, written or from a call it makes, which \
+         its docblock has no `@throws` for."
     }
 }
 
@@ -284,6 +311,15 @@ impl Check for RedundantDocType {
                 });
             }
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DOC_REDUNDANT_TYPE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A docblock union like `Reseller[]|array` where the bare `array` swallows the \
+         element type the author wrote."
     }
 }
 

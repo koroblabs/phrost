@@ -76,4 +76,13 @@ impl Check for UndefinedType {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNDEFINED_TYPE, DOC_UNDEFINED_TYPE]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class, interface or enum name in code or in a docblock type that nothing \
+            declares."
+    }
 }

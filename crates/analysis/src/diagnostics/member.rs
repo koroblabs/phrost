@@ -60,6 +60,15 @@ impl Check for UndefinedMember {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNDEFINED_METHOD, UNDEFINED_PROPERTY, UNDEFINED_CONSTANT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A method, property or constant that the class, as far as the index can see \
+            it whole, does not have, as in `$repo->fnid()`."
+    }
 }
 
 fn code_for(kind: MemberKind) -> &'static str {

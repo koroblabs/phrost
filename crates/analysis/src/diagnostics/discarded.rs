@@ -34,4 +34,13 @@ impl Check for DiscardedResult {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[DISCARDED_RESULT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A call to a `#[\\NoDiscard]` function written as a statement, throwing away \
+         the result PHP 8.5 says to use."
+    }
 }

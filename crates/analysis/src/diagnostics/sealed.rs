@@ -27,6 +27,14 @@ impl Check for SealedParent {
             });
         }
     }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[SEALED_PARENT]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class that extends a final class, which is a fatal error when it loads."
+    }
 }
 
 /// A class extending or implementing one whose `@phpstan-sealed` or `@psalm-inheritors` does not
@@ -52,5 +60,14 @@ impl Check for UnlistedInheritor {
                 deprecated: false,
             });
         }
+    }
+
+    fn codes(&self) -> &'static [&'static str] {
+        &[UNLISTED_INHERITOR]
+    }
+
+    fn about(&self) -> &'static str {
+        "A class that extends or implements one whose `@phpstan-sealed` or `@psalm-inheritors` \
+        list does not name it."
     }
 }
