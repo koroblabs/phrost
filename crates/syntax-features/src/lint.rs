@@ -54,10 +54,11 @@ pub struct LintIssue {
 
 /// What kind of claim a rule makes.
 ///
-/// The split that decides what a person is shown without asking. Four of these state facts about the
-/// code -- it is wrong, it is unsafe, it is a hole, it is removed -- and five state preferences about
-/// how it should read. Measured on a real project, all nine at once produce 8241 findings against 309
-/// from the index; the four are a different order of magnitude and none of them is an opinion.
+/// Four of these state facts about the code -- it is wrong, it is unsafe, it is a hole, it is
+/// removed -- and five state preferences about how it should read. Measured on a real project, all
+/// nine at once produce 8241 findings against 309 from the index; the four are a different order of
+/// magnitude and none of them is an opinion. What a person is shown without asking is narrower
+/// still: see [`LintCategory::UNASKED`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LintCategory {
     Correctness,
@@ -74,14 +75,25 @@ pub enum LintCategory {
 impl LintCategory {
     /// The categories that state a fact rather than a preference.
     ///
-    /// What a reader gets unasked. The rest are worth having and are somebody's house style, which
-    /// is a different thing from a defect and belongs behind a decision.
+    /// The rest are worth having and are somebody's house style, which is a different thing from a
+    /// defect and belongs behind a decision. Stating a fact is not enough to be shown unasked,
+    /// though -- that is [`Self::UNASKED`], and two of these four are not in it.
     pub const FACTUAL: &'static [Self] = &[
         Self::Correctness,
         Self::Safety,
         Self::Security,
         Self::Deprecation,
     ];
+
+    /// What a reader gets when the project's `phrost.toml` names no category: the editor's default
+    /// and `phrost check`'s, which are one so that CI and the editor report a file the same way.
+    ///
+    /// Two of the four factual categories, not all of them. Measured on a real project: all nine
+    /// categories produce 6 855 findings against 508 from the index, and even `correctness` is
+    /// dominated by one rule about `declare(strict_types=1)` that the project deliberately does not
+    /// follow. These two produce 44 across 1 662 files, from six rules, and every one is something a
+    /// reader wants to know. `correctness` and `deprecation` are one line of `phrost.toml` away.
+    pub const UNASKED: &'static [Self] = &[Self::Safety, Self::Security];
 
     /// The category a name asks for, or nothing when nothing goes by that name.
     pub fn named(name: &str) -> Option<Self> {

@@ -183,18 +183,10 @@ struct LintRules {
 }
 
 impl Default for LintRules {
-    /// The two categories that state a fact rather than a preference.
-    ///
-    /// Measured on a real project: all nine categories produce 6 855 findings against 508 from the
-    /// index, and even `correctness` is dominated by one rule about `declare(strict_types=1)` that
-    /// the project deliberately does not follow. These two produce 44 across 1 662 files, from six
-    /// rules, and every one is something a reader wants to know.
+    /// The categories a reader gets unasked, decided beside the categories themselves.
     fn default() -> Self {
         Self {
-            categories: vec![
-                phrost_syntax_features::lint::LintCategory::Safety,
-                phrost_syntax_features::lint::LintCategory::Security,
-            ],
+            categories: phrost_syntax_features::lint::LintCategory::UNASKED.to_vec(),
             off: Vec::new(),
             on: Vec::new(),
         }
