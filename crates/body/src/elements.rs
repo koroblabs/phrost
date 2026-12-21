@@ -405,10 +405,20 @@ fn fills_container_from_elsewhere(
     let Some(name) = bare_local(container) else {
         return false;
     };
-    let ExprData::Variable { name: written, .. } = hir.expr(target) else {
-        return false;
-    };
-    written.as_str() == name && !matches!(hir.expr(value), ExprData::ArrayLiteral { .. })
+    match hir.expr(target) {
+        ExprData::Variable { name: written, .. } => {
+            written.as_str() == name && !matches!(hir.expr(value), ExprData::ArrayLiteral { .. })
+        }
+        // `[$form, $rows] = $this->start();` fills it just as much, and which slot of the right-hand
+        // side it came from is not a question asked here.
+        _ => {
+            let mut bound = false;
+            crate::binding::destructured_names(hir, target, &mut |written| {
+                bound |= written.as_str() == name;
+            });
+            bound
+        }
+    }
 }
 
 /// The name of a container that is one whole local, and nothing else.

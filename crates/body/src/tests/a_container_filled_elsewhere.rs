@@ -59,6 +59,28 @@ class Repo
     );
 }
 
+/// `[$form, $rows] = $this->start();` is the same fact in the other spelling of an assignment. Read
+/// past, and the last of two branches' appends was what every row held.
+#[test]
+fn a_container_unpacked_out_of_a_call_says_nothing_either() {
+    check_element(
+        r#"<?php
+class Repo
+{
+    public function run(): void
+    {
+        [$form, [$rows]] = $this->existing();
+        $rows[] = new Row();
+        $ro$0ws;
+    }
+}
+"#,
+        "rows",
+        None,
+        expect!["<nothing written>"],
+    );
+}
+
 #[test]
 fn a_parameter_arrives_full_and_a_write_into_it_describes_one_slot() {
     check_element(
