@@ -317,3 +317,161 @@ final class Ledger
         "#]],
     );
 }
+
+#[test]
+fn a_variadic_parameter_leaves_the_word() {
+    check(
+        r#"
+//- /src/Ledger.php
+<?php
+namespace App;
+
+final class Ledger
+{
+    public function open(): array
+    {
+        return $this->merge(['id' => 1], ['name' => 'x']);
+    }
+
+    /** @param array ...$groups */
+    private function me@here@rge(array ...$groups): array
+    {
+        return array_merge(...$groups);
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}
+
+#[test]
+fn a_class_using_a_trait_leaves_the_word() {
+    check(
+        r#"
+//- /src/Ledger.php
+<?php
+namespace App;
+
+trait Reports
+{
+    public function report(): string
+    {
+        return $this->label('raw');
+    }
+}
+
+final class Ledger
+{
+    use Reports;
+
+    public function open(): string
+    {
+        return $this->label(['id' => 1]);
+    }
+
+    /** @param array $entry */
+    private function la@here@bel(array $entry): string
+    {
+        return '';
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}
+
+#[test]
+fn a_static_pair_with_a_computed_name_leaves_the_word() {
+    check(
+        r#"
+//- /src/Ledger.php
+<?php
+namespace App;
+
+final class Ledger
+{
+    public static function open(string $how): string
+    {
+        self::label(['id' => 1]);
+        return call_user_func([self::class, $how], 'raw');
+    }
+
+    /** @param array $entry */
+    private static function la@here@bel(array $entry): string
+    {
+        return '';
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}
+
+#[test]
+fn a_name_a_closure_shadows_is_not_handed_back_on() {
+    check(
+        r#"
+//- /src/Ledger.php
+<?php
+namespace App;
+
+final class Ledger
+{
+    public function open(): int
+    {
+        return $this->walk([['id' => 1]]);
+    }
+
+    /** @param array $rows */
+    private function wa@here@lk(array $rows): int
+    {
+        return array_sum(array_map(fn ($rows) => $this->walk($rows), [1, 2]));
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}
+
+#[test]
+fn a_by_reference_parameter_leaves_the_word() {
+    check(
+        r#"
+//- /src/Ledger.php
+<?php
+namespace App;
+
+final class Ledger
+{
+    public function open(): array
+    {
+        $totals = ['id' => 1];
+        $this->fill($totals);
+        return $totals;
+    }
+
+    /** @param array $totals */
+    private function fi@here@ll(array &$totals): void
+    {
+        $totals = [];
+    }
+}
+"#,
+        "here",
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}

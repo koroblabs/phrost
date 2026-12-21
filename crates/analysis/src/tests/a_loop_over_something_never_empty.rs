@@ -112,3 +112,64 @@ function maybe_empty(array $tickets): Ticket
         "#]],
     );
 }
+
+#[test]
+fn a_truthy_object_and_a_write_under_a_try_do_not_count() {
+    check(
+        r#"
+//- /src/stubs.php
+<?php
+interface Throwable {}
+interface Traversable {}
+class Exception implements Throwable {}
+
+//- /src/feeds.php
+<?php
+enum Phase
+{
+    case Intake;
+}
+
+final class Ticket {}
+
+final class Rejected extends \Exception {}
+
+/** @param \Traversable<int, Ticket> $tickets */
+function from_an_object(\Traversable $tickets): Ticket
+{
+    if (!$tickets) {
+        return new Ticket();
+    }
+    $last = null;
+    foreach ($tickets as $ticket) {
+        $last = $ticket;
+    }
+    return $last;
+}
+
+function check_phase(Phase $phase): void
+{
+    if ($phase === Phase::Intake) {
+        throw new Rejected();
+    }
+}
+
+function under_a_try(): Phase
+{
+    $last = null;
+    foreach (Phase::cases() as $phase) {
+        try {
+            check_phase($phase);
+            $last = $phase;
+        } catch (Rejected $e) {
+        }
+    }
+    return $last;
+}
+"#,
+        expect![[r#"
+            21:12-21:17 warning [possibly-null-return] ?Ticket returned where \Ticket is declared
+            41:12-41:17 warning [possibly-null-return] a value that falls back to NULL returned where \Phase is declared
+        "#]],
+    );
+}

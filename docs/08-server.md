@@ -1869,11 +1869,18 @@ because a parameter's tag is a lower bound on what it takes, not a record of wha
 today.
 
 Refused, all or nothing, wherever the callers stop being evidence: a receiver that does not resolve
-to the class, a computed name (`$this->{$m}()`, `[$this, $handler]`), the method handed on as a
-callable, a spread at or before the parameter, a trait's method -- and a shape lacking a key the
-body reads, which on the reference project was `array{token?: mixed}` handed down from a public
-method whose own tag said less than the private body relies on. A call inside the method that hands
-the parameter straight back on is skipped, so a recursive method can still be described.
+to the class, a computed name (`$this->{$m}()`, `[$this, $handler]`, `[self::class, $m]`), the
+method handed on as a callable, a spread at or before the parameter, a variadic or by-reference
+parameter, a trait's method or a class that uses a trait (whose methods run in the class's scope and
+may call its private ones from another file) -- and a shape lacking a key the body reads, which on
+the reference project was `array{token?: mixed}` handed down from a public method whose own tag said
+less than the private body relies on. A call inside the method that hands the parameter straight
+back on is skipped, so a recursive method can still be described -- unless the body wrote the name
+or the call sits in a closure, where the name may be something else. The variadic, trait,
+static-pair, closure and by-reference refusals were found by an independent review of the first
+version, each with a failing input; every one is a test now, and each test was checked to fail with
+its rule taken out. Backend: 18 of 86 bare tags offered (two lost to a class using a trait, on
+purpose).
 
 Found while testing it: neither this nor `Say what the returned array holds` read a tag on the
 opener's line (`/** @param array $rows */`), so every negative test written that way was empty for

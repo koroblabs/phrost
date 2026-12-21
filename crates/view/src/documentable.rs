@@ -93,10 +93,16 @@ impl IndexView<'_> {
                             .is_some_and(|ty| bare_array(types, ty).is_some())
                     }) =>
             {
-                let names: Vec<(Name, Option<&str>)> = row
+                let names: Vec<crate::passed_shape::Passed<'_>> = row
                     .params
                     .iter()
-                    .map(|param| (param.name.clone(), param.default.as_deref()))
+                    .map(|param| crate::passed_shape::Passed {
+                        name: param.name.clone(),
+                        default: param.default.as_deref(),
+                        // A variadic gathers every argument from its position on, and a reference
+                        // hands a value back: what one caller passed describes neither.
+                        described: !param.is_variadic && !param.by_reference,
+                    })
                     .collect();
                 self.passed_shapes(hir, id, &owner, &names)
             }

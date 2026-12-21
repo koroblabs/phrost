@@ -186,7 +186,13 @@ impl Scope {
         let mut leaves_a_pass = false;
         crate::walk::visit_every_statement(hir, body, &mut |hir, id| {
             let data = hir.stmt(id);
+            // A write inside a `try` the body holds: a throw before it lands in the handler and the
+            // pass finishes without it, which the reach of the write does not count.
             leaves_a_pass = leaves_a_pass
+                || (matches!(data, StmtData::Try { .. })
+                    && maybe
+                        .iter()
+                        .any(|write| data.range().contains_inclusive(write.at)))
                 || (data.range().start() < first
                     && matches!(
                         data,

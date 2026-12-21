@@ -503,17 +503,15 @@ impl IndexView<'_> {
         {
             return true;
         }
-        if self.proven_truthy(at, hir, path) {
-            return true;
-        }
         let Some(held) = self.resolve_path(at, hir, path, budget) else {
             return false;
         };
-        match &held {
-            Held::Record(fields) => fields
-                .iter()
-                .any(|(_, value)| !matches!(value, Held::Optional(_))),
-            _ => self.declared_non_empty(hir, &held),
-        }
+        // Truthy is non-empty only for an array: a `Traversable` that passed `if (!$rows)` is an
+        // object, and an object is truthy however many elements it yields. A record built from a
+        // literal is not read off its type either -- whether it still holds something is what
+        // `proven_truthy` asks of the binding, see `declared_non_empty`.
+        (self.kind_of_held(hir, &held) == Some(phrost_model::BuiltinTy::Array)
+            && self.proven_truthy(at, hir, path))
+            || self.declared_non_empty(hir, &held)
     }
 }
