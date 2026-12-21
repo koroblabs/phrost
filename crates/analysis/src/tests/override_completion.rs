@@ -108,6 +108,45 @@ class Job extends Task
     );
 }
 
+/// A trait's method is the class's own only for the class that uses it: PHP lets a child of that one
+/// replace it and call `parent::` for the original.
+#[test]
+fn a_method_a_parent_took_from_a_trait_is_offered() {
+    check(
+        r#"
+//- /app.php
+<?php
+trait Reports
+{
+    public static function report(): string
+    {
+        return '';
+    }
+
+    final public function reported(): void {}
+}
+
+class Task
+{
+    use Reports;
+}
+
+class Job extends Task
+{
+    repo@here@
+}
+"#,
+        &[Query::completion("a trait of the parent", "here")],
+        expect![[r#"
+            a trait of the parent
+            - report [method]  override Reports  insert `public static function report(): string\n    {\n        |\n    }`
+            - Reports [trait]  Reports
+            - ... and the client must ask again
+            - accepting the first leaves `public static function report(): string\n    {\n        |\n    }`
+        "#]],
+    );
+}
+
 #[test]
 fn a_final_or_private_method_is_not_offered() {
     // `final` PHP refuses to let anyone replace. A `private` one was never inherited: a child

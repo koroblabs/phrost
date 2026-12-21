@@ -25,7 +25,7 @@ use phrost_model::{Name, RelativeTy, TextSize, Visibility};
 use phrost_sema::{ClassKind, MemberKind, MemberProvenance, MemberRow};
 use phrost_ty::{TypeId, TypeList, TypeRef, TypeTable};
 
-use crate::view::IndexView;
+use crate::{location::ClassHeader, view::IndexView};
 
 /// One method a class could declare in place of a supertype's.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -97,12 +97,12 @@ impl IndexView<'_> {
         // An interface declares signatures and no bodies, so what it could write is a different
         // shape entirely -- and an interface restating a method it already inherits is unusual
         // enough that a second stub shape would be built for almost nobody.
-        if self
+        let Some(header) = self
             .class_header(class_fqn)
-            .is_none_or(|header| header.kind == ClassKind::Interface)
-        {
+            .filter(|header| header.kind != ClassKind::Interface)
+        else {
             return Vec::new();
-        }
+        };
 
         let types = self.skeleton.types();
         let mut found = self
@@ -112,8 +112,15 @@ impl IndexView<'_> {
             .filter_map(|member| {
                 let declared_by = match &member.provenance {
                     MemberProvenance::Inherited(fqn) | MemberProvenance::Interface(fqn) => fqn,
-                    // The class writes it already, or a trait wrote it in -- and PHP treats a
-                    // trait's method as the class's own. Declaring either again is a redeclaration.
+                    // A trait a parent uses: the parent's own as PHP sees it, and overridden like
+                    // any other. Drupal's `FormBase::create()` is one.
+                    MemberProvenance::Trait(fqn)
+                        if self.is_from_a_parents_trait(&header, member.name.as_str()) =>
+                    {
+                        fqn
+                    }
+                    // The class writes it already, or a trait it uses itself wrote it in, where
+                    // there is no parent's method to call from the replacement.
                     MemberProvenance::Own | MemberProvenance::Trait(_) => return None,
                 };
                 let row = &member.row;
@@ -151,6 +158,19 @@ impl IndexView<'_> {
                 .then_with(|| left.name.as_str().cmp(right.name.as_str()))
         });
         found
+    }
+}
+
+impl IndexView<'_> {
+    /// Whether a method a trait wrote reached the class through its parent and not by its own
+    /// `use`. The member table names the trait either way.
+    fn is_from_a_parents_trait(&self, class: &ClassHeader, name: &str) -> bool {
+        let holds = |class: &Name| {
+            self.members(class.as_str())
+                .find(MemberKind::Method, name)
+                .is_some()
+        };
+        class.extends.iter().any(holds) && !class.uses.iter().any(holds)
     }
 }
 
