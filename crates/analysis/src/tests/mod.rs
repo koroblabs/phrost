@@ -8,6 +8,7 @@
 
 mod a_bool_is_not_a_failed_call;
 mod a_bool_where_one_half_is_declared;
+mod a_cache_item_a_framework_builds_as_std_class;
 mod a_call_a_magic_method_answers;
 mod a_call_names_a_parameter;
 mod a_call_through_a_value;

@@ -134,6 +134,10 @@ impl<'p> Lowerer<'_, 'p> {
         // saying takes a resolved type to tell, so both are lowered and
         // [`refined_type_ref`](phrost_hir::refined_type_ref) and the view decide.
         let found = self.doc_type_with_aliases(declaration_start, tag, aliases)?;
+        let found = match self.object_is_std_class {
+            true => self.std_class_for_object(found),
+            false => found,
+        };
         match tag {
             // What is written back is not bounded by what the hint accepts: `?int &$count` with
             // `@param-out int` hands back an int whatever it was given.

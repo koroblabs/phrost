@@ -791,6 +791,11 @@ impl FileHirBuilder {
         self.hir.class(id)
     }
 
+    /// Reads back a namespace already added, for a class-like's qualified name.
+    pub fn namespace(&self, id: NamespaceId) -> &NamespaceData {
+        self.hir.namespace(id)
+    }
+
     /// Reads back a member already added.
     pub fn member(&self, id: MemberId) -> &MemberData {
         self.hir.member(id)

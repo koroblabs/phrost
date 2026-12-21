@@ -330,6 +330,32 @@ pub(super) static NON_NULL_RETURNS: &[NonNullReturn] = &[
     // (`serializer.formats: [json, xml]` is a sequence). That is a feature, not a null to remove.
 ];
 
+/// The cache and queue items core builds as a `stdClass` and documents as `object` -- see
+/// [`crate::rule::StdClassItem`]. A queue's item is handed back to the queue too, so the methods
+/// taking one are here beside the one making it.
+pub(super) static STD_CLASS_ITEMS: &[crate::rule::StdClassItem] = &[
+    crate::rule::StdClassItem {
+        class: "Drupal\\Core\\Cache\\CacheBackendInterface",
+        method: "get",
+    },
+    crate::rule::StdClassItem {
+        class: "Drupal\\Core\\Queue\\QueueInterface",
+        method: "claimItem",
+    },
+    crate::rule::StdClassItem {
+        class: "Drupal\\Core\\Queue\\QueueInterface",
+        method: "deleteItem",
+    },
+    crate::rule::StdClassItem {
+        class: "Drupal\\Core\\Queue\\QueueInterface",
+        method: "releaseItem",
+    },
+    crate::rule::StdClassItem {
+        class: "Drupal\\Core\\Queue\\DelayableQueueInterface",
+        method: "delayItem",
+    },
+];
+
 #[cfg(test)]
 mod tests {
     use phrost_testkit::MaterializedFixture;

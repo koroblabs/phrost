@@ -106,6 +106,9 @@ impl<'p> Lowerer<'_, 'p> {
             Some(&method.modifiers),
             method.function.span(),
         );
+        // Around the signature only: a closure in the body has a docblock of its own.
+        let std_class = self.writes_std_class_items(class, name.as_str());
+        let outer_std_class = std::mem::replace(&mut self.object_is_std_class, std_class);
         let params = self.params_with_aliases(&method.parameter_list, start, aliases);
         let declares_only = match &method.body {
             MethodBody::Concrete(block) => block.statements.is_empty(),
@@ -119,6 +122,7 @@ impl<'p> Lowerer<'_, 'p> {
         let doc_type_ref =
             self.doc_type_beside_with_aliases(type_ref, start, DocTag::Return, aliases);
         let doc_type_ref = self.without_the_null_if(excused, doc_type_ref);
+        self.object_is_std_class = outer_std_class;
         let throws = self.doc_throws(start);
         let contract = self.contract_beside(start, params, &method.parameter_list);
         let deprecated = self.is_deprecated(&method.attribute_lists, start);
@@ -1074,3 +1078,60 @@ pub(crate) const NO_DISCARD: &str = "NoDiscard";
 
 /// PHP 8.4's attribute for a declaration that still works and should not be reached for.
 pub(crate) const DEPRECATED: &str = "Deprecated";
+
+impl Lowerer<'_, '_> {
+    /// Whether a framework says `method` on `class` writes `object` for a `\stdClass` -- see
+    /// `KeyedAttributes::reading_std_class_items`. The qualified name is built only when some
+    /// framework named a method at all, which no project without one pays for.
+    fn writes_std_class_items(&self, class: phrost_hir::ClassId, method: &str) -> bool {
+        if !self.keyed_attributes.has_std_class_items() {
+            return false;
+        }
+        let data = self.builder.class(class);
+        let namespace = data
+            .namespace
+            .and_then(|id| self.builder.namespace(id).name.clone());
+        let fqn = match namespace {
+            Some(namespace) => format!("{namespace}\\{}", data.name),
+            None => data.name.to_string(),
+        };
+        self.keyed_attributes.reads_std_class_items(&fqn, method)
+    }
+
+    /// `written` with every `object` in it -- alone, in a union, or nullable -- read as `\stdClass`.
+    pub(crate) fn std_class_for_object(
+        &mut self,
+        written: phrost_hir::TypeRefId,
+    ) -> phrost_hir::TypeRefId {
+        use phrost_hir::TypeRefData;
+        match self.builder.type_ref(written).clone() {
+            TypeRefData::Builtin(phrost_model::BuiltinTy::Object) => {
+                let path = self.interner.name("stdClass");
+                let range = phrost_model::TextRange::empty(phrost_model::TextSize::from(0));
+                let name = self.add_name_ref(phrost_hir::NameRefData {
+                    path,
+                    anchor: phrost_hir::NameAnchor::FullyQualified,
+                    kind: phrost_hir::ImportKind::ClassLike,
+                    range,
+                    in_docblock: true,
+                    cross_reference: false,
+                });
+                self.builder.add_type_ref(TypeRefData::Named(name))
+            }
+            TypeRefData::Nullable(inner) => {
+                let inner = self.std_class_for_object(inner);
+                self.builder.add_type_ref(TypeRefData::Nullable(inner))
+            }
+            TypeRefData::Union(parts) => {
+                let operands = self.builder.type_ref_list(parts).to_vec();
+                let operands = operands
+                    .into_iter()
+                    .map(|operand| self.std_class_for_object(operand))
+                    .collect::<Vec<_>>();
+                let parts = self.builder.alloc_type_ref_list(&operands);
+                self.builder.add_type_ref(TypeRefData::Union(parts))
+            }
+            _ => written,
+        }
+    }
+}

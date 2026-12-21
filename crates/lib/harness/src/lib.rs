@@ -162,6 +162,16 @@ impl World {
         self.skeleton.set_keyed_attributes(keyed);
     }
 
+    /// Methods whose docblock writes `object` for a `\stdClass`, as a framework states them.
+    pub fn set_std_class_items(&mut self, methods: &[(&str, &str)]) {
+        let keyed = self
+            .skeleton
+            .keyed_attributes()
+            .clone()
+            .reading_std_class_items(methods.iter().copied());
+        self.skeleton.set_keyed_attributes(keyed);
+    }
+
     pub fn set_keyed_attributes(&mut self, attributes: &[&str], entering: &[&str]) {
         self.skeleton.set_keyed_attributes(
             phrost_index::KeyedAttributes::of(attributes.iter().copied())

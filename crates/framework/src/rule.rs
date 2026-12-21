@@ -273,6 +273,24 @@ pub struct InitializingMethod {
     pub method: &'static str,
 }
 
+/// A method whose docblock writes `object` for a value that is always a `\stdClass`.
+///
+/// Drupal's cache and queue items: `CacheBackendInterface::get()` is `@return object|false` and
+/// `QueueInterface::claimItem()` `@return bool|object`, and every backend core ships builds the
+/// item as a `stdClass` -- `fetchObject()` or an `(object)` cast -- whose properties the docblock
+/// lists in prose. Read as written, every `$cache->data` reaches a member on `object`, which names
+/// no class. Every `object` the method's own docblock writes, in its return and its parameters
+/// (`releaseItem(bool|object $item)` takes back what `claimItem()` gave), is read as `\stdClass`:
+/// a class of `object`, so the reading can only narrow what was declared, and one whose properties
+/// are whatever the code put there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StdClassItem {
+    /// The class or interface declaring the method. Only that declaration is read this way; an
+    /// implementation inheriting its docblock inherits the reading with it.
+    pub class: &'static str,
+    pub method: &'static str,
+}
+
 /// A method whose first argument names the class it returns.
 ///
 /// `\Drupal::service('application.manager')` is declared `object`, and the id is the only thing in

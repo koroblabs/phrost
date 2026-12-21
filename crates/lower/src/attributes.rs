@@ -61,6 +61,10 @@ pub struct KeyedAttributes {
     /// are on -- an ORM column. A list of its own rather than [`Self::names`], which also gates
     /// reading docblock annotations by a substring scan: `Id` is in nearly every docblock.
     filling: Vec<Box<str>>,
+    /// Methods, as `class::method` lowercased with no leading `\`, whose docblock writes `object`
+    /// for what is always a `\stdClass`. Not an attribute either; in this set because it is a
+    /// reading of a declaration lowering does on a word from above.
+    std_class_items: Vec<Box<str>>,
 }
 
 impl KeyedAttributes {
@@ -99,6 +103,41 @@ impl KeyedAttributes {
             }
         }
         self
+    }
+
+    /// The same set, also reading every `object` the docblocks of these methods write as a
+    /// `\stdClass`. Each is a class or interface and a method.
+    pub fn reading_std_class_items<'n>(
+        mut self,
+        methods: impl IntoIterator<Item = (&'n str, &'n str)>,
+    ) -> Self {
+        for (class, method) in methods {
+            let key = Self::method_key(class, method);
+            if !self.std_class_items.contains(&key) {
+                self.std_class_items.push(key);
+            }
+        }
+        self
+    }
+
+    /// Whether any method is read so at all.
+    pub(crate) fn has_std_class_items(&self) -> bool {
+        !self.std_class_items.is_empty()
+    }
+
+    /// Whether `method` on the class named `class` writes `object` for a `\stdClass` -- see
+    /// [`Self::reading_std_class_items`].
+    pub(crate) fn reads_std_class_items(&self, class: &str, method: &str) -> bool {
+        !self.std_class_items.is_empty()
+            && self
+                .std_class_items
+                .contains(&Self::method_key(class, method))
+    }
+
+    fn method_key(class: &str, method: &str) -> Box<str> {
+        format!("{}::{}", class.trim_start_matches('\\'), method)
+            .to_ascii_lowercase()
+            .into_boxed_str()
     }
 
     /// The same set, also keeping the array default of the properties named here.

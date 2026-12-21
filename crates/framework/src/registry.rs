@@ -501,6 +501,12 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Methods whose docblock writes `object` for what is always a `\stdClass` -- see
+    /// [`crate::rule::StdClassItem`].
+    fn std_class_items(&self) -> &'static [crate::rule::StdClassItem] {
+        &[]
+    }
+
     /// Calls whose string argument names a key a sibling method writes into an array it builds.
     ///
     /// See [`crate::rule::BuiltKey`].
@@ -769,6 +775,9 @@ mod tests {
             }
             for contract in provider.argument_class_returns() {
                 named.push(("argument class return", contract.class, contract.method));
+            }
+            for item in provider.std_class_items() {
+                named.push(("std class item", item.class, item.method));
             }
             for invoked in provider.invoked_callbacks() {
                 named.push(("invoked callback", invoked.class, invoked.method));

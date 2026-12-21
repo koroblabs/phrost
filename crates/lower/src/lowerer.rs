@@ -99,6 +99,10 @@ pub(crate) struct Lowerer<'a, 'p> {
     /// Set when [`Self::doc_type_beside`] put back a `null` the docblock left out; read and cleared
     /// by a parameter, which records it.
     pub(crate) restored_null: bool,
+    /// Whether the method being lowered is one a framework says writes `object` for a `\stdClass`,
+    /// so its docblock types read it so. Set around a method's signature only -- see
+    /// `KeyedAttributes::reading_std_class_items`.
+    pub(crate) object_is_std_class: bool,
 }
 
 impl<'a, 'p> Lowerer<'a, 'p> {
@@ -142,6 +146,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             class_aliases: std::rc::Rc::default(),
             documents: crate::docblock::parsed::Documents::default(),
             restored_null: false,
+            object_is_std_class: false,
         }
     }
 

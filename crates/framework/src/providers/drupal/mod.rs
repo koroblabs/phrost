@@ -336,6 +336,10 @@ impl FrameworkProvider for Drupal {
     fn initializing_methods(&self) -> &'static [crate::rule::InitializingMethod] {
         forms::INITIALIZING_METHODS
     }
+
+    fn std_class_items(&self) -> &'static [crate::rule::StdClassItem] {
+        services::STD_CLASS_ITEMS
+    }
 }
 
 /// One Drupal site, read once.
