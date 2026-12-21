@@ -752,10 +752,17 @@ impl Renderer<'_> {
     /// of bug where lowering forgets an anchor and the def-map then resolves against imports it
     /// should have skipped.
     fn name_ref(&self, id: NameRefId) -> String {
+        let NameRefData { path, anchor, .. } = self.hir.name_ref(id);
+        // A class `new class { ... }` declares has a name lowering made up, which nobody can write:
+        // a helper handing one back is read as that class, and the text says what a person would
+        // have to write for it, `object` -- the same rule as `TypeTable::render`, since an action
+        // may write either into a file.
+        if crate::is_anonymous_class_name(path.as_str()) {
+            return "object".to_owned();
+        }
         if let Some(spell) = self.names {
             return spell(id);
         }
-        let NameRefData { path, anchor, .. } = self.hir.name_ref(id);
         if self.spelling == Spelling::Reader {
             // The anchor goes with the namespace it anchors. `\\` and `namespace\\` say where to
             // start looking for a name that is no longer being shown.

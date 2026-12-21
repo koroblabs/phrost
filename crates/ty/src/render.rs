@@ -173,6 +173,12 @@ impl TypeTable {
                 Some(class) => out.push_str(&class),
                 None => out.push_str(relative.as_str()),
             },
+            // A class `new class { ... }` declares, under the name lowering made up for it. Nobody
+            // can write that name, and a rendering may be written into a file by an action, so it
+            // reads as what a person would write: `object`. Members still resolve on the class.
+            TypeRef::Named(fqn) if phrost_model::is_anonymous_class_name(fqn.as_str()) => {
+                out.push_str("object");
+            }
             TypeRef::Named(fqn) => {
                 if how.qualified {
                     let _ = write!(out, "\\{fqn}");

@@ -422,6 +422,41 @@ impl<'p> Lowerer<'_, 'p> {
         }
     }
 
+    /// The name lowering gives the class a `new class { ... }` declares: the prefix, the offset of
+    /// its `class` keyword and the file's mark, so it is unique and the same on every lowering.
+    pub(crate) fn anonymous_class_name(
+        &self,
+        anonymous: &mago_syntax::cst::AnonymousClass<'p>,
+    ) -> String {
+        let keyword = self.within_the_text(anonymous.class.span());
+        format!(
+            "{}{}@{:08x}",
+            phrost_hir::ANONYMOUS_CLASS_PREFIX,
+            u32::from(keyword.start()),
+            self.file_mark()
+        )
+    }
+
+    /// The class a `new class { ... }` produces, named by the same synthesised name its declaration
+    /// claimed. Relative to the file's namespace, which is where the claim was made, so the ordinary
+    /// resolution finds it with no special case of its own.
+    pub(crate) fn anonymous_class_ref(
+        &mut self,
+        anonymous: &mago_syntax::cst::AnonymousClass<'p>,
+    ) -> phrost_hir::NameRefId {
+        let keyword = self.within_the_text(anonymous.class.span());
+        let name = self.anonymous_class_name(anonymous);
+        let path = self.interner.name(&name);
+        self.add_name_ref(phrost_hir::NameRefData {
+            path,
+            anchor: phrost_hir::NameAnchor::Relative,
+            kind: phrost_hir::ImportKind::ClassLike,
+            range: keyword,
+            in_docblock: false,
+            cross_reference: false,
+        })
+    }
+
     /// `new class extends Base implements Contract { ... }`.
     ///
     /// Lowered as the class it is. Before this it fell into the generic walk, which -- correctly,
@@ -452,12 +487,7 @@ impl<'p> Lowerer<'_, 'p> {
     ) -> ExprData {
         let keyword = self.within_the_text(anonymous.class.span());
         self.attribute_names(&anonymous.attribute_lists);
-        let name = format!(
-            "{}{}@{:08x}",
-            phrost_hir::ANONYMOUS_CLASS_PREFIX,
-            u32::from(keyword.start()),
-            self.file_mark()
-        );
+        let name = self.anonymous_class_name(anonymous);
         self.class_like(crate::lowerer::ClassLikeParts {
             is_anonymous: true,
             kind: phrost_hir::ClassKind::Class,
@@ -480,19 +510,7 @@ impl<'p> Lowerer<'_, 'p> {
             body_range: self.within_the_text(anonymous.left_brace.join(anonymous.right_brace)),
         });
 
-        // The class the expression produces, named by the same synthesised name the declaration
-        // claimed. Relative to the file's namespace, which is where the claim was made, so the
-        // ordinary resolution finds it with no special case of its own.
-        let path = self.interner.name(&name);
-        let class =
-            phrost_hir::body::ClassTarget::Named(self.add_name_ref(phrost_hir::NameRefData {
-                path,
-                anchor: phrost_hir::NameAnchor::Relative,
-                kind: phrost_hir::ImportKind::ClassLike,
-                range: keyword,
-                in_docblock: false,
-                cross_reference: false,
-            }));
+        let class = phrost_hir::body::ClassTarget::Named(self.anonymous_class_ref(anonymous));
 
         // The constructor arguments are written outside the body and are values like any other.
         ExprData::New {

@@ -1539,40 +1539,7 @@ pub enum TraitAdaptationKind {
     },
 }
 
-/// The prefix lowering gives the class an anonymous `new class { ... }` declares.
-///
-/// One constant rather than a spelling in each reader: the name is synthesised, and every layer
-/// that has to tell a written name from a synthesised one asks here.
-pub const ANONYMOUS_CLASS_PREFIX: &str = "class@anonymous#";
-
-/// Whether a name is one lowering synthesised for an anonymous class.
-///
-/// Compared against the short name as well as the qualified one, because the class is claimed in
-/// whatever namespace it was written in and both spellings reach readers.
-///
-/// Without the prefix's trailing `#`, so that a name already run through [`display_class_name`]
-/// still answers yes: an outline hands a reader `class@anonymous` and a caller asking this of what
-/// the outline gave it was told no. `@` is not a character PHP allows in an identifier, so nothing
-/// a project declares can be mistaken for one.
-pub fn is_anonymous_class_name(path: &str) -> bool {
-    let synthesised = ANONYMOUS_CLASS_PREFIX.trim_end_matches('#');
-    path.rsplit('\\')
-        .next()
-        .is_some_and(|short| short.starts_with(synthesised))
-}
-
-/// The name of an anonymous class as a person should read it.
-///
-/// The synthesised name carries the offset its `class` keyword sits at, which is what makes it
-/// unique and deterministic -- and which means nothing to a reader. PHP's own errors say
-/// `class@anonymous`, so reports and hovers do too; the offset stays in the index, where telling
-/// two of them apart is the whole point.
-pub fn display_class_name(path: &str) -> &str {
-    match path.rfind(ANONYMOUS_CLASS_PREFIX) {
-        Some(at) => &path[..at + ANONYMOUS_CLASS_PREFIX.len() - 1],
-        None => path,
-    }
-}
+pub use phrost_model::{ANONYMOUS_CLASS_PREFIX, display_class_name, is_anonymous_class_name};
 
 /// What kind of literal a declaration's default is: `= 30`, `= 'ten'`, `= []`.
 ///

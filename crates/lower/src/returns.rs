@@ -105,6 +105,13 @@ impl<'p> Lowerer<'_, 'p> {
                 }
                 _ => None,
             },
+            // `return new class(...) implements Guard { ... };` -- a test double written without a
+            // library, handed back by a helper. Its own class, which is the only type that knows the
+            // members it declares: the interface it implements does not, and a helper declared
+            // `object` said nothing at all.
+            Expression::AnonymousClass(anonymous) => {
+                Some(TypeRefData::Named(self.anonymous_class_ref(anonymous)))
+            }
             // `return $this;`, which is every fluent setter in the language.
             Expression::Variable(mago_syntax::cst::Variable::Direct(variable))
                 if variable.name == b"$this" =>

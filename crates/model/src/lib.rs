@@ -51,7 +51,10 @@ pub use text_size::{TextRange, TextSize};
 
 pub use self::{
     file::{FileId, SourceOrigin},
-    fqn::{namespace_of, short_name},
+    fqn::{
+        ANONYMOUS_CLASS_PREFIX, display_class_name, is_anonymous_class_name, namespace_of,
+        short_name,
+    },
     line_index::{LineCol, LineIndex},
     matching::{letters_of, match_score, matches_loosely, starts_with_ignoring_case},
     php_type::{
