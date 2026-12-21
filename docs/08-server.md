@@ -1886,3 +1886,18 @@ Found while testing it: neither this nor `Say what the returned array holds` rea
 opener's line (`/** @param array $rows */`), so every negative test written that way was empty for
 the wrong reason -- the tag reader saw `/**` where it looked for `*`. The one-line block is now
 read, and a shape replacing a tag there is not broken over lines, which it has no margin for.
+
+## `phrost.toml` was watched by a glob Zed roots nowhere
+
+The server asked to watch the project's settings with the string glob `phrost.toml`, and every
+in-process test passed, because the harness matches a glob itself. Zed does not: it ties a string
+glob to a worktree only through an absolute prefix that is inside it, or through a pattern with no
+literal prefix at all (`**/*.php`). A bare file name is neither, so the watch went to a relative
+path and Zed never reported a change. The person editing the file saw the server read it once, at
+startup -- whose `phrost checked N files` line looks exactly like a reaction to the edit -- and then
+nothing, edit after edit. Driving the release binary over stdio with the change sent by hand
+answered every time, which is what placed the fault in the registration rather than the handler. The
+file is now watched by a `RelativePattern` rooted at the project where the client can root a watch,
+and by its absolute path where it cannot; never by `**/phrost.toml`, since a nested one is read by
+nothing. The general form: **a glob is the client's to interpret**, so a registration test that
+checks the string the server sent checks nothing about whether a client will match it.

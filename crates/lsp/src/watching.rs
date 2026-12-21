@@ -46,9 +46,13 @@ impl Backend {
             return;
         }
 
-        let (globs, records) = {
+        let (globs, records, settings) = {
             let workspace = self.workspace.read().await;
-            (workspace.watch_globs(), workspace.composer_records())
+            (
+                workspace.watch_globs(),
+                workspace.composer_records(),
+                workspace.settings_file(),
+            )
         };
         let mut watchers = globs
             .into_iter()
@@ -68,6 +72,26 @@ impl Backend {
                 pattern: (*record).to_owned(),
             }),
             None => GlobPattern::String(format!("**/composer/{record}")),
+        }));
+        // Rooted at the directory it is in where the client can root a watch, and by its whole path
+        // where it cannot -- an absolute path is a glob every client roots, which a bare name is not.
+        watchers.extend(settings.and_then(|file| {
+            let directory = file.parent()?;
+            let name = file.file_name()?.to_str()?.to_owned();
+            Some(
+                match self
+                    .supports_rooted_watch
+                    .load(Ordering::Relaxed)
+                    .then(|| Uri::from_file_path(directory))
+                    .flatten()
+                {
+                    Some(base) => GlobPattern::Relative(RelativePattern {
+                        base_uri: OneOf::Right(base),
+                        pattern: name,
+                    }),
+                    None => GlobPattern::String(file.to_str()?.to_owned()),
+                },
+            )
         }));
         let watchers = watchers
             .into_iter()

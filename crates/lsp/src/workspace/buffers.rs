@@ -332,10 +332,23 @@ impl Workspace {
                 .iter()
                 .map(|extension| format!("**/*.{extension}")),
         );
-        // Not `**/`, unlike composer's: a nested `composer.json` really does decide where code lives,
-        // and a nested `phrost.toml` is read by nothing.
-        globs.push(phrost_project::CONFIG_FILE.to_owned());
+        // Not the project's own `phrost.toml`, which is no glob at all: see `settings_file`.
         globs
+    }
+
+    /// The one `phrost.toml` that is read, for the client to watch where it is.
+    ///
+    /// Not a glob. A bare `phrost.toml` was sent as one, and Zed roots a string glob at a worktree
+    /// only through an absolute prefix or a leading `**/` -- so it watched nothing, and a person
+    /// editing the file saw the server read it at startup and never again. Not `**/phrost.toml`
+    /// either: a nested one is somebody else's file and is read by nothing.
+    pub fn settings_file(&self) -> Option<PathBuf> {
+        Some(
+            self.layout
+                .as_ref()?
+                .root()
+                .join(phrost_project::CONFIG_FILE),
+        )
     }
 
     /// Forgets the indexed project, keeping open buffers.

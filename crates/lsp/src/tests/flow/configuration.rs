@@ -265,3 +265,30 @@ async fn a_framework_that_names_nothing_is_reported() {
         "and the known ids beside it; log was:\n{said}"
     );
 }
+
+/// The file changed again after the first change was read: each change is read, not only the
+/// first. A person tuning a project's rules edits the file over and over, and a server that read
+/// one edit and then went quiet looks exactly like a rule that does nothing.
+#[tokio::test]
+async fn every_change_to_the_file_is_read_not_only_the_first() {
+    let mut server = Fixture::started_with_settings(UNDOCUMENTED, json!(null)).await;
+    server.open("src/Repo.php").await;
+
+    for on in ["[\"doc-missing-tags\"]", "[]", "[\"doc-missing-tags\"]"] {
+        let passes = server.watch_passes();
+        server
+            .write_and_notify(&format!("\n//- /phrost.toml\n[lint]\non = {on}\n"))
+            .await;
+        server.pass_ends(passes).await;
+    }
+
+    expect![[r#"
+        [
+            "Repo.php: none",
+            "Repo.php:12: doc-missing-tags $strict has no @param",
+            "Repo.php: none",
+            "Repo.php:12: doc-missing-tags $strict has no @param",
+        ]
+    "#]]
+    .assert_debug_eq(&server.diagnostics_published());
+}

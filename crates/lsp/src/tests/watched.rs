@@ -219,9 +219,16 @@ async fn the_client_is_asked_to_watch_what_the_project_indexes() {
     // switching a rule off sees nothing change, which is indistinguishable from the rule being
     // broken. Root-anchored, unlike composer's: a nested `composer.json` really does decide where
     // code lives, and a nested `phrost.toml` is read by nothing.
+    //
+    // And rooted, not a bare `phrost.toml`: Zed roots a string glob only through an absolute
+    // prefix or a leading `**/`, so the bare name watched nothing there.
     assert!(
-        globs.contains(&"phrost.toml".to_owned()),
+        globs.contains(&"|phrost.toml".to_owned()),
         "the project's own settings have to be watched: {globs:?}"
+    );
+    assert!(
+        !globs.contains(&"phrost.toml".to_owned()),
+        "a bare name is a glob Zed roots nowhere: {globs:?}"
     );
     assert!(
         !globs.contains(&"**/phrost.toml".to_owned()),
@@ -252,6 +259,14 @@ async fn a_client_that_cannot_root_a_watch_is_sent_a_glob() {
         )
         .await;
     server.initialized().await;
+
+    // The settings file by its whole path, which every client roots.
+    let settings = root.join("phrost.toml").display().to_string();
+    assert!(
+        server.watcher_globs().contains(&settings),
+        "{:?}",
+        server.watcher_globs()
+    );
 
     let composer = server
         .watcher_globs()
