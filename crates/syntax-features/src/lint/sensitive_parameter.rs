@@ -49,7 +49,7 @@ fn a_service_named_for_what_it_replaces_is_not_reported() {
 /// Every spelling of a type that holds an object or nothing.
 #[test]
 fn a_type_that_admits_only_objects_is_not_reported() {
-    let source = "<?php\n\nfunction a(?Token $token): void {}\nfunction b(Token|null $secret): void {}\nfunction c(Token|false $password): void {}\nfunction d(Token&Countable $token): void {}\nfunction e((Token&Countable)|null $token): void {}\nfunction f(object $token): void {}\nfunction g(self|Token|null $token): void {}\n";
+    let source = "<?php\n\nfunction a(?Token $token): void {}\nfunction b(Token|null $secret): void {}\nfunction c(Token|false $password): void {}\nfunction d(Token&Countable $token): void {}\nfunction e((Token&Countable)|null $token): void {}\nfunction f(object $token): void {}\nfunction g(self|Token|null $token): void {}\nfunction h(Token|null|false $token): void {}\nfunction i((Token&Countable)|false|null $token): void {}\n";
 
     expect![[r#"
         no findings

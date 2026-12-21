@@ -55,29 +55,35 @@ impl ObjectParameter {
     /// Every arm named, so that a hint mago adds later is a compile error here rather than an
     /// answer nobody chose.
     fn admits_only_objects(hint: &Hint<'_>) -> bool {
+        Self::holds(hint) == Holds::Objects
+    }
+
+    /// What a hint lets a trace print, decided over the whole type rather than per operand: mago
+    /// builds a union to the right, so `Token|null|false` is `Token|(null|false)`, and an operand
+    /// can itself be a union of nothing but `null` and `false`.
+    fn holds(hint: &Hint<'_>) -> Holds {
         match hint {
             Hint::Identifier(_)
             | Hint::Object(_)
             | Hint::Static(_)
             | Hint::Self_(_)
-            | Hint::Parent(_) => true,
+            | Hint::Parent(_) => Holds::Objects,
             // `?Token` and `Token|null` print `NULL` when they hold nothing, which is no secret.
-            Hint::Nullable(nullable) => Self::admits_only_objects(nullable.hint),
-            Hint::Parenthesized(parenthesized) => Self::admits_only_objects(parenthesized.hint),
-            Hint::Union(union) => {
-                Self::admits_only_objects_or_nothing(union.left)
-                    && Self::admits_only_objects_or_nothing(union.right)
-                    && (Self::admits_only_objects(union.left)
-                        || Self::admits_only_objects(union.right))
-            }
+            Hint::Null(_) | Hint::False(_) => Holds::Nothing,
+            Hint::Nullable(nullable) => Self::holds(nullable.hint),
+            Hint::Parenthesized(parenthesized) => Self::holds(parenthesized.hint),
+            Hint::Union(union) => Self::holds(union.left).or(Self::holds(union.right)),
             // An intersection is of classes and interfaces, and each operand says so.
             Hint::Intersection(intersection) => {
-                Self::admits_only_objects(intersection.left)
-                    && Self::admits_only_objects(intersection.right)
+                if Self::holds(intersection.left) == Holds::Objects
+                    && Self::holds(intersection.right) == Holds::Objects
+                {
+                    Holds::Objects
+                } else {
+                    Holds::Values
+                }
             }
-            Hint::Null(_)
-            | Hint::True(_)
-            | Hint::False(_)
+            Hint::True(_)
             | Hint::Array(_)
             | Hint::Callable(_)
             | Hint::Void(_)
@@ -87,12 +93,29 @@ impl ObjectParameter {
             | Hint::Integer(_)
             | Hint::String(_)
             | Hint::Mixed(_)
-            | Hint::Iterable(_) => false,
+            | Hint::Iterable(_) => Holds::Values,
         }
     }
+}
 
-    /// An object, or one of the values that say there is none: `null` and `false`.
-    fn admits_only_objects_or_nothing(hint: &Hint<'_>) -> bool {
-        matches!(hint, Hint::Null(_) | Hint::False(_)) || Self::admits_only_objects(hint)
+/// What a parameter's type lets a stack trace print.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// Only `null` or `false`: no value at all.
+    Nothing,
+    /// An object, printed as its class -- or nothing.
+    Objects,
+    /// Something a trace prints as it is, or that a reporter serialises whole.
+    Values,
+}
+
+impl Holds {
+    /// Both operands of a union: a value anywhere is a value, and otherwise an object anywhere.
+    fn or(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Values, _) | (_, Self::Values) => Self::Values,
+            (Self::Objects, _) | (_, Self::Objects) => Self::Objects,
+            (Self::Nothing, Self::Nothing) => Self::Nothing,
+        }
     }
 }
