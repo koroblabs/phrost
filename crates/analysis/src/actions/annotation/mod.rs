@@ -21,7 +21,7 @@ mod doctrine;
 use std::ops::Range;
 
 use phrost_model::TextSize;
-use phrost_view::ImportKind;
+use phrost_view::{ImportEdit, ImportKind};
 
 use self::doctrine::Annotation;
 use super::{ActionKind, ActionSubject, CodeAction, Offer, SubjectSites, TextEdit};
@@ -91,23 +91,13 @@ impl Offer for AnnotationAsAttribute {
 
 /// The `use` lines the attribute's own text now needs, as one edit per insertion point.
 ///
-/// One edit and not one per class: every class-like import in a file anchors to the end of the same
-/// `use` block, so two of them would be two edits at one position -- which the protocol leaves in no
-/// defined order, and which a client is entitled to reject as overlapping.
 fn imports_for(sites: &SubjectSites<'_, '_>, at: TextSize, classes: &[String]) -> Vec<TextEdit> {
-    let mut lines: Vec<(TextSize, String)> = Vec::new();
-    for class in classes {
-        let Some(edit) = sites.view().import_for(at, class, ImportKind::ClassLike) else {
-            continue;
-        };
-        match lines.iter_mut().find(|(anchor, _)| *anchor == edit.at) {
-            Some((_, held)) => held.push_str(&edit.text),
-            None => lines.push((edit.at, edit.text)),
-        }
-    }
-    lines
+    let needed = classes
+        .iter()
+        .filter_map(|class| sites.view().import_for(at, class, ImportKind::ClassLike));
+    ImportEdit::joined(needed)
         .into_iter()
-        .map(|(at, text)| TextEdit::insert(at, text))
+        .map(|edit| TextEdit::insert(edit.at, edit.text))
         .collect()
 }
 

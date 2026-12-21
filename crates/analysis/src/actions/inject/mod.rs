@@ -15,9 +15,9 @@
 mod definition;
 mod listed;
 
-use phrost_model::{TextRange, TextSize, short_name};
+use phrost_model::{TextSize, short_name};
 use phrost_view::{
-    ImportKind, IndexView, MemberAccess, NameAnchor,
+    ImportEdit, ImportKind, IndexView, MemberAccess, NameAnchor,
     built_class::{BuiltClass, DeclaredConstructor, HandedBy},
     services::Service,
 };
@@ -201,7 +201,8 @@ struct Writing<'a, 'v> {
     property: &'a str,
     /// The service's type, fully qualified, for a docblock.
     handed_as: &'a str,
-    imports: Vec<(TextSize, String, String)>,
+    /// Each import with the class it is of.
+    imports: Vec<(String, ImportEdit)>,
     edits: Vec<TextEdit>,
 }
 
@@ -213,21 +214,21 @@ impl Writing<'_, '_> {
             .view
             .resolve_name(self.at, short, NameAnchor::Relative, ImportKind::ClassLike)
             .is_some_and(|found| found.fqn.as_str().eq_ignore_ascii_case(fqn));
-        if means || self.imports.iter().any(|(_, path, _)| path == fqn) {
+        if means || self.imports.iter().any(|(path, _)| path == fqn) {
             return short.to_owned();
         }
         // Two classes of one short name cannot both have it.
         let taken = self
             .imports
             .iter()
-            .any(|(_, path, _)| short_name(path).eq_ignore_ascii_case(short));
+            .any(|(path, _)| short_name(path).eq_ignore_ascii_case(short));
         match self
             .view
             .import_for(self.at, fqn, ImportKind::ClassLike)
             .filter(|_| !taken)
         {
             Some(import) => {
-                self.imports.push((import.at, fqn.to_owned(), import.text));
+                self.imports.push((fqn.to_owned(), import));
                 short.to_owned()
             }
             None => format!("\\{fqn}"),
@@ -399,17 +400,14 @@ impl Writing<'_, '_> {
         }
     }
 
-    /// The edits, with every import in one: two insertions at one place have no order.
+    /// The edits, with the imports among them.
     fn finished(mut self) -> Vec<TextEdit> {
-        if let Some(&(at, ..)) = self.imports.first() {
-            let lines: String = self
-                .imports
-                .iter()
-                .map(|(.., line)| line.as_str())
-                .collect();
-            self.edits
-                .push(TextEdit::replace(TextRange::empty(at), lines));
-        }
+        let imports = self.imports.into_iter().map(|(_, import)| import);
+        self.edits.extend(
+            ImportEdit::joined(imports)
+                .into_iter()
+                .map(|import| TextEdit::insert(import.at, import.text)),
+        );
         self.edits
     }
 }

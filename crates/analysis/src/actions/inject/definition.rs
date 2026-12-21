@@ -2,8 +2,8 @@
 //!
 //! YAML read a line at a time, as every reader of a container's configuration here does: what is
 //! needed is one definition's keys and the list under one of them. Written in the two forms a list
-//! has -- `['@a', '@b']` on the key's own line and a `- '@a'` per line under it -- and refused for
-//! any other, and for a list whose length is not the constructor's: a definition that has already
+//! has -- `['@a', '@b']`, on the key's own line or below it and over as many as it takes, and a
+//! `- '@a'` per line -- and refused for any other, and for a list whose length is not the constructor's: a definition that has already
 //! come apart from its class is not one to append to.
 
 use std::{path::Path, sync::Arc};
@@ -100,6 +100,15 @@ impl<'t> Line<'t> {
     }
 }
 
+/// A list of arguments as it is written, and how the next one joins it.
+struct Listed<'t> {
+    items: Vec<&'t str>,
+    /// Where the next one goes, and what stands before and behind it there.
+    after: usize,
+    before: String,
+    behind: &'static str,
+}
+
 /// One service's definition.
 struct Definition<'t> {
     text: &'t str,
@@ -193,21 +202,29 @@ impl<'t> Definition<'t> {
                 ),
             )));
         };
-        let (listed, after, written) = match value.is_empty() {
-            true => self.block(line)?,
-            false => self.flow(line, value)?,
+        let opens = match value.is_empty() {
+            true => self.lines[line + 1..self.body.end]
+                .iter()
+                .find(|line| !line.says_nothing())
+                .filter(|line| line.content.starts_with('['))
+                .map(|line| line.start + line.indent),
+            false => Some(self.lines[line].end() - value.len()),
         };
-        if listed.len() != takes {
+        let list = match opens {
+            Some(opens) => self.flow(opens)?,
+            None => self.block(line)?,
+        };
+        if list.items.len() != takes {
             return None;
         }
         // Quoted the way the ones beside it are.
-        let quote = match listed.last() {
+        let quote = match list.items.last() {
             Some(last) if last.starts_with('"') => '"',
             _ => '\'',
         };
         Some(Some(TextEdit::insert(
-            at(after)?,
-            format!("{written}{quote}{reference}{quote}"),
+            at(list.after)?,
+            format!("{}{quote}{reference}{quote}{}", list.before, list.behind),
         )))
     }
 
@@ -224,48 +241,84 @@ impl<'t> Definition<'t> {
             })
     }
 
-    /// The items of `['@a', '@b']`, where the next one goes, and what separates it from the last.
-    fn flow(&self, line: usize, value: &'t str) -> Option<(Vec<&'t str>, usize, String)> {
-        let inside = value.strip_prefix('[')?.strip_suffix(']')?;
-        let closes = self.lines[line].end() - 1;
-        let mut items = Vec::new();
-        let (mut depth, mut quoted, mut from) = (0_usize, None, 0);
-        for (at, ch) in inside.char_indices() {
+    /// The list whose bracket is at `opens`: `['@a', '@b']`, or an item to a line.
+    fn flow(&self, opens: usize) -> Option<Listed<'t>> {
+        let ends = self
+            .lines
+            .get(self.body.end)
+            .map_or(self.text.len(), |line| line.start);
+        let written = self.text.get(opens..ends)?.strip_prefix('[')?;
+        let begins = opens + 1;
+        // Where each item starts and ends, counted from the bracket.
+        let mut items: Vec<(usize, usize)> = Vec::new();
+        let (mut depth, mut quoted, mut from, mut closes) = (0_usize, None, 0, None);
+        for (at, ch) in written.char_indices() {
             match (quoted, ch) {
                 (Some(open), _) if open == ch => quoted = None,
                 (Some(_), _) => {}
                 (None, '\'' | '"') => quoted = Some(ch),
+                (None, ']') if depth == 0 => {
+                    closes = Some(at);
+                    break;
+                }
                 (None, '[' | '{') => depth += 1,
                 (None, ']' | '}') => depth = depth.checked_sub(1)?,
                 (None, ',') if depth == 0 => {
-                    items.push(inside[from..at].trim());
+                    items.push((from, at));
                     from = at + 1;
                 }
-                // `[a] # b]` is a list and a comment, and not a list.
+                // A comment may hold a comma or a bracket of its own.
                 (None, '#') => return None,
                 (None, _) => {}
             }
         }
-        if depth != 0 || quoted.is_some() {
+        let closes = closes?;
+        let behind = written[closes + 1..].lines().next().unwrap_or("").trim();
+        if !(behind.is_empty() || behind.starts_with('#')) {
             return None;
         }
-        let last = inside[from..].trim();
-        match last.is_empty() {
-            true if items.is_empty() => {}
-            true => return None,
-            false => items.push(last),
+        // A comma after the last item is a style, kept.
+        let trailing = written[from..closes].trim().is_empty() && !items.is_empty();
+        if !trailing && !written[from..closes].trim().is_empty() {
+            items.push((from, closes));
         }
-        let written = match items.is_empty() {
-            true => String::new(),
-            false => ", ".to_owned(),
+        let Some(&(starts, stops)) = items.last() else {
+            return Some(Listed {
+                items: Vec::new(),
+                after: begins,
+                before: String::new(),
+                behind: "",
+            });
         };
-        // Before the space some files leave inside the brackets.
-        let after = self.text[..closes].trim_end().len();
-        Some((items, after, written))
+        let last = &written[starts..stops];
+        let starts = begins + starts + (last.len() - last.trim_start().len());
+        // After what is written, and before the space some files leave inside the brackets.
+        let after = match trailing {
+            true => begins + stops + 1,
+            false => begins + written[..stops].trim_end().len(),
+        };
+        let own_line = self
+            .lines
+            .iter()
+            .rfind(|line| line.start <= starts)
+            .filter(|line| line.start > opens);
+        let comma = if trailing { "" } else { "," };
+        Some(Listed {
+            items: items
+                .iter()
+                .map(|&(from, to)| written[from..to].trim())
+                .collect(),
+            after,
+            before: match own_line {
+                Some(line) => format!("{comma}\n{}", " ".repeat(line.indent)),
+                None => format!("{comma} "),
+            },
+            behind: if trailing { "," } else { "" },
+        })
     }
 
     /// The same for `- '@a'` lines, which may be indented no further than the key itself.
-    fn block(&self, line: usize) -> Option<(Vec<&'t str>, usize, String)> {
+    fn block(&self, line: usize) -> Option<Listed<'t>> {
         let mut items = Vec::new();
         let mut indent = None;
         let mut after = 0;
@@ -290,6 +343,11 @@ impl<'t> Definition<'t> {
             }
             after = one.end();
         }
-        Some((items, after, format!("\n{}- ", " ".repeat(indent?))))
+        Some(Listed {
+            items,
+            after,
+            before: format!("\n{}- ", " ".repeat(indent?)),
+            behind: "",
+        })
     }
 }

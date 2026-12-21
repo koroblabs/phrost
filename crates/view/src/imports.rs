@@ -10,17 +10,36 @@
 //! the qualified spelling still worth keeping as the fallback.
 
 use phrost_hir::{ImportKind, NameAnchor};
-use phrost_model::{TextSize, short_name};
+use phrost_model::{TextRange, TextSize, short_name};
 
 use crate::view::IndexView;
 
 /// A `use` line to add when a completion item is accepted.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ImportEdit {
-    /// Where to insert, always at the end of an existing line so nothing already written moves.
+    /// Where to insert: the end of an existing line, or the start of one.
     pub at: TextSize,
-    /// The text to insert, its own leading newline included.
+    /// The text to insert, the newline that sets it apart included.
     pub text: String,
+}
+
+impl ImportEdit {
+    /// The same edits with one at each place: two insertions at one position have no order, and a
+    /// client may refuse them as overlapping.
+    pub fn joined(edits: impl IntoIterator<Item = Self>) -> Vec<Self> {
+        let mut edits: Vec<Self> = edits.into_iter().collect();
+        edits.sort_by_cached_key(|edit| {
+            (edit.at, sort_key(edit.text.trim_end_matches([';', '\n'])))
+        });
+        edits.dedup_by(|next, held| {
+            let together = next.at == held.at;
+            if together && !held.text.ends_with(&next.text) {
+                held.text.push_str(&next.text);
+            }
+            together
+        });
+        edits
+    }
 }
 
 impl IndexView<'_> {
@@ -102,6 +121,12 @@ impl IndexView<'_> {
         let namespace = hir.namespace_at(offset);
         let text = open.text();
 
+        // Among the imports of its kind, when the file keeps those in order: a coding standard that
+        // sorts them reports a line added at the end.
+        if let Some(edit) = Self::import_in_order(hir, namespace, fqn, kind) {
+            return Some(edit);
+        }
+
         // After the last import of the same kind, so class imports stay together and a `use
         // function` line does not land in the middle of them. Then after any import at all, then
         // after the namespace declaration, then after the opening tag.
@@ -130,6 +155,43 @@ impl IndexView<'_> {
         })
     }
 
+    /// The line in its place among the sorted ones of its kind. `None` when they are not sorted.
+    fn import_in_order(
+        hir: &phrost_hir::FileHir,
+        namespace: Option<phrost_hir::NamespaceId>,
+        fqn: &str,
+        kind: ImportKind,
+    ) -> Option<ImportEdit> {
+        // One entry per statement: a grouped import is one line, standing by the first name in it.
+        let mut lines: Vec<(TextRange, String)> = Vec::new();
+        for (_, import) in hir.imports() {
+            if import.namespace != namespace || import.kind != kind {
+                continue;
+            }
+            if lines
+                .last()
+                .is_none_or(|(range, _)| *range != import.full_range)
+            {
+                lines.push((import.full_range, sort_key(import.path.as_str())));
+            }
+        }
+        if !lines.is_sorted_by(|(_, one), (_, next)| one <= next) {
+            return None;
+        }
+        let wanted = sort_key(fqn);
+        let line = use_line(fqn, kind);
+        Some(match lines.iter().rfind(|(_, path)| *path < wanted) {
+            Some((before, _)) => ImportEdit {
+                at: before.end(),
+                text: format!("\n{line}"),
+            },
+            None => ImportEdit {
+                at: lines.first()?.0.start(),
+                text: format!("{line}\n"),
+            },
+        })
+    }
+
     /// Whether the file already writes a `use` line for exactly this name.
     ///
     /// Asked before one is added, and it cannot be replaced by asking what the short name
@@ -152,6 +214,12 @@ fn use_line(fqn: &str, kind: ImportKind) -> String {
         ImportKind::Function => format!("use function {fqn};"),
         ImportKind::Constant => format!("use const {fqn};"),
     }
+}
+
+/// What imports are sorted by: no regard to case, and a namespace before anything its name only
+/// begins, so `Core\Url` comes ahead of `CoreUrl`.
+fn sort_key(path: &str) -> String {
+    path.to_ascii_lowercase().replace('\\', "\0")
 }
 
 /// The end of the line `at` sits on, so an insertion lands after it and moves nothing.

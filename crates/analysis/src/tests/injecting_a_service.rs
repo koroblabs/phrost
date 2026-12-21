@@ -217,8 +217,8 @@ class OrderForm extends FormBase
             namespace App;
 
             use Core\ContainerInterface;
-            use Core\FormBase;
             use Core\EntityTypeManagerInterface;
+            use Core\FormBase;
 
             class OrderForm extends FormBase
             {
@@ -278,8 +278,8 @@ class OrderForm extends FormBase
             namespace App;
 
             use Core\ContainerInterface;
-            use Core\FormBase;
             use Core\EntityTypeManagerInterface;
+            use Core\FormBase;
 
             class OrderForm extends FormBase
             {
@@ -394,8 +394,8 @@ class OrderForm extends FormBase
             namespace App;
 
             use Core\ContainerInterface;
-            use Core\FormBase;
             use Core\EntityTypeManagerInterface;
+            use Core\FormBase;
 
             class OrderForm extends FormBase
             {
@@ -461,8 +461,8 @@ class OrderForm extends FormBase
             namespace App;
 
             use Core\ContainerInterface;
-            use Core\FormBase;
             use Core\EntityTypeManagerInterface;
+            use Core\FormBase;
 
             class OrderForm extends FormBase
             {
@@ -514,9 +514,9 @@ class OrderForm extends FormBase {
             <?php
             namespace App;
 
-            use Core\FormBase;
-            use Core\EntityTypeManagerInterface;
             use Core\ContainerInterface;
+            use Core\EntityTypeManagerInterface;
+            use Core\FormBase;
 
             class OrderForm extends FormBase {
 
@@ -706,8 +706,8 @@ class OrderForm extends FormBase
             namespace App;
 
             use Core\ContainerInterface;
-            use Core\FormBase;
             use Core\EntityTypeManagerInterface;
+            use Core\FormBase;
 
             class OrderForm extends FormBase
             {
@@ -1122,6 +1122,124 @@ fn a_definition_with_a_line_per_argument_gets_a_line() {
                   - "@entity_type.manager"
                 tags:
                   - { name: counter }
+        "##]],
+    );
+}
+
+/// A formatter breaks a long list after the key, and a longer one at every item: the next goes the
+/// way the last did, and the comma after it stays the file's habit.
+#[test]
+fn a_bracketed_list_below_its_key_stays_bracketed() {
+    let class = r#"{
+    public function __construct(private readonly Till $till) {}
+
+    public function open(): void
+    {
+        $this->entityType@at@Manager->getStorage('order');
+    }
+}
+"#;
+    check_defined(
+        class,
+        r#"services:
+  app.counter:
+    class: App\Counter
+    arguments:
+      ['@app.till']
+"#,
+        expect![[r##"
+            # Inject entity_type.manager as $this->entityTypeManager
+            <?php
+            namespace App;
+            use Core\EntityTypeManagerInterface;
+
+            final class Counter
+            {
+                public function __construct(private readonly Till $till, private readonly EntityTypeManagerInterface $entityTypeManager) {}
+
+                public function open(): void
+                {
+                    $this->entityTypeManager->getStorage('order');
+                }
+            }
+            ---- Configuration("/app.services.yml")
+            services:
+              app.counter:
+                class: App\Counter
+                arguments:
+                  ['@app.till', '@entity_type.manager']
+        "##]],
+    );
+    check_defined(
+        class,
+        r#"services:
+  app.counter:
+    class: App\Counter
+    arguments:
+      [
+        '@app.till',
+      ]
+    tags: ['counter']
+"#,
+        expect![[r##"
+            # Inject entity_type.manager as $this->entityTypeManager
+            <?php
+            namespace App;
+            use Core\EntityTypeManagerInterface;
+
+            final class Counter
+            {
+                public function __construct(private readonly Till $till, private readonly EntityTypeManagerInterface $entityTypeManager) {}
+
+                public function open(): void
+                {
+                    $this->entityTypeManager->getStorage('order');
+                }
+            }
+            ---- Configuration("/app.services.yml")
+            services:
+              app.counter:
+                class: App\Counter
+                arguments:
+                  [
+                    '@app.till',
+                    '@entity_type.manager',
+                  ]
+                tags: ['counter']
+        "##]],
+    );
+    check_defined(
+        class,
+        r#"services:
+  app.counter:
+    class: App\Counter
+    arguments: [
+      '@app.till'
+    ]
+"#,
+        expect![[r##"
+            # Inject entity_type.manager as $this->entityTypeManager
+            <?php
+            namespace App;
+            use Core\EntityTypeManagerInterface;
+
+            final class Counter
+            {
+                public function __construct(private readonly Till $till, private readonly EntityTypeManagerInterface $entityTypeManager) {}
+
+                public function open(): void
+                {
+                    $this->entityTypeManager->getStorage('order');
+                }
+            }
+            ---- Configuration("/app.services.yml")
+            services:
+              app.counter:
+                class: App\Counter
+                arguments: [
+                  '@app.till',
+                  '@entity_type.manager'
+                ]
         "##]],
     );
 }

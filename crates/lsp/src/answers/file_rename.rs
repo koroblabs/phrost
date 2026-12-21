@@ -399,19 +399,14 @@ fn add_imports(
                 .filter_map(|one| {
                     view.import_placement(one.at, &one.write, phrost_view::ImportKind::ClassLike)
                 })
-                .map(|edit| (edit.at, edit.text))
                 .collect::<Vec<_>>()
         });
         let (Some(placed), Some(uri)) = (placed, positions.uri(file)) else {
             continue;
         };
-        // One edit per insertion point, which for a file that has imports is one for all of them.
-        let mut joined: std::collections::BTreeMap<TextSize, String> = Default::default();
-        for (at, text) in placed {
-            joined.entry(at).or_default().push_str(&text);
-        }
-        for (at, new_text) in joined {
-            if let Some(range) = positions.range(file, phrost_model::TextRange::empty(at)) {
+        for edit in phrost_view::ImportEdit::joined(placed) {
+            if let Some(range) = positions.range(file, phrost_model::TextRange::empty(edit.at)) {
+                let new_text = edit.text;
                 edits
                     .entry(uri.clone())
                     .or_default()

@@ -248,8 +248,8 @@ function score(\App\Cards\Suit $suit): int
             <?php
             namespace App;
 
-            use App\Cards\Trump;
             use App\Cards\Suit;
+            use App\Cards\Trump;
 
             function score(\App\Cards\Suit $suit): int
             {
