@@ -422,6 +422,12 @@ impl<'a> IndexView<'a> {
         self.skeleton.house_style()
     }
 
+    /// Whether every file of the project has been read, so that a name nothing declares is one
+    /// nothing declares.
+    pub fn is_ready(&self) -> bool {
+        self.skeleton.state().is_ready()
+    }
+
     pub fn file_path(&self, file: FileId) -> Option<&'a str> {
         self.skeleton.display_path_of(file)
     }

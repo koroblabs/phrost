@@ -1,10 +1,10 @@
 //! The fixes on offer at a place in the file.
 //!
 //! A pulled request: the client asks about a selection and gets a menu. Nothing here decides what is
-//! on it -- see `phrost_analysis::actions` -- and nothing here waits for the index either, for the
-//! same reason document highlight does not: a name in the open buffer is a name whether or not the
-//! project has finished loading, and a menu that is empty during bootstrap teaches a person the
-//! feature does not work.
+//! on it -- see `phrost_analysis::actions` -- and the menu does not wait for the index: a name in
+//! the open buffer is a name whether or not the project has finished loading, and a menu that is
+//! empty during bootstrap teaches a person the feature does not work. What each offer needs of the
+//! project it says itself, and one that needs it is left out until then.
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
 use phrost_analysis::{

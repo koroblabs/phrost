@@ -15,6 +15,10 @@ impl Offer for ExtractInterface {
         ActionKind::Refactor
     }
 
+    fn needs_the_project(&self) -> bool {
+        true
+    }
+
     fn subject(&self) -> ActionSubject {
         ActionSubject::ClassDeclaration
     }

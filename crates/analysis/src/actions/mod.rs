@@ -239,6 +239,14 @@ trait Offer: Sync {
     /// say. See [`subject`].
     fn subject(&self) -> ActionSubject;
 
+    /// Whether the rest of the project settles what this offers. Such an offer waits for the index:
+    /// a class not read yet looks like one to create, and what a save applies is read by nobody.
+    ///
+    /// Every repair does, being about what the index says is wrong.
+    fn needs_the_project(&self) -> bool {
+        matches!(self.kind(), ActionKind::QuickFix | ActionKind::FixAll)
+    }
+
     /// The sites for [`Self::subject`] are already narrowed to the range, so an offer reads them
     /// rather than walking the file to find them again.
     fn run(&self, sites: &SubjectSites<'_, '_>, out: &mut Vec<CodeAction>);
@@ -302,7 +310,11 @@ const OFFERS: &[&dyn Offer] = &[
 pub fn code_actions(request: &ActionRequest<'_>) -> Vec<CodeAction> {
     let mut out = Vec::new();
     let sites = SubjectSites::of(request);
+    let indexed = request.view.is_ready();
     for offer in OFFERS {
+        if offer.needs_the_project() && !indexed {
+            continue;
+        }
         // Both gates before `run`, cheapest first: what the client asked for is a slice lookup,
         // and what the range holds is at worst one projection shared by every offer that reads it.
         if !request.wants(offer.kind()) {
