@@ -242,6 +242,8 @@ impl IndexView<'_> {
         let named = contracts
             .argument_bindings(method)
             .iter()
+            // One that asks whether the key is there answers yes or no, not what the key names.
+            .filter(|binding| !binding.asks)
             .filter_map(|binding| {
                 let applies = || {
                     class_fqn.eq_ignore_ascii_case(&binding.class)

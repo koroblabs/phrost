@@ -1739,3 +1739,16 @@ the declared return without the `null`, hint included, and only on a declaration
 body that writes `return null` under the tag would otherwise be reported against a type it was never
 checked by. `@ignore-falsable-return`, over `fopen()`, the GD constructors and most of
 `IntlDateFormatter`, is deliberately not read: PHPStan reports those `false`s, and so does phrost.
+
+## A key the file asks about is not one it forgot to register
+
+`if (\Drupal::hasService('x')) { \Drupal::service('x')->reset(); }` is how a module uses another it
+does not depend on, and the service catalog is closed, so the read inside the guard was an error:
+"Nothing registers the service". The seam states which methods ask (`KeyTest`: `hasService`, the
+container's `has` and `hasParameter`, `hasDefinition`, Laravel's `bound`), and a key the file asks
+about anywhere is judged as an open catalog's -- the reading a YAML `@?id` already had: its absence
+is a case the code handles, and a near miss of a registered key is still a warning, since a misspelt
+test is a branch that never runs. Per file rather than per branch, for the reason
+`phrost_body::ExistenceTests` gives. The argument that asks for null instead of an exception,
+`NULL_ON_INVALID_REFERENCE`, says the same thing and is read from the contract that already named
+it. One finding gone on the reference project and no other moved.

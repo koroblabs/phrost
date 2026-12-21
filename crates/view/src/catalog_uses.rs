@@ -37,6 +37,10 @@ pub struct CatalogUse {
     pub known: bool,
     /// Whether the catalog claims to hold every key there is, so that a miss means "does not exist"
     /// rather than "not one I can see".
+    ///
+    /// `false` as well for a key the file asks about: `hasService($id)` says the id may be absent
+    /// and the branch for it is written, so only a near miss still says something -- and there it
+    /// says more, since a misspelt test is a branch that never runs.
     pub closed: bool,
     /// What should have been written at that position, when the key is not held.
     ///
@@ -61,6 +65,7 @@ impl IndexView<'_> {
         let text = open.text();
         let contracts = self.skeleton.returns();
         let mut out = Vec::new();
+        let mut asked: Vec<(Box<str>, Box<str>)> = Vec::new();
 
         for call in phrost_body::call_sites(hir) {
             let (receiver, name) = match &call.target {
@@ -136,6 +141,12 @@ impl IndexView<'_> {
                         false => format!("{written}{}", binding.suffix),
                     };
                     let known = contracts.catalog_holds(&binding.catalog, &key);
+                    if !known
+                        && (binding.asks
+                            || self.answers_null_for_an_absent_key(binding, name, &call))
+                    {
+                        asked.push((binding.catalog.clone(), key.as_str().into()));
+                    }
                     out.push(CatalogUse {
                         range,
                         catalog: binding.catalog.clone(),
@@ -163,8 +174,32 @@ impl IndexView<'_> {
         }
 
         out.extend(self.element_uses(hir, text, contracts));
+        // Per file and not per branch, for the reasons `phrost_body::ExistenceTests` gives for a
+        // `function_exists`: the test is as often an early return, or in another method.
+        for used in &mut out {
+            used.closed &= !asked
+                .iter()
+                .any(|(catalog, key)| *catalog == used.catalog && *key == used.key);
+        }
         out.sort_by_key(|used| used.range.start());
         out
+    }
+
+    /// Whether this call reads the key with the argument that makes an absent one null instead of an
+    /// exception: `get($id, ContainerInterface::NULL_ON_INVALID_REFERENCE)`.
+    fn answers_null_for_an_absent_key(
+        &self,
+        binding: &phrost_index::ArgumentBinding,
+        method: &Name,
+        call: &phrost_body::CallSite,
+    ) -> bool {
+        self.skeleton
+            .returns()
+            .disclosed_declarers(method.as_str(), phrost_model::BuiltinTy::Null)
+            .any(|(class, _, needs)| {
+                class.eq_ignore_ascii_case(&binding.class)
+                    && needs.is_some_and(|at| call.arguments.len() > usize::from(at))
+            })
     }
 
     /// The catalog key the cursor is on, as the call reading it sees it.

@@ -305,6 +305,20 @@ pub struct StdClassItem {
     pub method: &'static str,
 }
 
+/// A method that asks whether its first argument is a key of a catalog: `\Drupal::hasService($id)`.
+///
+/// A file that asks says the key may be absent and has written the branch for it -- a service of a
+/// module this checkout does not hold. So the key is one to complete and to follow, and its absence
+/// is not reported, there or where the same file then reads it. A near miss still is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct KeyTest {
+    /// The class or interface declaring the method. Anything below it is covered.
+    pub class: &'static str,
+    pub method: &'static str,
+    /// A name this provider chose, one an [`ArgumentBinding`] reads by.
+    pub catalog: &'static str,
+}
+
 /// A method whose first argument names the class it returns.
 ///
 /// `\Drupal::service('application.manager')` is declared `object`, and the id is the only thing in

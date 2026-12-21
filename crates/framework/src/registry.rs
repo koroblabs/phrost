@@ -175,6 +175,11 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Methods that ask whether a key is there. See [`KeyTest`](crate::rule::KeyTest).
+    fn key_tests(&self) -> &'static [crate::rule::KeyTest] {
+        &[]
+    }
+
     /// Free functions whose argument names the class they return. See [`FunctionBinding`].
     fn function_bindings(&self) -> &'static [FunctionBinding] {
         &[]
@@ -779,6 +784,9 @@ mod tests {
             }
             for binding in provider.argument_bindings() {
                 named.push(("argument binding", binding.class, binding.method));
+            }
+            for test in provider.key_tests() {
+                named.push(("key test", test.class, test.method));
             }
             for defaulted in provider.defaulted_returns() {
                 named.push(("defaulted return", defaulted.class, defaulted.method));

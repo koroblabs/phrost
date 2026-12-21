@@ -237,6 +237,10 @@ impl FrameworkProvider for Drupal {
         BINDINGS
     }
 
+    fn key_tests(&self) -> &'static [crate::rule::KeyTest] {
+        services::KEY_TESTS
+    }
+
     fn forwarded_arguments(&self) -> &'static [ForwardedArgument] {
         entities::FORWARDED
     }

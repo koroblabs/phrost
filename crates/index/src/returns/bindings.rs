@@ -17,13 +17,34 @@ impl ReturnContracts {
         suffix: &str,
         catalog: &str,
     ) {
+        self.bind(
+            method,
+            ArgumentBinding {
+                class: class.into(),
+                at,
+                suffix: suffix.into(),
+                catalog: catalog.into(),
+                asks: false,
+            },
+        );
+    }
+
+    /// Records that `class::method` asks whether its first argument is a key of `catalog`.
+    pub fn bind_key_test(&mut self, class: &str, method: &str, catalog: &str) {
+        self.bind(
+            method,
+            ArgumentBinding {
+                class: class.into(),
+                at: 0,
+                suffix: "".into(),
+                catalog: catalog.into(),
+                asks: true,
+            },
+        );
+    }
+
+    fn bind(&mut self, method: &str, binding: ArgumentBinding) {
         let bindings = entry(&mut self.from_argument, method);
-        let binding = ArgumentBinding {
-            class: class.into(),
-            at,
-            suffix: suffix.into(),
-            catalog: catalog.into(),
-        };
         if !bindings.contains(&binding) {
             bindings.push(binding);
         }

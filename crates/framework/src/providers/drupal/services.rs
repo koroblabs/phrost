@@ -9,8 +9,8 @@ use std::path::Path;
 
 use crate::{
     rule::{
-        ArgumentBinding, ArgumentClassReturn, CatalogEntry, DefaultedReturn, NonNullReturn,
-        NullFact,
+        ArgumentBinding, ArgumentClassReturn, CatalogEntry, DefaultedReturn, KeyTest,
+        NonNullReturn, NullFact,
     },
     services::{ServiceDefinition, resolve_aliases, services_in},
 };
@@ -58,6 +58,31 @@ pub(super) static BINDINGS: &[ArgumentBinding] = &[
         at: 0,
         suffix: "",
         catalog: CATALOG,
+    },
+];
+
+/// How Drupal code asks whether the container holds something before reaching for it, which is how a
+/// module uses another it does not depend on.
+pub(super) static KEY_TESTS: &[KeyTest] = &[
+    KeyTest {
+        class: "Drupal",
+        method: "hasService",
+        catalog: CATALOG,
+    },
+    KeyTest {
+        class: "Symfony\\Component\\DependencyInjection\\ContainerInterface",
+        method: "has",
+        catalog: CATALOG,
+    },
+    KeyTest {
+        class: "Symfony\\Component\\DependencyInjection\\ContainerInterface",
+        method: "hasParameter",
+        catalog: PARAMETERS,
+    },
+    KeyTest {
+        class: "Drupal\\Core\\Entity\\EntityTypeManagerInterface",
+        method: "hasDefinition",
+        catalog: super::entities::CATALOG,
     },
 ];
 

@@ -477,6 +477,9 @@ pub struct ArgumentBinding {
     pub suffix: Box<str>,
     /// Which catalog the argument is a key into.
     pub catalog: Box<str>,
+    /// Whether the method asks if the key is there rather than reading it: `hasService($id)`. What
+    /// it returns is then nothing the key names, and the key it writes may be one nothing registers.
+    pub asks: bool,
 }
 
 /// A property read through the method of the same name. The seam's `MethodBackedProperty`, restated

@@ -155,6 +155,23 @@ impl crate::FrameworkProvider for Laravel {
         ]
     }
 
+    /// `$app->bound('sentry')`, the container's own name for the question PSR-11 spells `has`.
+    fn key_tests(&self) -> &'static [crate::rule::KeyTest] {
+        const CONTAINER: &str = "Illuminate\\Contracts\\Container\\Container";
+        &[
+            crate::rule::KeyTest {
+                class: CONTAINER,
+                method: "bound",
+                catalog: container::CATALOG,
+            },
+            crate::rule::KeyTest {
+                class: CONTAINER,
+                method: "has",
+                catalog: container::CATALOG,
+            },
+        ]
+    }
+
     /// The helpers that reach the same container without a receiver: `app('router')` is
     /// `Container::getInstance()->make('router')`, and `resolve` is `app` by another name.
     fn function_bindings(&self) -> &'static [crate::FunctionBinding] {

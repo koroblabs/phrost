@@ -330,6 +330,11 @@ impl Workspace {
                 binding.catalog,
             );
         }
+        for test in provider.key_tests() {
+            self.skeleton
+                .returns_mut()
+                .bind_key_test(test.class, test.method, test.catalog);
+        }
         for dialect in provider.template_dialects() {
             if let Some(function) = dialect.includes {
                 self.skeleton

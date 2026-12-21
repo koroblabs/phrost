@@ -34,6 +34,7 @@ fn a_bound_argument_names_a_class_through_its_catalog() {
             at: 0,
             suffix: "".into(),
             catalog: "service".into(),
+            asks: false,
         }]
     );
     assert_eq!(
