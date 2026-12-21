@@ -122,8 +122,14 @@ impl IndexView<'_> {
                     .iter()
                     .filter(|write| !phrost_body::written_in_a_condition(hir, write.at))
                     .any(|write| self.writes_a_null(write.at, hir, &write.value, budget))
-                    || (matches!(otherwise, phrost_body::Otherwise::Unproved)
-                        && self.holds_a_written_null(*before, hir, read))
+                    || (match otherwise {
+                        phrost_body::Otherwise::Unproved => true,
+                        // A loop over something that may be empty leaves the value from before it.
+                        phrost_body::Otherwise::UnlessEmpty { iterated, at } => {
+                            !self.never_empty(*at, hir, iterated, budget)
+                        }
+                        _ => false,
+                    } && self.holds_a_written_null(*before, hir, read))
             }
             PathRoot::Local(name) => phrost_body::local_binding(
                 hir,

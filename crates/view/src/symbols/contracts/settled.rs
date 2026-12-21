@@ -617,7 +617,7 @@ impl IndexView<'_> {
     /// withdrew every claim, so `array_first($values)` read as possibly null. Each write is asked
     /// where it was written and the path that skipped them where they had not yet happened, which is
     /// what each of them means.
-    fn proven_truthy(
+    pub(crate) fn proven_truthy(
         &self,
         offset: phrost_model::TextSize,
         hir: &FileHir,

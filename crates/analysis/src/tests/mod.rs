@@ -92,6 +92,7 @@ mod a_literal_written_into_since;
 mod a_local_a_call_writes_back;
 mod a_local_a_destructuring_binds;
 mod a_lookup_table_too_long_to_show;
+mod a_loop_over_something_never_empty;
 mod a_loop_variable_bound_more_than_once;
 mod a_magic_constant_is_a_literal;
 mod a_match_arm_past_two_guards;

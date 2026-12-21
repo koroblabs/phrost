@@ -976,6 +976,17 @@ pub enum Otherwise {
         refused: Refused,
         kinds: &'static [phrost_model::BuiltinTy],
     },
+    /// There is such a path only if `iterated` held nothing: the writes are in a `foreach` over it,
+    /// every pass that finishes runs them, and nothing in the body leaves a pass before them.
+    ///
+    /// `$found = null; foreach (Stage::cases() as $stage) { $found = $stage; } return $found;` can
+    /// return the null only for an enum with no cases -- which the type layer can tell, and this
+    /// layer cannot. So the claim is the question, asked where the subject is written: an empty
+    /// subject leaves the value from before the loop, and a non-empty one leaves no path round it.
+    UnlessEmpty {
+        iterated: Box<ValuePath>,
+        at: phrost_model::TextSize,
+    },
     /// The name was of this class there: `if (!$x instanceof T) { $x = ...; }`.
     OfClass(ClassTarget),
     /// And the mirror: `if ($x instanceof Month) { $x = $x->value; }`, whose skipped path is where it
@@ -1037,6 +1048,7 @@ impl Otherwise {
             | Self::NotEmptyString
             | Self::NotOfClass(_)
             | Self::NotOfKind(_)
+            | Self::UnlessEmpty { .. }
             | Self::Reread(_) => false,
         }
     }

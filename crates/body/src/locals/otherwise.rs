@@ -140,6 +140,72 @@ impl Scope {
     /// write's silence made the join keep a null the `isset` had ruled out -- and said it was
     /// *certain*, because what the name held before the construct is what the leaving guard at the
     /// top of the method had proved it to be.
+    /// The path round a `foreach` whose every finished pass ran the writes, as the question of
+    /// whether its subject was empty -- see [`Otherwise::UnlessEmpty`].
+    ///
+    /// Only a `foreach`, which is the one loop whose running at all is a fact about a value; only
+    /// where the loop is the outermost construct the writes are in, read from outside it; and only
+    /// where no `break` or `continue` stands before a write anywhere in the body, since either can
+    /// finish every pass without it -- counted however deep, and whichever loop it names.
+    fn unless_empty(&self, hir: &FileHir, maybe: &[MaybeWrite<'_>]) -> Option<Otherwise> {
+        if maybe.iter().any(|write| write.carried || !write.repeated) {
+            return None;
+        }
+        let since = maybe.first()?.since;
+        if maybe.iter().any(|write| write.since != since) {
+            return None;
+        }
+        let mut found = None;
+        crate::walk::visit_every_statement(
+            hir,
+            hir.body(self.body()).statements,
+            &mut |hir, id| {
+                if let StmtData::Foreach {
+                    subject,
+                    body,
+                    range,
+                    ..
+                } = hir.stmt(id)
+                    && range.start() == since
+                {
+                    found = Some((*subject, *body));
+                }
+            },
+        );
+        let (subject, body) = found?;
+        let end = crate::walk::branch_range(hir, body)?.end();
+        let facts = BodyFacts::of(hir);
+        let returns = |_: &FileHir, _: ExprId| false;
+        for write in maybe {
+            if facts.reach_of(hir, write.site, end, &returns) != Some(crate::reach::Reach::Certain)
+            {
+                return None;
+            }
+        }
+        let first = maybe.iter().map(|write| write.at).min()?;
+        let mut leaves_a_pass = false;
+        crate::walk::visit_every_statement(hir, body, &mut |hir, id| {
+            let data = hir.stmt(id);
+            leaves_a_pass = leaves_a_pass
+                || (data.range().start() < first
+                    && matches!(
+                        data,
+                        StmtData::Leave { .. }
+                            | StmtData::Unmodelled {
+                                passage: phrost_hir::body::Passage::Elsewhere,
+                                ..
+                            }
+                    ));
+        });
+        if leaves_a_pass {
+            return None;
+        }
+        Some(Otherwise::UnlessEmpty {
+            iterated: Box::new(crate::path::path_of(hir, subject)?),
+            at: hir.expr(subject).range().start(),
+        })
+    }
+
     pub(crate) fn otherwise(
         &self,
         hir: &FileHir,
@@ -171,7 +237,7 @@ impl Scope {
         // agreement below rather than as one more disagreeing voice, because what it says is that
         // there is no claim to make and not that two claims differ.
         if maybe.iter().any(|write| write.repeated || write.carried) {
-            return Otherwise::Unproved;
+            return self.unless_empty(hir, maybe).unwrap_or(Otherwise::Unproved);
         }
 
         // Every way around the writes, where they are in a tree of `if`s -- see

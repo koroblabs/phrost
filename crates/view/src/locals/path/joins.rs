@@ -17,6 +17,14 @@ impl IndexView<'_> {
             // The caller does not ask about a path that does not exist, and answering anything here
             // would put the value from before the construct back among the operands.
             phrost_body::Otherwise::Impossible => None,
+            // A `foreach` whose every pass wrote: the path round it is the empty subject's, and a
+            // subject that is never empty leaves none.
+            phrost_body::Otherwise::UnlessEmpty { iterated, at } => {
+                match self.never_empty(*at, hir, iterated, budget) {
+                    true => None,
+                    false => Some(held),
+                }
+            }
             // The same rule on the skipped path, through the same call `PathRoot::NotNull` makes for
             // the same reason: `array|false` from the standard library with an `if (!$row) { $row =
             // []; }` above it is an `array` after it.
@@ -448,4 +456,64 @@ impl IndexView<'_> {
     }
 }
 
-impl IndexView<'_> {}
+impl IndexView<'_> {
+    /// Whether what a path holds can never be the empty array: a literal written with something in
+    /// it and untouched since, a declared `non-empty-*` or a shape with a key it does not mark
+    /// optional, a record with such a key, or an enum's `cases()` when the enum has one.
+    ///
+    /// `cases()` is declared `array` on `UnitEnum` and typed as a list of the enum, and a list may
+    /// be empty -- which only an enum without a case is. PHPStan reads it as the shape of the cases
+    /// themselves; the half of that this needs is only that there is at least one.
+    pub(crate) fn never_empty(
+        &self,
+        at: TextSize,
+        hir: &FileHir,
+        path: &phrost_body::ValuePath,
+        budget: u8,
+    ) -> bool {
+        if let Some((phrost_body::PathStep::MethodReturn { name, .. }, receiver)) =
+            path.steps.split_last()
+            && name.as_str().eq_ignore_ascii_case("cases")
+            && let phrost_body::PathRoot::Class(target) = path.root
+            && receiver.is_empty()
+            && let Some(class) = self.class_of_scope(at, hir, target)
+        {
+            return self.class_header(class.as_str()).is_some_and(|header| {
+                header.kind == phrost_sema::ClassKind::Enum
+                    && self
+                        .members(class.as_str())
+                        .members()
+                        .iter()
+                        .any(|member| member.row.kind == phrost_sema::MemberKind::EnumCase)
+            });
+        }
+        // A local the cases were put in: `$stages = Stage::cases(); foreach ($stages as ...)`.
+        if let phrost_body::PathRoot::Local(name) = &path.root
+            && path.steps.is_empty()
+            && let Some(bound) = phrost_body::local_binding(
+                hir,
+                at,
+                name.as_str(),
+                &|hir, expr| self.call_never_returns(at, hir, expr),
+                &self.asserting(),
+            )
+            && matches!(bound.value.root, phrost_body::PathRoot::Class(_))
+            && let Some(budget) = budget.checked_sub(1)
+            && self.never_empty(bound.written_at.unwrap_or(at), hir, &bound.value, budget)
+        {
+            return true;
+        }
+        if self.proven_truthy(at, hir, path) {
+            return true;
+        }
+        let Some(held) = self.resolve_path(at, hir, path, budget) else {
+            return false;
+        };
+        match &held {
+            Held::Record(fields) => fields
+                .iter()
+                .any(|(_, value)| !matches!(value, Held::Optional(_))),
+            _ => self.declared_non_empty(hir, &held),
+        }
+    }
+}

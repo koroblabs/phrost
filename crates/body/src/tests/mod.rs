@@ -285,6 +285,8 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
                         } => " minus null and ''".to_owned(),
                         crate::path::Otherwise::NotNull { .. } => " minus falsehood".to_owned(),
                         crate::path::Otherwise::NotEmptyString => " minus ''".to_owned(),
+                        crate::path::Otherwise::UnlessEmpty { iterated, .. } =>
+                            format!(" unless {} is empty", render(hir, iterated)),
                         crate::path::Otherwise::NoneOfKinds { kinds, .. } => format!(
                             " minus sentinels and {}",
                             kinds

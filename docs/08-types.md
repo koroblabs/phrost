@@ -6380,3 +6380,26 @@ reference project unchanged -- every one a `preg_replace` or `preg_replace_callb
 the next pass, or `_get_term_children()`'s declared `WP_Error` reaching its own argument. One
 message changed wording: a `file_get_contents()` result fed through a `preg_replace` loop says "may
 be null" where it said "may be false", and both are true.
+
+## A loop over something never empty runs
+
+`$last = null; foreach (Phase::cases() as $p) { $last = $p; } return $last;` reported a possible
+null, and so did the same loop over `[new Ticket(), new Ticket()]` and over a `non-empty-list`
+parameter -- the path round a `foreach` was always a path, whatever the subject. PHPStan reads all
+three as certain. The body layer cannot tell an empty subject from a full one, so it states the
+question rather than an answer: `Otherwise::UnlessEmpty { iterated, at }`, the skipped path existing
+only if the subject was empty, and the view answers it with `never_empty` -- a literal holding
+something and untouched since (the reading `proven_truthy` already made), a declared `non-empty-*`
+or a shape with a required key, a record with one, or `Enum::cases()` (directly or through the local
+it was put in) for an enum with at least one case. PHP declares `cases()` as `array` and a list of
+the enum may be empty; only an enum without a case gives one.
+
+Stated only where it is true of every finished pass: the writes are certain at the end of the loop
+body, the loop is the outermost construct they are in, and no `break`, `continue` or `goto` stands
+before them anywhere in the body -- counted however deep and whichever loop it names, since either
+finishes a pass without the write. Every reader that compared `otherwise` against `Unproved` by name
+has to learn the new variant; one did not (`writes_a_null`, which then stopped reporting a `NULL`
+left by a loop over a plain `array`), and the test that caught it is the reason to look for the
+next. Measured: Symfony's `AbstractRequestRateLimiter`
+(`if (!$limiters) { $limiters = [new NoLimiter()]; }` above the loop) lost its false positive,
+nothing else moved on five projects, and `check --jobs 1` on WordPress is unchanged.

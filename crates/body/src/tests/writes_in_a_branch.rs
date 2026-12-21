@@ -251,7 +251,7 @@ class Repo
 }
 "#,
         "v",
-        expect!["trim() or $v before"],
+        expect!["trim() or $v before unless $rows is empty"],
     );
 }
 
