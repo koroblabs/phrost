@@ -15,9 +15,9 @@
 mod definition;
 mod listed;
 
-use phrost_model::{TextSize, short_name};
+use phrost_model::{TextRange, TextSize, short_name};
 use phrost_view::{
-    ImportEdit, ImportKind, IndexView, MemberAccess, NameAnchor,
+    ContainerReach, ImportEdit, ImportKind, IndexView, MemberKind, NameAnchor,
     built_class::{BuiltClass, DeclaredConstructor, HandedBy},
     services::Service,
 };
@@ -54,8 +54,21 @@ impl Offer for InjectService {
                     out.push(Self::action(title, edits, elsewhere, UNDEFINED_PROPERTY));
                 }
             }
-            if let Some(action) = Self::instead_of_fetching(sites, access) {
-                out.push(action);
+        }
+
+        // The reaches are asked for once: finding them reads the whole file, and a selection holds
+        // every access in it.
+        let calls: Vec<TextRange> = sites
+            .accesses()
+            .filter(|access| access.kind == MemberKind::Method)
+            .map(|access| access.range)
+            .collect();
+        if calls.is_empty() {
+            return;
+        }
+        for reach in view.container_reaches() {
+            if calls.iter().any(|call| reach.range.contains_range(*call)) {
+                out.extend(Self::instead_of_fetching(sites, &reach));
             }
         }
     }
@@ -86,10 +99,10 @@ impl InjectService {
     /// `\Drupal::service('shop.till')` as `$this->till`, with whatever that takes.
     fn instead_of_fetching(
         sites: &SubjectSites<'_, '_>,
-        access: &MemberAccess,
+        reach: &ContainerReach,
     ) -> Option<CodeAction> {
         let view = sites.view();
-        let fetched = view.service_fetched_at(access)?;
+        let fetched = view.service_fetched_by(reach)?;
         let class = view.enclosing_class(fetched.range.start())?;
         let property = fetched.property.as_str();
         let read = TextEdit::replace(fetched.range, format!("$this->{property}"));

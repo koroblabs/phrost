@@ -36,7 +36,9 @@ phpantom (93.2 %), Mago (87.1 %), Psalm (81.5 %) and intelephense (76.7 %). Re-r
   signature help; hover with rendered docblocks, and over a finding what its check is for; inlay
   hints; rename, including moving a file or a directory and the namespace it declares; code actions
   (imports, extracting a method, a variable or an interface, `switch` to `match`, a test for a
-  class, `phrost: allow` markers, docblock updates, quick fixes, `source.fixAll`).
+  class, handing a class the service it asks for, the class, method, property, constant or `match`
+  arm the code reaches for and nothing declares, `phrost: allow` markers, docblock updates, quick
+  fixes, `source.fixAll`).
 - **Presentation:** semantic tokens, folding ranges, selection ranges, formatting (PER-CS by
   default, plus PSR-12, Laravel Pint, Tempest, hackfmt and Drupal styles).
 - **Diagnostics as you type, and project-wide in the background:** undefined classes, functions and

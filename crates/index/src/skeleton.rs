@@ -1176,14 +1176,20 @@ impl ProjectSkeleton {
 
     /// Whether an indexed file stands at `path`.
     pub fn holds_path(&self, path: &std::path::Path) -> bool {
-        let wanted = self
+        // Spelled once for every file, and then compared as bytes. Comparing two paths walks the
+        // components of both, which over 31 000 files was 5 ms for one question.
+        let wanted: std::path::PathBuf = self
             .root
             .as_ref()
             .and_then(|root| path.strip_prefix(root).ok())
-            .unwrap_or(path);
-        self.files
-            .values()
-            .any(|file| std::path::Path::new(self.display_path(file)) == wanted)
+            .unwrap_or(path)
+            .components()
+            .collect();
+        let whole = self.root.as_ref().map(|root| root.join(&wanted));
+        self.files.values().any(|file| {
+            let held = file.path.as_os_str();
+            held == wanted.as_os_str() || whole.as_ref().is_some_and(|whole| held == whole)
+        })
     }
 
     /// Methods a framework calls on every instance of a class before anything else runs on it.

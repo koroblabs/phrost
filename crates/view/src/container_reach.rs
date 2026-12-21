@@ -23,6 +23,8 @@ pub struct ContainerReach {
     /// The class written before the `::`, as the declaration spells it.
     pub class: Name,
     pub method: Name,
+    /// Where each argument is.
+    pub arguments: Box<[TextRange]>,
     /// The class the call is written in, which the container constructs. A `String` for the reason
     /// `DocumentedDeclaration::owner` is one: this projection cannot intern.
     pub built: String,
@@ -78,6 +80,7 @@ impl IndexView<'_> {
             let ExprData::StaticCall {
                 class: target,
                 name: Some(method),
+                args,
                 range,
                 ..
             } = hir.expr(expr)
@@ -107,6 +110,11 @@ impl IndexView<'_> {
                     range: *range,
                     class,
                     method: method.clone(),
+                    arguments: hir
+                        .expr_list(*args)
+                        .iter()
+                        .map(|&argument| hir.expr(argument).range())
+                        .collect(),
                     built: built.clone(),
                     instead: rule.instead.clone(),
                 });

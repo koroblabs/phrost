@@ -1963,3 +1963,28 @@ Checked by typing `X.foreac` in front of written `foreach (X as $y)` loops of th
 517 of them, and applying the first row as a client does: every one it was offered for left the loop
 as written, 246 with the author's own name for `$y`. The 58 it was not offered for walk a literal or
 a `??`, which the reader of a receiver does not take for a value.
+
+## A menu asked for before the project is read offered repairs to things that were not broken
+
+`codeAction` answers while the index is still being built, so that extracting a variable works from
+the first second. But a class the pass has not reached yet is a class nothing declares: two classes
+out of five hundred were refused a service only because they were asked about first, and "create the
+missing class" would have been offered for one that exists. So an offer says whether it
+`needs_the_project`, every quick fix does by default, and those wait for the index.
+
+The probe that found it had a fault of its own that looked the same. `Server.initialize` in
+`tools/lspclient.py` already sends `initialized`; sending it again starts a second indexing pass,
+and ten of eighteen `match` probes then landed in the gap between the two and read as missing arms
+the fix could not see.
+
+## A selection asks every question once per access, and each was priced at a cursor
+
+`code actions` over a whole file reached 25.5 ms at p95 against a budget of 12, with the same
+request at a cursor at 4.3. Two causes, and neither shows in a test:
+
+- **Injecting a service** asked for the file's calls into the container once per method call, and
+  finding them reads the whole file. They are asked for once now.
+- **`holds_path`** compared `Path` with `Path` for each of 31 000 files, which walks the components
+  of both: 5 ms a question, asked by the two offers that create a file. It compares bytes now.
+
+  9.95 ms after. A new offer is measured with `just perf` at both rows, not only by its tests.

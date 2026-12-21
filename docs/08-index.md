@@ -727,3 +727,12 @@ dependency's class is still the one its developer means. A classmap-only class g
 this and loses nothing -- both declarations read as not autoloaded and path decides as before. Only
 names with two declarers pay, once per declarer now that the sort caches its key. Laravel.io 330 ->
 228 findings; every other corpus unchanged.
+
+## One name written once was several references
+
+What a method returns, what a class constructs and what a constant holds are lowered apart from the
+body they stand in, and each made a reference of its own for the same word. `return new Missing();`
+was reported twice and offered two identical imports. `add_name_ref` hands back the reference
+already made for the same range and data, so whoever reads a file's names sees each once. 16
+repeated findings went on four checkouts, no other line of `check` changed, and indexing 31 000
+files took the same 1.6 s.

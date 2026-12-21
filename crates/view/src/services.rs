@@ -14,11 +14,11 @@
 //! not for a word every module uses -- a checkout has dozens of ids ending in `.manager` -- so it
 //! is believed only where few enough services share it to read in a menu.
 
-use phrost_hir::body::ExprData;
 use phrost_model::{Name, TextRange, short_name};
 use phrost_sema::{ClassKind, MemberKind};
 
 use crate::{
+    container_reach::ContainerReach,
     references::{MemberAccess, MemberAccessOutcome},
     resolve::HIERARCHY_DEPTH,
     view::IndexView,
@@ -88,33 +88,11 @@ impl IndexView<'_> {
         self.services_called(access.name.as_str(), None)
     }
 
-    /// The service the static call at `access` fetches from the container, inside a class the
-    /// container builds.
-    pub fn service_fetched_at(&self, access: &MemberAccess) -> Option<FetchedService> {
-        if access.kind != MemberKind::Method {
-            return None;
-        }
-        let reach = self
-            .container_reaches()
-            .into_iter()
-            .find(|reach| reach.range.contains_range(access.range))?;
-        let open = self.current()?;
-        let hir = open.hir();
-        let mut arguments = None;
-        phrost_body::visit_every_expression(hir, &mut |hir, expr| {
-            if let ExprData::StaticCall { args, range, .. } = hir.expr(expr)
-                && *range == reach.range
-            {
-                arguments = Some(
-                    hir.expr_list(*args)
-                        .iter()
-                        .map(|&argument| hir.expr(argument).range())
-                        .collect::<Vec<_>>(),
-                );
-            }
-        });
+    /// The service `reach` fetches from the container.
+    pub fn service_fetched_by(&self, reach: &ContainerReach) -> Option<FetchedService> {
+        let hir = self.current()?.hir();
         let contracts = self.skeleton.returns();
-        match arguments?.as_slice() {
+        match &*reach.arguments {
             // `\Drupal::currentUser()`: the accessor is named after the service it hands out, and
             // what it declares it returns has to be what that service is.
             [] => {
