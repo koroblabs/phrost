@@ -32,19 +32,58 @@ impl TestFixture {
     }
 
     /// Whether `value` is written the way a person writes a name for something: lowercase letters
-    /// and digits, with `-`, `_` or `.` between words, and digits only while it is too short to be
-    /// a digest -- `'1234'` is typed, a 32-character hex string is not.
+    /// and digits with `-`, `_` or `.` between words -- `'client-secret-12345'`, `'svc-pass'`,
+    /// `'1234'` -- or a JSON document whose credentials are all such labels.
     ///
     /// No uppercase and no other symbol, because those are what a generated secret and a chosen
-    /// password both have and a label does not.
+    /// password both have and a label does not. And a long value is generated when one of its words
+    /// mixes letters and digits: a hex digest is one such word, a UUID five, while a label's words
+    /// are each a word or a number.
     pub(super) fn is_a_label(value: &str) -> bool {
-        let mut has_a_digit = false;
+        if let Some(document) = Self::json_object(value) {
+            return Self::credentials_are_labels(&document);
+        }
         let typed = value.chars().all(|character| {
-            has_a_digit |= character.is_ascii_digit();
             character.is_ascii_lowercase()
                 || character.is_ascii_digit()
                 || matches!(character, '-' | '_' | '.')
         });
-        typed && !(has_a_digit && value.len() >= Self::GENERATED_FROM)
+        let mixed_word = value.split(['-', '_', '.']).any(|word| {
+            word.chars().any(|character| character.is_ascii_digit())
+                && word.chars().any(|character| character.is_ascii_lowercase())
+        });
+        typed && !(mixed_word && value.len() >= Self::GENERATED_FROM)
+    }
+
+    /// The value as a JSON object, when it is one: a test that stores a credentials document
+    /// writes it whole, `'{"username":"svc","password":"old-pass"}'`.
+    fn json_object(value: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
+        if !value.trim_start().starts_with('{') {
+            return None;
+        }
+        match serde_json::from_str(value).ok()? {
+            serde_json::Value::Object(object) => Some(object),
+            _ => None,
+        }
+    }
+
+    /// Whether every string under a credential's name in the document, at any depth, is a label.
+    /// The names are the ones the rule itself goes by; anything else in the document -- a user
+    /// name, a timestamp -- is not what it is about.
+    fn credentials_are_labels(document: &serde_json::Map<String, serde_json::Value>) -> bool {
+        document.iter().all(|(name, value)| match value {
+            serde_json::Value::Object(inner) => Self::credentials_are_labels(inner),
+            serde_json::Value::String(text) if Self::names_a_credential(name) => {
+                Self::is_a_label(text)
+            }
+            _ => true,
+        })
+    }
+
+    fn names_a_credential(name: &str) -> bool {
+        let name = name.to_ascii_lowercase();
+        ["pass", "secret", "token", "key"]
+            .iter()
+            .any(|word| name.contains(word))
     }
 }

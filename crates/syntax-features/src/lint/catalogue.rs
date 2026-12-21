@@ -53,7 +53,8 @@ const NARROWED: &[(&str, &str)] = &[
          path or route, a word in a non-Latin script, validation rules such as \
          `'required|string'`, the key's own name, a type or cast name such as `'hashed'`, a \
          placeholder, an entity tag, a password hash, a message in a file of messages, and in a test a value typed as words, such \
-         as `'api-secret'` -- one that looks generated or chosen stays reported there too.",
+         as `'api-secret'`, or a JSON document of such -- one that looks generated or chosen \
+         stays reported there too.",
     ),
     (
         "no-insecure-comparison",

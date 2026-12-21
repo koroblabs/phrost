@@ -45,6 +45,7 @@ final class GatewayConfigTest
             'password' => 'secret',
             'api_key' => 'staging.key_1',
             'secret' => '1234',
+            'client_secret' => 'client-secret-12345',
         ];
     }
 }
@@ -73,6 +74,7 @@ fn the_same_labels_outside_a_test_are_reported() {
         no-literal-password: 'password' => 'secret',
         no-literal-password: 'api_key' => 'staging.key_1',
         no-literal-password: 'secret' => '1234',
+        no-literal-password: 'client_secret' => 'client-secret-12345',
     "#]]
     .assert_eq(&render("modules/gateway/src/GatewayConfig.php", LABELS));
 }
@@ -92,6 +94,7 @@ final class GatewayConfigTest
             'secret' => 'sk_live_51Hc8f2GxkPq0aZ7r',
             'token' => '9e107d9d372bb6826bd81d3542a419d6',
             'password' => 'Hunter2024!',
+            'api_key' => '3f2b9c1e-7a4d-4e8b-9c6f-1d2e3f4a5b6c',
         ];
     }
 }
@@ -101,6 +104,7 @@ final class GatewayConfigTest
         no-literal-password: 'secret' => 'sk_live_51Hc8f2GxkPq0aZ7r',
         no-literal-password: 'token' => '9e107d9d372bb6826bd81d3542a419d6',
         no-literal-password: 'password' => 'Hunter2024!',
+        no-literal-password: 'api_key' => '3f2b9c1e-7a4d-4e8b-9c6f-1d2e3f4a5b6c',
     "#]]
     .assert_eq(&render("tests/Feature/GatewayConfigTest.php", source));
 }
@@ -124,4 +128,36 @@ fn a_test_class_is_a_test_wherever_it_lives() {
         no findings
     "#]]
     .assert_eq(&render("src/Gateway/GatewayConfigTest.php", LABELS));
+}
+
+/// A credentials document a test stores whole is judged by what it holds under a credential's name.
+#[test]
+fn a_json_document_of_labels_in_a_test_is_not_a_credential() {
+    let source = r#"<?php
+
+final class VaultClientTest
+{
+    private ?string $secret = '{"username":"svc-user","password":"old-pass","changed_at":1760000000}';
+}
+"#;
+    expect![[r#"
+        no findings
+    "#]]
+    .assert_eq(&render("tests/VaultClientTest.php", source));
+}
+
+/// And a document holding a real-looking key is reported like the key would be.
+#[test]
+fn a_json_document_holding_a_generated_key_in_a_test_is_reported() {
+    let source = r#"<?php
+
+final class VaultClientTest
+{
+    private ?string $secret = '{"username":"svc-user","api_key":"sk_live_51Hc8f2GxkPq0aZ7r"}';
+}
+"#;
+    expect![[r#"
+        no-literal-password: $secret = '{"username":"svc-user","api_key":"sk_live_51Hc8f2GxkPq0aZ7r"}';
+    "#]]
+    .assert_eq(&render("tests/VaultClientTest.php", source));
 }
