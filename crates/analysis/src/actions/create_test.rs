@@ -33,6 +33,7 @@ impl Offer for CreateTest {
             .iter()
             .map(|name| {
                 style.method(
+                    &format!("Tests {}().", under_test(name)),
                     &format!("public function {name}(): void"),
                     "self::markTestIncomplete();",
                 )
@@ -42,6 +43,7 @@ impl Offer for CreateTest {
             strict_types: planned.strict_types,
             namespace: Some(&planned.namespace),
             imports: &imports,
+            summary: format!("Tests {}.", planned.class),
             header: format!("final class {}Test extends {base}", planned.class),
             members: &members,
         }
@@ -60,4 +62,13 @@ impl Offer for CreateTest {
             }),
         });
     }
+}
+
+/// `load` out of `testLoad`.
+fn under_test(name: &str) -> String {
+    let mut rest = name.strip_prefix("test").unwrap_or(name).to_owned();
+    if let Some(first) = rest.get_mut(..1) {
+        first.make_ascii_lowercase();
+    }
+    rest
 }

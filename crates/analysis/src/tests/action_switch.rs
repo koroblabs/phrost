@@ -168,6 +168,38 @@ class Card {
     );
 }
 
+/// Two spaces a level, and a last arm with nothing below it to fall into.
+#[test]
+fn an_arm_is_as_far_in_as_the_case_was() {
+    check(
+        r#"
+//- /app.php
+<?php
+function size(int $n): string {
+  sw@at@itch ($n) {
+    case 1:
+      $size = 'one';
+      break;
+
+    default:
+      $size = 'many';
+  }
+  return $size;
+}
+"#,
+        expect![[r#"
+            <?php
+            function size(int $n): string {
+              $size = match ($n) {
+                1 => 'one',
+                default => 'many',
+              };
+              return $size;
+            }
+        "#]],
+    );
+}
+
 fn refused(fixture: &str) {
     check(
         fixture,

@@ -45,6 +45,7 @@ impl Offer for ExtractInterface {
             strict_types: found.strict_types,
             namespace: found.namespace.as_deref(),
             imports: &found.imports,
+            summary: format!("Defines the interface for {}.", found.class),
             header: format!("interface {}", found.name),
             members: &members,
         }

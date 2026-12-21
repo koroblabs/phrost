@@ -251,6 +251,9 @@ class Re@at@po {
 
         namespace App;
 
+        /**
+         * Defines the interface for Repo.
+         */
         interface RepoInterface {
 
           public function find(int $id): void;

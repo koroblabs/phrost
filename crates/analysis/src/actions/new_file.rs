@@ -30,14 +30,24 @@ impl Style {
         }
     }
 
+    /// The docblock Drupal's standard asks for above every class and method, and nothing elsewhere:
+    /// it would only repeat the name.
+    fn docblock(self, indent: &str, summary: &str) -> String {
+        match self.drupal {
+            true => format!("{indent}/**\n{indent} * {summary}\n{indent} */\n"),
+            false => String::new(),
+        }
+    }
+
     /// An empty method body with one statement, at one level in.
-    pub(super) fn method(self, header: &str, statement: &str) -> String {
+    pub(super) fn method(self, summary: &str, header: &str, statement: &str) -> String {
         let step = self.step();
+        let docblock = self.docblock(step, summary);
         let opens = match self.drupal {
             true => " {".to_owned(),
             false => format!("\n{step}{{"),
         };
-        format!("{step}{header}{opens}\n{step}{step}{statement}\n{step}}}")
+        format!("{docblock}{step}{header}{opens}\n{step}{step}{statement}\n{step}}}")
     }
 }
 
@@ -46,6 +56,8 @@ pub(super) struct PhpFile<'a> {
     pub(super) strict_types: bool,
     pub(super) namespace: Option<&'a str>,
     pub(super) imports: &'a [String],
+    /// What it is, for the docblock of a style that has one.
+    pub(super) summary: String,
     /// `interface Foo`, `final class FooTest extends TestCase`.
     pub(super) header: String,
     /// Each member with its own indentation and no newline after it.
@@ -71,7 +83,11 @@ impl PhpFile<'_> {
             (true, true) => " {\n\n}".to_owned(),
             (true, false) => format!(" {{\n\n{members}\n\n}}"),
         };
-        sections.push(format!("{}{body}", self.header));
+        sections.push(format!(
+            "{}{}{body}",
+            style.docblock("", &self.summary),
+            self.header
+        ));
         format!("{}\n", sections.join("\n\n"))
     }
 }

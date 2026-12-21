@@ -69,6 +69,15 @@ impl IndexView<'_> {
         }
 
         let indent = self.indentation_at(found.switch.start());
+        // One level as this file writes it: how far in its own `case` stands.
+        let step = found
+            .arms
+            .first()
+            .and_then(|arm| arm.labels.first())
+            .map(|&label| self.indentation_at(hir.expr(label).range().start()))
+            .and_then(|case| case.strip_prefix(&indent).map(str::to_owned))
+            .filter(|step| !step.is_empty())
+            .unwrap_or_else(|| "    ".to_owned());
         let mut written = match &found.assigns {
             Some(assigns) => format!("{} = ", self.text_in(assigns.target)?),
             None => "return ".to_owned(),
@@ -105,7 +114,7 @@ impl IndexView<'_> {
                     .collect::<Option<Vec<_>>>()?
                     .join(", "),
             };
-            written.push_str(&format!("{indent}    {labels} => {},\n", value.trim()));
+            written.push_str(&format!("{indent}{step}{labels} => {},\n", value.trim()));
         }
         written.push_str(&format!("{indent}}};"));
         Some(SwitchConversion {

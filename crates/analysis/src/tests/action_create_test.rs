@@ -158,8 +158,14 @@ class Tot@at@al {
 
         use Acme\Tests\UnitTestCase;
 
+        /**
+         * Tests Total.
+         */
         final class TotalTest extends UnitTestCase {
 
+          /**
+           * Tests sum().
+           */
           public function testSum(): void {
             self::markTestIncomplete();
           }

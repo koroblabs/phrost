@@ -70,7 +70,7 @@ pub fn switch_convertible_at(hir: &FileHir, at: TextRange) -> Option<SwitchConve
         if case.is_default || case.conditions.is_empty() {
             return None;
         }
-        arms.push(arm(hir, case, &mut assigns)?);
+        arms.push(arm(hir, case, false, &mut assigns)?);
     }
     // Without a `default` a `match` throws where the `switch` did nothing, and one that shares its
     // arm with labels has no spelling in a `match`.
@@ -78,7 +78,7 @@ pub fn switch_convertible_at(hir: &FileHir, at: TextRange) -> Option<SwitchConve
     if !last.is_default || !hir.expr_list(last.conditions).is_empty() || arms.is_empty() {
         return None;
     }
-    let default = arm(hir, last, &mut assigns)?;
+    let default = arm(hir, last, true, &mut assigns)?;
     Some(SwitchConvertible {
         switch: *range,
         subject: *subject,
@@ -89,33 +89,32 @@ pub fn switch_convertible_at(hir: &FileHir, at: TextRange) -> Option<SwitchConve
 }
 
 /// One case read as an arm. `shape` is what the arms before it settled: unset for the first,
-/// `Some(None)` for returning, `Some(Some(_))` for assigning that variable.
+/// `Some(None)` for returning, `Some(Some(_))` for assigning that variable. `is_last` is the one arm
+/// with nothing to fall into, whose `break;` many leave out.
 fn arm(
     hir: &FileHir,
     case: &phrost_hir::body::SwitchCaseData,
+    is_last: bool,
     shape: &mut Option<Option<SwitchAssigns>>,
 ) -> Option<SwitchArm> {
-    let (statement, written, leave) = match *hir.stmt_list(case.body) {
-        [only] => {
-            let StmtData::Return {
-                value: Some(_),
-                range,
-            } = hir.stmt(only)
-            else {
-                return None;
-            };
-            (*range, None, None)
-        }
-        [first, second] => {
-            let StmtData::Expr { expr, range } = hir.stmt(first) else {
-                return None;
-            };
-            let StmtData::Leave {
-                kind: LeaveKind::Break,
-                range: leave,
-            } = hir.stmt(second)
-            else {
-                return None;
+    let (first, second) = match *hir.stmt_list(case.body) {
+        [only] => (only, None),
+        [first, second] => (first, Some(second)),
+        _ => return None,
+    };
+    let (statement, written, leave) = match hir.stmt(first) {
+        StmtData::Return {
+            value: Some(_),
+            range,
+        } if second.is_none() => (*range, None, None),
+        StmtData::Expr { expr, range } if second.is_some() || is_last => {
+            let leave = match second.map(|second| hir.stmt(second)) {
+                None => None,
+                Some(StmtData::Leave {
+                    kind: LeaveKind::Break,
+                    range,
+                }) => Some(*range),
+                Some(_) => return None,
             };
             let ExprData::Assign {
                 operator: AssignOp::Plain,
@@ -140,7 +139,7 @@ fn arm(
                 name: name.clone(),
                 target: *target,
             };
-            (*range, Some(written), Some(*leave))
+            (*range, Some(written), leave)
         }
         _ => return None,
     };
