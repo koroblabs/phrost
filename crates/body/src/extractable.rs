@@ -164,7 +164,7 @@ pub fn extractable_at(hir: &FileHir, at: TextRange) -> Option<Extractable> {
 /// where it ends: a synthesized clause owns everything after it including the final `else`, so its
 /// range ends with the whole chain, while a nested `if` written inside an `else` block ends before
 /// its own closing brace.
-fn is_an_elseif(hir: &FileHir, statement: phrost_hir::StmtId, range: TextRange) -> bool {
+pub(crate) fn is_an_elseif(hir: &FileHir, statement: phrost_hir::StmtId, range: TextRange) -> bool {
     if !matches!(hir.stmt(statement), StmtData::If { .. }) {
         return false;
     }
@@ -204,7 +204,7 @@ fn selects_or_defers(data: &ExprData) -> bool {
 /// A variable already is one, and `$v = $x;` says nothing. A literal is already as plain as it gets.
 /// Everything else -- a call, an access, a construction, an operator -- is something a reader could
 /// want a name for.
-fn worth_lifting(data: &ExprData) -> bool {
+pub(crate) fn worth_lifting(data: &ExprData) -> bool {
     !matches!(
         data,
         ExprData::Variable { .. }

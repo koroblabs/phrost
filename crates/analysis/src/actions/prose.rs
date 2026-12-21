@@ -69,6 +69,8 @@ pub(super) fn return_prose(rendered: &str) -> String {
     if bare.starts_with("array{") {
         return finish("The array");
     }
+    // What is in a container is said by the tag, and `rsplit` over it answers `Order>`.
+    let bare = bare.split('<').next().unwrap_or(bare);
     let short = bare.rsplit('\\').next().unwrap_or(bare);
     match short {
         "bool" => "TRUE if it does, FALSE otherwise.".to_owned(),

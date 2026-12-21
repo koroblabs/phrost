@@ -238,7 +238,30 @@ class Report
     }
 }
 "#,
-        expect!["(nothing offered)\n"],
+        expect![[r#"
+            Extract method extracted()
+            ----
+            <?php
+            namespace App;
+
+            class Report
+            {
+                public function run(Report $other, bool $flag): void
+                {
+                    $ok = $flag && $this->extracted($other);
+                }
+
+                private function extracted(self $other): string
+                {
+                    return $other->getTitle();
+                }
+
+                public function getTitle(): string
+                {
+                    return '';
+                }
+            }
+        "#]],
     );
 }
 
@@ -263,7 +286,30 @@ class Report
     }
 }
 "#,
-        expect!["(nothing offered)\n"],
+        expect![[r#"
+            Extract method extracted()
+            ----
+            <?php
+            namespace App;
+
+            class Report
+            {
+                public function run(Report $other, bool $flag): void
+                {
+                    $held = $flag ? $this->extracted($other) : '';
+                }
+
+                private function extracted(self $other): string
+                {
+                    return $other->getTitle();
+                }
+
+                public function getTitle(): string
+                {
+                    return '';
+                }
+            }
+        "#]],
     );
 }
 
@@ -506,7 +552,35 @@ class Report
     }
 }
 "#,
-        expect!["(nothing offered)\n"],
+        expect![[r#"
+            Extract method extracted()
+            ----
+            <?php
+            namespace App;
+
+            class Report
+            {
+                public function run(Report $other, bool $flag): void
+                {
+                    if ($flag) {
+                        $ok = 1;
+                    }
+                    elseif ($this->extracted($other)) {
+                        $ok = 2;
+                    }
+                }
+
+                private function extracted(self $other): string
+                {
+                    return $other->getTitle();
+                }
+
+                public function getTitle(): string
+                {
+                    return '';
+                }
+            }
+        "#]],
     );
 }
 

@@ -75,7 +75,7 @@ impl DocStyle {
     ///
     /// Anything unrecognised gets the plain layout, which a Drupal file also accepts -- so a project
     /// naming a style nothing here knows gets a docblock rather than none.
-    fn named(style: Option<&str>) -> Self {
+    pub(super) fn named(style: Option<&str>) -> Self {
         match style {
             Some("drupal") => Self::Drupal,
             _ => Self::Plain,
@@ -96,19 +96,38 @@ fn written(found: &Documentable, style: DocStyle, published: bool) -> String {
         true => super::prose::PLACEHOLDER.to_owned(),
         false => super::prose::summary_of(found.name.as_str()),
     };
+    if published {
+        return format!("/**\n{indent} * {summary}\n{indent} */\n{indent}");
+    }
+    laid_out(
+        &Tags {
+            params: &found.params,
+            returns: found.returns.as_deref(),
+            throws: &found.throws,
+        },
+        &summary,
+        indent,
+        style,
+    )
+}
+
+/// What a generated docblock's tags say.
+pub(super) struct Tags<'a> {
+    pub(super) params: &'a [DocumentedParam],
+    pub(super) returns: Option<&'a str>,
+    pub(super) throws: &'a [phrost_model::Name],
+}
+
+/// The block itself, its last line's indentation included.
+pub(super) fn laid_out(found: &Tags<'_>, summary: &str, indent: &str, style: DocStyle) -> String {
     // Everything before the `*` of every line, which is what `tag` lays a line out against.
     let star = format!("{indent} ");
     let mut out = format!("/**\n{indent} * {summary}\n");
 
-    if published {
-        out.push_str(&format!("{indent} */\n{indent}"));
-        return out;
-    }
-
     if !found.params.is_empty() || found.returns.is_some() || !found.throws.is_empty() {
         out.push_str(&format!("{indent} *\n"));
     }
-    for param in &found.params {
+    for param in found.params {
         out.push_str(&tag(
             &star,
             style,
@@ -117,7 +136,7 @@ fn written(found: &Documentable, style: DocStyle, published: bool) -> String {
             &super::prose::param_prose(param.name.as_str()),
         ));
     }
-    if let Some(returns) = &found.returns {
+    if let Some(returns) = found.returns {
         // Drupal puts a blank line between the two groups; the plain layout runs them together.
         if style == DocStyle::Drupal && !found.params.is_empty() {
             out.push_str(&format!("{indent} *\n"));
@@ -136,7 +155,7 @@ fn written(found: &Documentable, style: DocStyle, published: bool) -> String {
         if style == DocStyle::Drupal && (!found.params.is_empty() || found.returns.is_some()) {
             out.push_str(&format!("{indent} *\n"));
         }
-        for thrown in &found.throws {
+        for thrown in found.throws {
             let rendered = format!("\\{thrown}");
             out.push_str(&tag(
                 &star,

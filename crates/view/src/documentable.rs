@@ -325,13 +325,24 @@ impl IndexView<'_> {
         hir: &phrost_hir::FileHir,
         body: phrost_hir::BodyId,
     ) -> Vec<(Name, TextRange)> {
+        let scopes = phrost_body::catch_scopes(hir, hir.body(body).statements);
+        self.thrown_past(hir, body, &scopes)
+    }
+
+    /// [`Self::thrown_classes`] with the handlers named: code about to move out of a `try` is no
+    /// longer under its `catch`.
+    pub(crate) fn thrown_past(
+        &self,
+        hir: &phrost_hir::FileHir,
+        body: phrost_hir::BodyId,
+        scopes: &[phrost_body::CatchScope],
+    ) -> Vec<(Name, TextRange)> {
         let statements = hir.body(body).statements;
-        let scopes = phrost_body::catch_scopes(hir, statements);
         phrost_body::throw_sites(hir, statements)
             .into_iter()
             .filter_map(|site| {
                 let class = self.class_of_target(site.range.start(), hir, site.class)?;
-                (!self.caught_by(hir, &scopes, &class, site.range)).then_some((class, site.range))
+                (!self.caught_by(hir, scopes, &class, site.range)).then_some((class, site.range))
             })
             .collect()
     }

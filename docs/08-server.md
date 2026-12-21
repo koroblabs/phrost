@@ -1921,3 +1921,29 @@ more than before the move. What still names the old place is prose: `@package` l
 
 A grouped `use App\Pay\{Coin, Till};` is not rewritten. None of the reference project's files writes
 one.
+
+## Extract method was right on paper, and running both programs is what said where it was not
+
+Every line range of one file of loops, references, handlers and strings, extracted, and `php` run
+over the original and over each result: 2 491 selections, 165 offered, **3 of them computing
+something else**. `$alias = &$rows[0];` had moved and `$alias = [...]` below it had not, so the tie
+ended with the method that made it. The analysis asked whether anything went on _reading_ the alias;
+a write through one is the case that matters, and a write is what liveness calls the end of a value.
+Now a name tied inside and named again after is refused, `unset($row)` aside: 150 offered, none
+wrong.
+
+What `php` could not say, `phrost check` over 200-odd extractions in the reference project did, by
+what it reported that the original did not have:
+
+- **The offset right behind a `}` is still inside the block.** That is what a cursor there wants,
+  and a type asked for at the end of a statement got the branch's own answer: a method returning
+  `int|string|null` declared `string`. Ask one past the end.
+- **`static $rows;` is null until something writes it**, whatever the writes in the body say, so a
+  parameter typed by them refuses the first call.
+- **Code that only throws is `never`**, or the guard it was taken out of stops ruling anything out.
+- **A trait's private method loses to a method of the class using it.** The name has to be free
+  there too.
+
+And one was the checker's own: `[$form, $rows] = $this->start();` was not read as filling `$rows`,
+so of two branches appending to it the last was taken for what every row holds, and a comparison
+with the other was "always false".

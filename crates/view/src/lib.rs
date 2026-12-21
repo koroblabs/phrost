@@ -54,6 +54,8 @@ mod cursor;
 mod declared_input_uses;
 mod declared_inputs;
 mod deprecated_uses;
+mod detach;
+mod detached_code;
 mod discarded_results;
 mod dispatched;
 mod doc_contradictions;
@@ -185,6 +187,7 @@ pub use self::{
     declared_input_uses::UndeclaredInput,
     declared_inputs::DeclaredInputEntry,
     deprecated_uses::{DeprecatedKind, DeprecatedUse},
+    detach::{MethodExtraction, MethodParameter, MethodResult, ValueType},
     discarded_results::DiscardedResult,
     dispatched::DispatchSite,
     doc_contradictions::{DocContradiction, DocContradictionKind},

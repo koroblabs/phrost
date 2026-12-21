@@ -1151,7 +1151,7 @@ pub(crate) fn visit_calls_before(
 /// Written out rather than derived from the node's children, because the point is to walk *only*
 /// statements: descending through expressions here would reach a closure body, whose calls have not
 /// run at all.
-fn statement_bodies(hir: &FileHir, data: &StmtData) -> Vec<IdSlice<StmtId>> {
+pub(crate) fn statement_bodies(hir: &FileHir, data: &StmtData) -> Vec<IdSlice<StmtId>> {
     match data {
         StmtData::If {
             then_branch,

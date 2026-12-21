@@ -105,11 +105,57 @@ impl IndexView<'_> {
             return Vec::new();
         };
         let hir = open.hir();
-        let statements = hir.body(body.0).statements;
-        let scopes = phrost_body::catch_scopes(hir, statements);
+        let scopes = phrost_body::catch_scopes(hir, hir.body(body.0).statements);
+        self.thrown_by_calls(hir, body.0, &scopes, None)
+    }
 
+    /// What the code in `within` would throw out of a method of its own: what it writes, then what
+    /// its calls declare. A programming error is left out, as it is everywhere a tag is written.
+    pub(crate) fn thrown_out_of(
+        &self,
+        hir: &phrost_hir::FileHir,
+        body: phrost_hir::BodyId,
+        within: TextRange,
+    ) -> Vec<Name> {
+        // Only a `try` that moves along with its handlers still catches.
+        let mut scopes = phrost_body::catch_scopes(hir, hir.body(body).statements);
+        scopes.retain(|scope| {
+            within.contains_range(scope.guarded)
+                && scope
+                    .caught
+                    .iter()
+                    .all(|&name| within.contains_range(hir.name_ref(name).range))
+        });
+        let written = self
+            .thrown_past(hir, body, &scopes)
+            .into_iter()
+            .filter(|(_, at)| within.contains_range(*at))
+            .map(|(class, _)| class);
+        let promised = self
+            .thrown_by_calls(hir, body, &scopes, Some(within))
+            .into_iter()
+            .map(|site| site.thrown.class);
+        let mut found: Vec<Name> = Vec::new();
+        for class in written.chain(promised) {
+            if !found.contains(&class) && !self.is_a_programming_error(class.as_str()) {
+                found.push(class);
+            }
+        }
+        found
+    }
+
+    fn thrown_by_calls(
+        &self,
+        hir: &phrost_hir::FileHir,
+        body: phrost_hir::BodyId,
+        scopes: &[phrost_body::CatchScope],
+        within: Option<TextRange>,
+    ) -> Vec<ThrownByCall> {
         let mut found: Vec<ThrownByCall> = Vec::new();
-        for call in phrost_body::call_sites_in(hir, statements) {
+        for call in phrost_body::call_sites_in(hir, hir.body(body).statements) {
+            if within.is_some_and(|within| !within.contains_range(call.range)) {
+                continue;
+            }
             let Some(callee) = self.callee_of(hir, &call) else {
                 continue;
             };
@@ -132,7 +178,7 @@ impl IndexView<'_> {
                 .map(|class| (class, true))
                 .chain(undeclared.iter().map(|class| (class, false)));
             for (class, declares) in thrown {
-                if self.caught_by(hir, &scopes, class, call.callee_range) {
+                if self.caught_by(hir, scopes, class, call.callee_range) {
                     continue;
                 }
                 if found.iter().any(|seen| seen.thrown.class == *class) {

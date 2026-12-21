@@ -19,12 +19,16 @@
 //! Getting this backwards produces the worst kind of wrong answer: a name that exists outside with a
 //! different type, described confidently.
 
+mod aliases;
 mod assignment_sites;
 mod binding;
 mod bound_closures;
 mod calls;
 mod caught;
+mod certainly_bound;
+mod children;
 mod clone_with;
+mod detachable;
 mod discarded_calls;
 mod documented;
 mod early_reads;
@@ -37,6 +41,7 @@ mod flow;
 mod iteration;
 mod kept_by_callback;
 mod keyed_elements;
+mod liveness;
 mod locals;
 mod matches;
 mod members;
@@ -72,6 +77,7 @@ pub use self::{
         ArgumentSite, CallSite, CallTarget, a_call_is_named_at, call_site_at, call_sites,
         call_sites_in, enclosing_call, offset_write_calls,
     },
+    detachable::{Detachable, DetachedInput, DetachedReturns, detachable_at},
     discarded_calls::discarded_calls,
     early_reads::{EarlyRead, locals_read_before_bound},
     elements::{ElementWrite, element_written},
@@ -84,6 +90,7 @@ pub use self::{
     iteration::{IteratedSubject, iterated_subjects},
     kept_by_callback::kept_by_callback,
     keyed_elements::{KeyedElement, keyed_element_at, keyed_elements, keyed_siblings_at},
+    liveness::PassedAway,
     locals::{
         BindingKind, LocalBinding, bound_on_some_path, element_key_name, local_binding, local_name,
         locals_in_scope,

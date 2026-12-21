@@ -460,7 +460,7 @@ impl IndexView<'_> {
 /// - a **name no parameter has**, which PHP collects into a variadic or raises an `Error` for.
 ///   Nothing is yielded for it and the arguments after it are still paired, because a name carries
 ///   its own position and one bad name does not move the others.
-fn paired<'a>(
+pub(crate) fn paired<'a>(
     arguments: &'a [ArgumentSite],
     params: &'a [Parameter],
 ) -> Vec<(&'a ArgumentSite, &'a Parameter)> {

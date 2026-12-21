@@ -29,6 +29,7 @@ mod constructor;
 mod defaulted;
 mod doc_tags;
 mod extract;
+mod extract_method;
 mod fix_all;
 mod implement;
 mod import;
@@ -239,6 +240,7 @@ const OFFERS: &[&dyn Offer] = &[
     &misspelt_tag::RenameMisspeltTag,
     &named_label::CorrectNamedLabel,
     &extract::ExtractVariable,
+    &extract_method::ExtractMethod,
     &implement::ImplementRequired,
     &import::ImportClass,
     &inline::InlineVariable,

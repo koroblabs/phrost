@@ -218,6 +218,7 @@ mod action_constructor;
 mod action_defaulted;
 mod action_doc_tags;
 mod action_extract;
+mod action_extract_method;
 mod action_fix_all;
 mod action_implement;
 mod action_inheritdoc;
