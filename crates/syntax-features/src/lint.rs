@@ -33,11 +33,13 @@ mod explained_catch;
 mod message_catalog;
 mod php_floor;
 mod placeholder;
+mod test_fixture;
 
 use deprecation_notice::DeprecationNotice;
 use explained_catch::ExplainedCatch;
 use message_catalog::MessageCatalog;
 use php_floor::PhpFloor;
+use test_fixture::TestFixture;
 
 /// One thing a rule found.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -615,10 +617,14 @@ fn is_a_written_string(expression: &Expression<'_>) -> bool {
 /// `in_a_catalog` is asked only of a value that reads as a message, and only then: a file that is a
 /// table of messages (see `MessageCatalog`) makes `'Passwort'` a label, and says nothing about
 /// `'Ledger2026!'` sitting in a settings file that happens to return mostly sentences.
+///
+/// `in_a_test` lets through one more shape, and only there: a value typed as words, which is how a
+/// test names the credential it hands over (see `TestFixture`).
 fn password_finding_is_credential_shaped(
     text: &str,
     issue: &Issue,
     name_span: Span,
+    in_a_test: bool,
     in_a_catalog: impl FnOnce() -> bool,
 ) -> bool {
     let Some(value_span) = issue
@@ -632,6 +638,7 @@ fn password_finding_is_credential_shaped(
 
     let value = annotation_text(text, value_span);
     is_credential_shaped(annotation_text(text, name_span), value)
+        && !(in_a_test && TestFixture::is_a_label(unwrapped(value)))
         && !(is_a_message(unwrapped(value)) && in_a_catalog())
 }
 
@@ -714,9 +721,13 @@ pub fn lint(
                 return None;
             }
             if code == "no-literal-password"
-                && !password_finding_is_credential_shaped(text, &issue, span, || {
-                    *catalog.get_or_insert_with(|| MessageCatalog::is(program))
-                })
+                && !password_finding_is_credential_shaped(
+                    text,
+                    &issue,
+                    span,
+                    TestFixture::is_a_test(name),
+                    || *catalog.get_or_insert_with(|| MessageCatalog::is(program)),
+                )
             {
                 return None;
             }
@@ -802,6 +813,10 @@ fn named_rules(selection: LintSelection<'_>) -> Option<mago_linter::settings::Ru
 #[cfg(test)]
 #[path = "lint/no_literal_password.rs"]
 mod no_literal_password_tests;
+
+#[cfg(test)]
+#[path = "lint/no_literal_password_in_tests.rs"]
+mod no_literal_password_in_tests_tests;
 
 #[cfg(test)]
 #[path = "lint/mago_vocabulary.rs"]

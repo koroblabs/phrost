@@ -52,7 +52,8 @@ const NARROWED: &[(&str, &str)] = &[
         "A value that cannot be a credential: three characters or fewer, one holding a space, a \
          path or route, a word in a non-Latin script, validation rules such as \
          `'required|string'`, the key's own name, a type or cast name such as `'hashed'`, a \
-         placeholder, an entity tag, a password hash, or a message in a file of messages.",
+         placeholder, an entity tag, a password hash, a message in a file of messages, and in a test a value typed as words, such \
+         as `'api-secret'` -- one that looks generated or chosen stays reported there too.",
     ),
     (
         "no-insecure-comparison",
