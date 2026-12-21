@@ -216,6 +216,7 @@ mod action_annotation;
 mod action_arrow;
 mod action_constant;
 mod action_constructor;
+mod action_create_class;
 mod action_create_test;
 mod action_defaulted;
 mod action_doc_tags;

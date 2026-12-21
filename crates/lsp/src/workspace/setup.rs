@@ -220,6 +220,9 @@ impl Workspace {
             .set_source_roots(self.autoload.namespace_roots());
         // The same directories with the prefix each stands for, which is what says whether a file
         // declares the namespace the autoloader will look for it under.
+        let mut dependencies = self.dependency_paths.clone();
+        dependencies.push(layout.vendor_dir().to_path_buf());
+        self.skeleton.set_dependency_paths(dependencies);
         self.skeleton.set_namespace_rules(
             self.autoload
                 .psr4_rules()

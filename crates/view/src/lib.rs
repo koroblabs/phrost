@@ -101,6 +101,7 @@ mod named_arguments;
 mod names;
 mod namespace_paths;
 mod namespaces;
+mod new_class;
 mod not_callable;
 mod not_iterable;
 mod out_of_context;
@@ -226,6 +227,7 @@ pub use self::{
     names::{DocblockName, NameReference},
     namespace_paths::PathContinuations,
     namespaces::NamespaceDeclaration,
+    new_class::{PlannedClass, RequiredKind},
     not_callable::NotCallable,
     not_iterable::{NotIterable, NotIterableLoop},
     out_of_context::OutOfContext,

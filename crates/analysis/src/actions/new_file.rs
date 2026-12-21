@@ -56,6 +56,23 @@ impl Style {
     }
 }
 
+impl Style {
+    /// A constructor that takes `parameters` as private readonly properties, one to a line.
+    pub(super) fn promoting_constructor(self, class: &str, parameters: &[String]) -> String {
+        let step = self.step();
+        let docblock = self.docblock(step, &format!("Constructs a new {class} object."));
+        let promoted: String = parameters
+            .iter()
+            .map(|parameter| format!("{step}{step}private readonly {parameter},\n"))
+            .collect();
+        let body = match self.drupal {
+            true => " {}".to_owned(),
+            false => format!(" {{\n{step}}}"),
+        };
+        format!("{docblock}{step}public function __construct(\n{promoted}{step}){body}")
+    }
+}
+
 /// One class-like in a file of its own.
 pub(super) struct PhpFile<'a> {
     pub(super) strict_types: bool,

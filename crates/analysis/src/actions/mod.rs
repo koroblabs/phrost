@@ -28,6 +28,7 @@ mod annotation;
 mod arrow_function;
 mod constant;
 mod constructor;
+mod create_class;
 mod create_test;
 mod defaulted;
 mod doc_tags;
@@ -269,6 +270,8 @@ const OFFERS: &[&dyn Offer] = &[
     &create_test::CreateTest,
     &implement::ImplementRequired,
     &import::ImportClass,
+    // After the import, which is the likelier repair where both are offered.
+    &create_class::CreateClass,
     &inline::InlineVariable,
     &namespaced::FixNamespace,
     &organize_imports::OrganizeImports,

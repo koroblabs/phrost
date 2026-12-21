@@ -291,6 +291,11 @@ impl<'a, 'v> SubjectSites<'a, 'v> {
             .filter(move |reference| concerns(reference.range, at))
     }
 
+    /// Every class-like name in the file, whatever the range.
+    pub(super) fn all_names(&self) -> &[NameReference] {
+        self.names.get_or_init(|| self.view().name_references())
+    }
+
     /// Every member access the range covers either end of -- the name, or the receiver it is
     /// reached through.
     ///

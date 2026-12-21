@@ -166,7 +166,7 @@ impl IndexView<'_> {
 
     /// A parameter name the argument already spells: `$invoice`, or the last name in
     /// `$this->invoice` / `$order->invoice`.
-    fn name_written(written: &str) -> Option<String> {
+    pub(crate) fn name_written(written: &str) -> Option<String> {
         let tail = match written.rfind("->") {
             Some(at) => &written[at + 2..],
             None => written.strip_prefix('$')?,

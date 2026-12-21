@@ -320,6 +320,13 @@ impl World {
         );
     }
 
+    /// Directories the project does not own, relative to its root.
+    pub fn set_dependency_paths(&mut self, directories: &[&str]) {
+        let root = self.project.root().to_path_buf();
+        self.skeleton
+            .set_dependency_paths(directories.iter().map(|dir| root.join(dir)).collect());
+    }
+
     /// Reads every file ending in `suffix` as a template, the text of which is already its PHP --
     /// for a feature that has to refuse a template, stated without a framework to name one.
     pub fn set_template_suffix(&mut self, suffix: &str) {

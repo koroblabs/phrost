@@ -109,6 +109,9 @@ pub struct ProjectSkeleton {
     /// The same rules by namespace, without its trailing separator: indices into
     /// [`Self::namespace_rules`]. See [`Self::autoloads`].
     rules_by_namespace: rustc_hash::FxHashMap<Box<str>, Vec<usize>>,
+    /// Directories holding code the project reads and does not own, the package manager's and a
+    /// framework's alike: nothing is written into one. Installed from above, like the rules.
+    dependency_paths: Vec<std::path::PathBuf>,
     /// Namespace segments whose classes a framework finds by scanning -- see
     /// `FrameworkProvider::discovered_namespaces`. Set with the other contributions and never
     /// cached, like the rules beside it.
@@ -395,6 +398,7 @@ impl Default for ProjectSkeleton {
             source_roots: Vec::new(),
             namespace_rules: Vec::new(),
             rules_by_namespace: rustc_hash::FxHashMap::default(),
+            dependency_paths: Vec::new(),
             config_sites: Vec::new(),
             template_words: std::collections::HashSet::new(),
             twig_includes: Vec::new(),
@@ -530,6 +534,7 @@ impl ProjectSkeleton {
             source_roots: Vec::new(),
             namespace_rules: Vec::new(),
             rules_by_namespace: rustc_hash::FxHashMap::default(),
+            dependency_paths: Vec::new(),
             config_sites: Vec::new(),
             template_words: std::collections::HashSet::new(),
             twig_includes: Vec::new(),
@@ -795,6 +800,7 @@ impl ProjectSkeleton {
             source_roots: _,
             namespace_rules: _,
             rules_by_namespace: _,
+            dependency_paths: _,
             config_sites: _,
             template_words: _,
             twig_includes: _,
@@ -1155,6 +1161,17 @@ impl ProjectSkeleton {
     /// The autoload rules: a namespace prefix and the directory standing for it.
     pub fn namespace_rules(&self) -> &[(Box<str>, std::path::PathBuf)] {
         &self.namespace_rules
+    }
+
+    pub fn set_dependency_paths(&mut self, paths: Vec<std::path::PathBuf>) {
+        self.dependency_paths = paths;
+    }
+
+    /// Whether `path` is inside a directory the project does not own.
+    pub fn is_in_a_dependency(&self, path: &std::path::Path) -> bool {
+        self.dependency_paths
+            .iter()
+            .any(|directory| path.starts_with(directory))
     }
 
     /// Whether an indexed file stands at `path`.
