@@ -71,7 +71,7 @@ fn arrow_header(header: &str) -> Option<String> {
 }
 
 /// Where the `function` keyword is: past any attribute, whose strings may say the word too.
-fn keyword_at(header: &str) -> Option<usize> {
+pub(crate) fn keyword_at(header: &str) -> Option<usize> {
     let mut depth = 0usize;
     for (at, byte) in unquoted(header) {
         match byte {

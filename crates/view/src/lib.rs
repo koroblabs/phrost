@@ -127,6 +127,7 @@ mod signature;
 mod stand_ins;
 mod string_classes;
 mod subscripts;
+mod switch_conversion;
 mod symbols;
 mod syntax;
 mod tabled;
@@ -238,6 +239,7 @@ pub use self::{
     subscripts::{
         Absence, AbsentKey, BadStringOffset, MisspeltKey, NonArraySubscript, NullSubscript,
     },
+    switch_conversion::SwitchConversion,
     syntax::SyntaxProblem,
     trait_adaptations::TraitAlias,
     trait_collision::TraitCollision,

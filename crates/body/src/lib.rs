@@ -61,6 +61,7 @@ mod skipped_paths;
 mod slot_value;
 mod string_contexts;
 mod subscripts;
+mod switch_convertible;
 mod throws;
 mod variables;
 mod walk;
@@ -123,6 +124,7 @@ pub use self::{
     slot_value::{SlotValue, assigned_properties, slot_value},
     string_contexts::converted_to_string,
     subscripts::{SubscriptSite, TestedKey, keyed_subscript_sites, subscript_sites, tested_keys},
+    switch_convertible::{SwitchArm, SwitchAssigns, SwitchConvertible, switch_convertible_at},
     throws::{CatchScope, ThrowSite, catch_scopes, throw_sites},
     variables::{
         Assigned, VariableSite, assignments, local_declaration, promoting_parameter, variable_at,

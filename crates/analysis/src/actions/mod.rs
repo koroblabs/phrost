@@ -44,6 +44,7 @@ mod organize_imports;
 mod promote;
 mod refine_param;
 mod refine_return;
+mod switch_to_match;
 mod unused_import;
 mod widen_param_tag;
 
@@ -246,6 +247,7 @@ const OFFERS: &[&dyn Offer] = &[
     &implement::ImplementRequired,
     &import::ImportClass,
     &inline::InlineVariable,
+    &switch_to_match::ConvertToMatch,
     &namespaced::FixNamespace,
     &organize_imports::OrganizeImports,
     &promote::PromoteParameter,

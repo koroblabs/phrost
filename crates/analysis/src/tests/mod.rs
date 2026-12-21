@@ -227,6 +227,7 @@ mod action_inline;
 mod action_kinds;
 mod action_organize_imports;
 mod action_promote;
+mod action_switch;
 mod action_unused_import;
 mod actions;
 mod actions_across_files;
