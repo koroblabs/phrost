@@ -39,6 +39,7 @@ mod import;
 mod inheritdoc;
 mod inject;
 mod inline;
+mod missing_arms;
 mod misspelt_tag;
 mod named_label;
 mod namespaced;
@@ -282,6 +283,7 @@ const OFFERS: &[&dyn Offer] = &[
     &inject::InjectService,
     &add_method::AddMissingMethod,
     &add_property::AddMissingProperty,
+    &missing_arms::AddMissingArms,
     // Last, so the menu reads specific fixes first and the whole file after them.
     &fix_all::FixAll,
 ];

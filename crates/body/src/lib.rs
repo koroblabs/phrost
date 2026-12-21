@@ -98,7 +98,7 @@ pub use self::{
         BindingKind, LocalBinding, bound_on_some_path, element_key_name, local_binding, local_name,
         locals_in_scope,
     },
-    matches::{MatchSite, match_sites},
+    matches::{MatchSite, MatchSiteArm, match_sites},
     members::{
         ExistenceCheck, existence_checked, member_site_at, member_sites, null_suppressed_ranges,
         string_literal_at,

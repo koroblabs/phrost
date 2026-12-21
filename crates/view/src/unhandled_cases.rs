@@ -20,6 +20,15 @@ pub struct UnhandledCases {
     pub enumeration: Name,
     /// The cases no arm names, in declaration order.
     pub missing: Vec<Name>,
+    /// The whole `match`, through its closing brace.
+    pub whole: TextRange,
+    /// Each arm, in source order.
+    pub arms: Vec<TextRange>,
+    /// The `match`es and closures written inside the arms.
+    pub nested: Vec<TextRange>,
+    /// The first arm condition that names [`Self::enumeration`], whose spelling of it a new arm
+    /// repeats. `None` when no arm names the enum.
+    pub spelled: Option<TextRange>,
 }
 
 impl IndexView<'_> {
@@ -55,7 +64,7 @@ impl IndexView<'_> {
         }
 
         let table = self.members(class.as_str());
-        let missing = table
+        let mut missing = table
             .members()
             .iter()
             .filter(|member| member.row.kind == MemberKind::EnumCase)
@@ -67,8 +76,30 @@ impl IndexView<'_> {
             .filter(|case| !self.backing_value_compared(class.as_str(), case, site))
             .collect::<Vec<_>>();
 
-        (!missing.is_empty()).then_some(UnhandledCases {
+        if missing.is_empty() {
+            return None;
+        }
+        // The table is not in source order, and a list of cases reads in the order the enum
+        // declares them.
+        missing.sort_by_cached_key(|case| {
+            self.member_location(class.as_str(), MemberKind::EnumCase, case.as_str())
+                .map(|location| location.name_range.start())
+        });
+        let spelled = site
+            .arms
+            .iter()
+            .find(|arm| {
+                self.class_of_target(arm.condition.start(), hir, arm.class)
+                    .is_some_and(|named| named.as_str().eq_ignore_ascii_case(header.fqn.as_str()))
+            })
+            .map(|arm| arm.condition);
+
+        Some(UnhandledCases {
             range: site.range,
+            whole: site.whole,
+            arms: site.arms.iter().map(|arm| arm.range).collect(),
+            nested: site.nested.clone(),
+            spelled,
             enumeration: header.fqn,
             missing,
         })

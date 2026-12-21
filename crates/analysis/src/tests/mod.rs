@@ -236,6 +236,7 @@ mod actions;
 mod actions_across_files;
 mod adding_a_missing_method;
 mod adding_a_missing_property;
+mod adding_the_missing_match_arms;
 mod an_annotation_taking_a_null_off;
 mod an_anonymous_classs_arguments;
 mod an_argument_against_a_name_that_names_nothing;

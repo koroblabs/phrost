@@ -9,16 +9,36 @@
 //! belong to, and whether it is an enum at all, takes a catalog to say -- the same division every
 //! other projection here follows.
 
-use phrost_hir::{FileHir, body::ExprData};
+use phrost_hir::{
+    ExprId, FileHir,
+    body::{ClassTarget, ExprData},
+};
 use phrost_model::{Name, TextRange};
 
 use crate::{ValuePath, path::value_path_of, scope::Scope};
+
+/// One arm of a [`MatchSite`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MatchSiteArm {
+    /// The whole arm, `conditions => value`, without the comma after it.
+    pub range: TextRange,
+    /// The class its first condition names, and that condition: `Suit::Hearts`.
+    pub class: ClassTarget,
+    pub condition: TextRange,
+}
 
 /// One `match` written over a value, when every arm of it names a class constant.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct MatchSite {
     /// The `match` keyword through its subject, which is what a report underlines.
     pub range: TextRange,
+    /// The whole expression, from `match` to its closing brace.
+    pub whole: TextRange,
+    /// The arms, in source order.
+    pub arms: Vec<MatchSiteArm>,
+    /// The `match`es and closures written inside the arms: a position in one of them is about that
+    /// expression and not about this one.
+    pub nested: Vec<TextRange>,
     /// The value being matched on.
     pub subject: ValuePath,
     /// The constants the arms name, in source order and without duplicates removed.
@@ -107,13 +127,16 @@ fn collect_matches(
         };
 
         let mut named = Vec::new();
+        let mut written = Vec::new();
+        let mut nested = Vec::new();
         for &arm in hir.match_arm_list(*arms) {
             let conditions = hir.expr_list(hir.match_arm(arm).conditions);
             if conditions.is_empty() {
                 return;
             }
-            for &condition in conditions {
+            for (index, &condition) in conditions.iter().enumerate() {
                 let ExprData::ClassConstAccess {
+                    class,
                     name: Some(constant),
                     ..
                 } = hir.expr(condition)
@@ -121,7 +144,15 @@ fn collect_matches(
                     return;
                 };
                 named.push(constant.clone());
+                if index == 0 {
+                    written.push(MatchSiteArm {
+                        range: hir.match_arm(arm).range,
+                        class: *class,
+                        condition: hir.expr(condition).range(),
+                    });
+                }
             }
+            nested_in(hir, hir.match_arm(arm).body, &mut nested);
         }
         if named.is_empty() {
             return;
@@ -131,12 +162,23 @@ fn collect_matches(
             // The subject rather than the whole expression: a `match` is many lines and its arms
             // are where the eye goes, so the report sits on what is being matched.
             range: hir.expr(*subject).range(),
+            whole: *range,
+            arms: written,
+            nested,
             subject: path,
             named,
             named_elsewhere: Vec::new(),
             values_elsewhere: Vec::new(),
         });
-        let _ = range;
+    });
+}
+
+/// The ranges of the `match`es and closures at or under `expr`.
+fn nested_in(hir: &FileHir, expr: ExprId, found: &mut Vec<TextRange>) {
+    crate::walk::visit_expression(hir, expr, &mut |hir, id| {
+        if let ExprData::Match { range, .. } | ExprData::Closure { range, .. } = hir.expr(id) {
+            found.push(*range);
+        }
     });
 }
 
