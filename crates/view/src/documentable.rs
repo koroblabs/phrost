@@ -83,7 +83,19 @@ impl IndexView<'_> {
             .find(|member| member.name_range == row.name_range)
             .and_then(|member| member.body);
 
-        let returns = self.documented_return(hir, row.effective_ty(types), body);
+        // A shape read off this body binds every override as well, and an override hands back
+        // what it likes: `Product::getLocation()` keyed by state beside a subclass returning
+        // `['' => '']`. Refined only where nothing in the project overrides it.
+        let refinable = row.visibility == phrost_model::Visibility::Private
+            || row.modifiers.is_final()
+            || self
+                .class_header(owner.as_str())
+                .is_some_and(|header| header.is_final)
+            || !self.overridden_below(&owner, name.as_str());
+        let returns = match refinable {
+            true => self.documented_return(hir, row.effective_ty(types), body),
+            false => self.documented_return(hir, row.effective_ty(types), None),
+        };
         let throws = body
             .map(|body| self.thrown_classes(hir, body))
             .unwrap_or_default()
@@ -114,6 +126,44 @@ impl IndexView<'_> {
             throws,
             documented: row.docblock_range.is_some(),
         })
+    }
+
+    /// Whether a class of the project below `owner`, at any depth, declares its own `name`.
+    ///
+    /// A level at a time through [`Self::implementers_of_any`], which is one pass over the class
+    /// table per level -- asked on a gesture, for one declaration. Bounded, for a hierarchy that is
+    /// a cycle in a broken file: past the bound the answer is yes, which keeps the bare word.
+    fn overridden_below(&self, owner: &Name, name: &str) -> bool {
+        const MOST_LEVELS: usize = 16;
+        let mut seen: Vec<Name> = vec![owner.clone()];
+        let mut level: Vec<Name> = vec![owner.clone()];
+        for _ in 0..MOST_LEVELS {
+            let below: Vec<Name> = self
+                .implementers_of_any(&level, 0)
+                .into_iter()
+                .filter(|class| !seen.contains(class))
+                .collect();
+            if below.is_empty() {
+                return false;
+            }
+            let declares = below.iter().any(|class| {
+                self.members(class.as_str())
+                    .find(MemberKind::Method, name)
+                    .is_some_and(|found| {
+                        matches!(
+                            found.provenance,
+                            phrost_sema::MemberProvenance::Own
+                                | phrost_sema::MemberProvenance::Trait(_)
+                        )
+                    })
+            });
+            if declares {
+                return true;
+            }
+            seen.extend(below.iter().cloned());
+            level = below;
+        }
+        true
     }
 
     /// A free function of the current file, by its qualified name.
@@ -209,7 +259,10 @@ impl IndexView<'_> {
         };
         // The `?` is the declaration's, not the body's: what the body returns says what is in the
         // array, and whether there may be no array at all is a thing the signature already settled.
+        // `?int[]` is read as an array of nullable ints by one tool and a nullable array by the
+        // next, so the suffix spelling takes its null as a union operand.
         Some(match nullable {
+            true if shape.ends_with("[]") => format!("{shape}|null"),
             true => format!("?{shape}"),
             false => shape,
         })

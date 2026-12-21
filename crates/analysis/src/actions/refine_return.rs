@@ -77,7 +77,9 @@ impl RefineReturn {
         let Some(shape) = sites.documentable().and_then(|found| found.returns.clone()) else {
             return;
         };
-        if !shape.trim_start_matches('?').starts_with("array{") {
+        // The refinement, or the bare word back when the body settled nothing -- which is not an
+        // edit worth offering.
+        if written.says_only_array_as(&shape) {
             return;
         }
 
@@ -166,6 +168,14 @@ impl WrittenReturn {
     fn says_only_array(&self) -> bool {
         matches!(
             self.text.to_ascii_lowercase().as_str(),
+            "array" | "?array" | "array|null" | "null|array"
+        )
+    }
+
+    /// Whether `shape` is one of the same four spellings, so replacing the tag would say nothing new.
+    fn says_only_array_as(&self, shape: &str) -> bool {
+        matches!(
+            shape.to_ascii_lowercase().as_str(),
             "array" | "?array" | "array|null" | "null|array"
         )
     }

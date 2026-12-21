@@ -225,3 +225,67 @@ class Repo
         "#]],
     );
 }
+
+#[test]
+fn a_list_the_body_builds_is_written_with_what_each_entry_holds() {
+    check(
+        r#"
+//- /src/Ledger.php
+<?php
+namespace App;
+
+class Ledger
+{
+    /**
+     * Rows for the report.
+     *
+     * @param int[] $ids
+     *   The ids.
+     *
+     * @return array|null
+     *   The rows, or NULL when there are none.
+     */
+    public function $0rows(array $ids): ?array
+    {
+        if ($ids === []) {
+            return NULL;
+        }
+        $rows = [];
+        foreach ($ids as $id) {
+            $rows[] = ['id' => $id, 'label' => 'n' . $id];
+        }
+        return $rows;
+    }
+}
+"#,
+        "0",
+        expect![[r#"
+            <?php
+            namespace App;
+
+            class Ledger
+            {
+                /**
+                 * Rows for the report.
+                 *
+                 * @param int[] $ids
+                 *   The ids.
+                 *
+                 * @return array{id: int, label: non-falsy-string}[]|null
+                 *   The rows, or NULL when there are none.
+                 */
+                public function rows(array $ids): ?array
+                {
+                    if ($ids === []) {
+                        return NULL;
+                    }
+                    $rows = [];
+                    foreach ($ids as $id) {
+                        $rows[] = ['id' => $id, 'label' => 'n' . $id];
+                    }
+                    return $rows;
+                }
+            }
+        "#]],
+    );
+}

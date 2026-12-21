@@ -170,7 +170,7 @@ class Refusals
         expect![[r#"
             mixed_returns() -> array
             disagreeing() -> array
-            a_list() -> array
+            a_list() -> int[]
             computed_key() -> array
             spread() -> array
             empty_literal() -> array
@@ -228,6 +228,122 @@ function summary(int $id): array
 "#,
         expect![[r#"
             summary() -> array{id: int, label: non-falsy-string}
+        "#]],
+    );
+}
+
+/// What a value resolves to, for the arrays a body builds rather than writes out: a loop appending
+/// records, a map filled by key, a list beside the empty array it starts as. Refused where the
+/// answer is a union, a bare `array` or a record beside `[]`.
+#[test]
+fn an_array_the_body_builds_is_described_by_what_it_holds() {
+    check(
+        r#"
+//- /app.php
+<?php
+namespace App;
+
+class Ledger
+{
+    /** @param int[] $ids */
+    public function rows(array $ids): array
+    {
+        $rows = [];
+        foreach ($ids as $id) {
+            $rows[] = ['id' => $id, 'label' => 'n' . $id];
+        }
+        return $rows;
+    }
+
+    public function by_name(string $name, int $total): array
+    {
+        $totals = [];
+        $totals[$name] = $total;
+        return $totals;
+    }
+
+    public function maybe_none(bool $flag, string $s): array
+    {
+        if ($flag) {
+            return [];
+        }
+        $out = [];
+        $out[] = $s;
+        return $out;
+    }
+
+    public function record_or_empty(bool $flag): array
+    {
+        if ($flag) {
+            return [];
+        }
+        return ['a' => 1];
+    }
+
+    public function either(bool $flag, string $s, int $n): array
+    {
+        $out = $flag ? [$s] : [$n];
+        return $out;
+    }
+
+    public function passed_through(array $given): array
+    {
+        return $given;
+    }
+}
+"#,
+        expect![[r#"
+            rows() -> array{id: int, label: non-falsy-string}[]
+            by_name() -> array<string, int>
+            maybe_none() -> string[]
+            record_or_empty() -> array
+            either() -> array
+            passed_through() -> array
+        "#]],
+    );
+}
+
+/// A positional record nested in what is returned is a list too, all the way down -- and an empty
+/// array inside it stays `array{}`, which is the one record with no positions to read as a list.
+/// And a method something in the project overrides keeps the bare word: a shape read off this body
+/// would bind the override too.
+#[test]
+fn nested_positions_are_lists_and_an_overridden_method_keeps_the_word() {
+    check(
+        r#"
+//- /app.php
+<?php
+namespace App;
+
+class Batch
+{
+    public function plan(string $callback): array
+    {
+        $operations = [];
+        $operations[] = [$callback, []];
+        return $operations;
+    }
+
+    public function location(string $state): array
+    {
+        $by_state = [];
+        $by_state[$state] = ['north', 'south'];
+        return $by_state;
+    }
+}
+
+class Night extends Batch
+{
+    public function location(string $state): array
+    {
+        return ['' => ''];
+    }
+}
+"#,
+        expect![[r#"
+            plan() -> array<string|array{}>[]
+            location() -> array
+            location() -> array{'': string}
         "#]],
     );
 }

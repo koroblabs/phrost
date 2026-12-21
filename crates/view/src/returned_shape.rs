@@ -27,7 +27,7 @@ use phrost_hir::{
     body::{ArrayElementKind, ExprData, LiteralKind},
 };
 
-use crate::{variables::Naming, view::FOLLOW_LIMIT, view::IndexView};
+use crate::{resolve::Held, variables::Naming, view::FOLLOW_LIMIT, view::IndexView};
 
 /// How many keys a generated shape may name.
 ///
@@ -35,6 +35,10 @@ use crate::{variables::Naming, view::FOLLOW_LIMIT, view::IndexView};
 /// literal with dozens of entries, and a `@return` spanning a screen is worse than the word
 /// `array`. The declaration keeps what it said rather than being given a shape nobody can scan.
 const MOST_KEYS: usize = 24;
+
+/// How long a resolved array type may be before it is no longer worth writing, for the same reason:
+/// a list of records nested three deep is a tag nobody reads.
+const MOST_CHARACTERS: usize = 240;
 
 impl IndexView<'_> {
     /// The shape every `return` of `body` agrees on, written as a docblock writes it.
@@ -55,28 +59,133 @@ impl IndexView<'_> {
         }
 
         let mut shape: Option<String> = None;
+        // `return [];` beside the real return: an empty array is one value of `array<int, Row>`,
+        // and no value of `array{id: int}` -- so it is kept out of the comparison and settled at
+        // the end, against whichever kind of array the other returns describe.
+        let mut empty = false;
         for value in phrost_body::returned_values(hir, hir.body(body).statements) {
             // A bare `return;` hands back no value. PHP refuses one in a function declaring a type,
             // so this is a file that does not run -- and there is nothing to read either way.
             let value = value?;
-            match hir.expr(value) {
+            let written = match hir.expr(value) {
                 ExprData::Literal {
                     kind: LiteralKind::Null,
                     ..
                 } => continue,
+                ExprData::ArrayLiteral { elements, .. } if hir.expr_list(*elements).is_empty() => {
+                    empty = true;
+                    continue;
+                }
+                // A keyed literal is written out key by key, with `mixed` for a value that does
+                // not resolve -- the key is there whatever goes in it. Anything else is what the
+                // value resolves to, or nothing.
                 ExprData::ArrayLiteral { elements, .. } => {
-                    let written = self.shape_of_literal(hir, hir.expr_list(*elements))?;
-                    match &shape {
-                        // Two literals naming two shapes: see the module's all-or-nothing rule.
-                        Some(first) if *first != written => return None,
-                        Some(_) => {}
-                        None => shape = Some(written),
+                    match self.shape_of_literal(hir, hir.expr_list(*elements)) {
+                        Some(written) => written,
+                        None => self.described_array(hir, value)?,
                     }
                 }
-                _ => return None,
+                _ => self.described_array(hir, value)?,
+            };
+            match &shape {
+                // Two returns naming two shapes: see the module's all-or-nothing rule.
+                Some(first) if *first != written => return None,
+                Some(_) => {}
+                None => shape = Some(written),
             }
         }
-        shape
+        let shape = shape?;
+        if empty && shape.starts_with("array{") {
+            return None;
+        }
+        Some(shape)
+    }
+
+    /// What a returned value resolves to, when that is an array saying what it holds.
+    ///
+    /// `return $rows;` after a loop of `$rows[] = [...]` is where most of a real project's arrays
+    /// come from, and the literal reading above sees none of them. Refused unless the answer is one
+    /// array type that names its contents: a union, a nullable, `mixed` and the bare word are each
+    /// a return this cannot describe without saying something the declaration did not.
+    fn described_array(&self, hir: &FileHir, value: ExprId) -> Option<String> {
+        let at = hir.expr(value).range().start();
+        let path = phrost_body::value_path_of(hir, value)?;
+        let held = self.resolve_path(at, hir, &path, FOLLOW_LIMIT)?;
+        let held = Self::positions_as_a_list(self.refined_kinds(hir, held));
+        let rendered = self.render_held(at, hir, &held, Naming::Qualified)?;
+        let names_its_contents = [
+            "array{",
+            "array<",
+            "list<",
+            "non-empty-array<",
+            "non-empty-list<",
+        ]
+        .iter()
+        .any(|opening| rendered.starts_with(opening))
+            || (rendered.ends_with("[]") && rendered != "mixed[]");
+        let empty = matches!(rendered.as_str(), "array{}" | "[]");
+        (names_its_contents
+            && !empty
+            && rendered.len() <= MOST_CHARACTERS
+            && !Self::a_union(&rendered))
+        .then_some(rendered)
+    }
+
+    /// `[$a, $b]` is a record keyed `0` and `1` to the resolver, which is right about the value and
+    /// wrong for a docblock: a reader is promised a list, and `array{0: int, 1: int}` promises
+    /// exactly two entries to every caller of a function that happened to return two.
+    ///
+    /// All the way down: a schema's `'indexes' => ['by_id' => ['id']]` is a record of lists.
+    fn positions_as_a_list(held: Held) -> Held {
+        let fields = match held {
+            Held::Record(fields) => fields
+                .into_vec()
+                .into_iter()
+                .map(|(key, value)| (key, Self::positions_as_a_list(value)))
+                .collect::<Box<[_]>>(),
+            Held::ListOf(inner) => {
+                return Held::ListOf(Box::new(Self::positions_as_a_list(*inner)));
+            }
+            Held::MapOf { key, value } => {
+                return Held::MapOf {
+                    key,
+                    value: Box::new(Self::positions_as_a_list(*value)),
+                };
+            }
+            Held::Optional(inner) => {
+                return Held::Optional(Box::new(Self::positions_as_a_list(*inner)));
+            }
+            other => return other,
+        };
+        let positional = fields
+            .iter()
+            .enumerate()
+            .all(|(at, (key, _))| key.as_str() == at.to_string());
+        // An empty record is `[]` itself, and a list of nothing renders as no type at all.
+        if !positional || fields.is_empty() {
+            return Held::Record(fields);
+        }
+        let mut values: Vec<Held> = Vec::new();
+        for (_, value) in fields.into_vec() {
+            if !values.contains(&value) {
+                values.push(value);
+            }
+        }
+        Held::ListOf(Box::new(Self::one_of(values)))
+    }
+
+    /// Whether rendered type text is a union at its top level -- a `|` outside every bracket.
+    fn a_union(rendered: &str) -> bool {
+        let mut depth = 0usize;
+        for character in rendered.chars() {
+            match character {
+                '<' | '{' | '(' | '[' => depth += 1,
+                '>' | '}' | ')' | ']' => depth = depth.saturating_sub(1),
+                '|' if depth == 0 => return true,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// `array{date: string, file: ?\App\File}` for one literal, or nothing when it is not a record.
@@ -120,7 +229,7 @@ impl IndexView<'_> {
         let at = hir.expr(value).range().start();
         phrost_body::value_path_of(hir, value)
             .and_then(|path| self.resolve_path(at, hir, &path, FOLLOW_LIMIT))
-            .map(|held| self.refined_kinds(hir, held))
+            .map(|held| Self::positions_as_a_list(self.refined_kinds(hir, held)))
             .and_then(|held| self.render_held(at, hir, &held, Naming::Qualified))
             .unwrap_or_else(|| "mixed".to_owned())
     }

@@ -1836,3 +1836,23 @@ overlap rather than dropping it, so `href="{{ url }}"` keeps its quotes in the s
 Prose that begins like a query is the case to guard against, and the capital is what tells it:
 `'Select a date from the list'` is `Select`, a query is `SELECT` or `select`. Semantic tokens p95
 1.34 -> 1.56 ms on the reference project's twenty largest files, against 12.
+
+## A generated `@return` says what a built array holds, and never what an override returns
+
+`Say what the returned array holds` and the `@return` the docblock actions write used to read only a
+keyed literal written out in the `return` -- 866 of 2 088 bare-`array` declarations on the reference
+project, and none of the arrays a body _builds_. A returned value is now resolved as well:
+`$rows[] = [...]` in a loop is `array{id: int, label: non-falsy-string}[]`, a map filled by key is
+`array<string, int>`, a positional record is a list (`[$a, $b]` promises two entries to no caller),
+and `?` beside a suffix spelling becomes `|null`, which no tool reads two ways. Refused where the
+answer is a union, `mixed`, a bare `array`, an empty record, or longer than 240 characters.
+
+And refused on a method something in the project overrides: a shape read off the parent's body binds
+every override, and `Product::getLocation()` keyed by state sat above a subclass returning
+`['' => '']`. Measured the only way that settles it -- the action applied at every bare
+`@return array` of a copy of the reference project (95 of 347 offered) and the project's own PHPStan
+run over both trees at level 6: `missingType` 1875 -> 1813, no PHPDoc PHPStan cannot parse, no
+return the body contradicts, and one new finding, which is true -- `textReport()` hands back
+`MarkupInterface` values that `pdfReport()` passes to `generatePdf(string $body)`. The first run of
+that measurement is what found the override and an empty array rendered as `[]` inside a type; both
+are tested now.
