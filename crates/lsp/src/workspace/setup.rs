@@ -13,15 +13,18 @@ impl Workspace {
         Self {
             stubs,
             cache_root: dirs::cache_dir().map(|dir| dir.join("phrost").join("index")),
+            archive_root: dirs::cache_dir().map(|dir| dir.join("phrost").join("phar")),
             ..Self::default()
         }
     }
 
     /// The same, writing its index somewhere the caller chose. What a test uses.
     pub fn caching_in(stubs: StubSet, cache_root: impl Into<PathBuf>) -> Self {
+        let cache_root = cache_root.into();
         Self {
             stubs,
-            cache_root: Some(cache_root.into()),
+            archive_root: Some(cache_root.join("phar")),
+            cache_root: Some(cache_root),
             ..Self::default()
         }
     }
@@ -123,11 +126,9 @@ impl Workspace {
                 ));
             }
         }
-        let mut bundled: Vec<&'static str> = Vec::new();
         let mut filling: Vec<&'static str> = Vec::new();
         let mut std_class_items: Vec<(&'static str, &'static str)> = Vec::new();
         for provider in providers {
-            bundled.extend(provider.bundled_stubs());
             filling.extend(provider.filled_by_attributes());
             std_class_items.extend(
                 provider
@@ -144,8 +145,6 @@ impl Workspace {
                 &mut excluded_paths,
             );
         }
-        // Every run, including one naming none: a root read again is set up from the start.
-        self.stubs.take_bundled(&bundled);
         // After the loop, because a framework's exclusions and the project's are one list to the
         // reader -- and the project's `include` outranks both.
         self.path_rules = phrost_project::paths::PathRules::new(

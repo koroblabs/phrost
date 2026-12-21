@@ -91,6 +91,11 @@ const ALLOWED: &[Allowed] = &[
         why: "materialising the bundled standard library into a cache directory",
     },
     Allowed {
+        file: "crates/project/src/phar/mod.rs",
+        why: "extracting the classes a framework ships inside a phar into a cache directory, once per \
+              version of the archive and at setup, never asked by a request",
+    },
+    Allowed {
         file: "crates/stubs/build.rs",
         why: "bundling the standard library at build time",
     },

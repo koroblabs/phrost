@@ -51,12 +51,12 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
-    /// Stubs phrost carries for this framework, indexed only where it is installed.
+    /// Archives this framework ships its classes in, and which directories of each to read.
     ///
-    /// For declarations that exist in no file a walk of the checkout can read -- PHPStan's
-    /// `assertType` is inside `phpstan.phar` -- and that would be wrong anywhere else. Named by the
-    /// stub's file name without `.php`; a name phrost carries no stub for is ignored.
-    fn bundled_stubs(&self) -> &'static [&'static str] {
+    /// For declarations no walk of the checkout can find because they are not in a directory at
+    /// all: PHPStan installs `phpstan.phar` and loads `PHPStan\` out of it. See
+    /// [`PharSource`](crate::rule::PharSource).
+    fn phar_sources(&self) -> &'static [crate::rule::PharSource] {
         &[]
     }
 

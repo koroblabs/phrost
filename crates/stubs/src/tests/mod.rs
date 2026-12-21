@@ -1,6 +1,5 @@
 //! One file per behaviour, as everywhere else.
 
-mod a_bundled_stub_is_indexed_only_when_named;
 mod a_re_vendor_that_reverts_a_local_edit_fails_here;
 mod installing_is_idempotent_and_atomic;
 mod no_class_declares_one_method_twice;

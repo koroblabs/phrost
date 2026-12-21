@@ -257,6 +257,35 @@ accept. `ruled_out_failures` reads the literal the way `literal_returns` reads a
 the 236 new DOM reports were exactly that shape** -- and a tag name read from a variable keeps the
 union.
 
+## PHPStan lives in a phar, and a stub of it was one half of a duplicate claim waiting to happen
+
+`phpstan/phpstan` installs `phpstan.phar` and a `bootstrap.php` whose `PharAutoloader` maps two
+prefixes into it -- `PHPStan\BetterReflection\` to the bundled better-reflection, every other
+`PHPStan\` to `src/` -- and no directory of the checkout declares anything. A project's own
+extension (`DynamicMethodReturnTypeExtension`, `MethodReflection`, `Scope`, `Type`) read as eleven
+undefined types, and the reference project worked around it by excluding `tests/PHPStan`. phrost had
+carried a bundled stub of the few `PHPStan\Testing` functions Laravel's `types/` calls, which would
+have become the second claimant on `assertType` and `TrinaryLogic` the moment the phar was read --
+and a duplicate claim is silence. So the stub and the whole bundled-stub mechanism went, and the
+phar is read instead (`phrost_project::phar`, `FrameworkProvider::phar_sources`).
+
+- **Extracted, not read in place**, for the reason the standard library is: docblocks are read from
+  ranges in files and goto must open something. Into `<cache>/phrost/phar/<path>-<version>`, keyed
+  by the archive's size and mtime rather than a hash of 32 MB, renamed into place whole so a
+  half-written one is never found, and the previous version removed when a new one lands.
+- **Only what the autoloader maps.** The rest of the archive is PHPStan's private copies of other
+  packages, renamed under `_PHPStan_<hash>\` (nothing outside can name them), or `PhpParser\` and
+  `PHPStan\PhpDocParser\`, which composer installs in `vendor/` beside it -- a second copy would be
+  a duplicate claim again.
+- **Checked against PHP**: every one of the 2 347 extracted files of the reference project's phar is
+  byte-identical to what `Phar` reads; the fixtures in `crates/project/src/phar/fixtures` were
+  written by PHP 8.5, including a gzip'd entry, which is skipped and said (no archive this is for
+  compresses, and a decompressor would be a dependency for nothing).
+- **Cost**, measured cold on two projects with the same binary: the reference project +2 348 files,
+  1.02 -> 1.09 s and +8 MB of index heap; Laravel +1 940 files, ~540 -> ~570 ms and +6.8 MB.
+  Findings on Laravel, BookStack and Monica identical before and after, the 2 000 `assertType` calls
+  in Laravel's `types/` included.
+
 ## A Twig template calls a method and no PHP file names it
 
 `unused-declaration`'s own doc lists three sources of _reached_ and says "leaving any of them out

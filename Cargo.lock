@@ -1312,6 +1312,7 @@ dependencies = [
 name = "phrost-project"
 version = "0.1.6"
 dependencies = [
+ "blake3",
  "expect-test",
  "lspkit-walk",
  "phrost-model",

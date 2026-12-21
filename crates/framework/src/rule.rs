@@ -14,6 +14,20 @@ pub struct AutoloadRule {
     pub dir: PathBuf,
 }
 
+/// An archive a tool ships its classes in, and the directories inside it that hold them.
+///
+/// Read out and indexed as a dependency, like the vendor directory. The directories are the ones the
+/// tool's own autoloader loads from and no others: an archive also carries the tool's private copies
+/// of other packages, renamed under a prefix so they never meet the project's, and indexing those is
+/// thousands of files nothing outside the tool can name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PharSource {
+    /// Relative to the project root: `vendor/phpstan/phpstan/phpstan.phar`.
+    pub archive: &'static str,
+    /// Inside the archive, each ending in `/`: `src/`.
+    pub directories: &'static [&'static str],
+}
+
 /// A method whose declared return type admits `null` that no run can produce.
 ///
 /// The one thing a framework knows that its own signature does not say. Drupal's

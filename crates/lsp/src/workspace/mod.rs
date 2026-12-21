@@ -1,3 +1,4 @@
+mod archives;
 mod buffers;
 mod candidates;
 pub(crate) mod composer;
@@ -167,6 +168,11 @@ pub struct Workspace {
     /// test and never reuse one. Same decision as the stub set -- touching a real cache directory
     /// belongs to whoever constructs the server, not to the workspace.
     cache_root: Option<PathBuf>,
+    /// Where a framework's archives are extracted to be read -- see `FrameworkProvider::phar_sources`.
+    /// `None` for the same reason as [`Self::cache_root`], and then no archive is read.
+    archive_root: Option<PathBuf>,
+    /// Why an archive a framework named was not read, or was read only in part.
+    unread_archives: Vec<String>,
     /// Why the standard library is missing, if it is. Surfaced as a warning rather than swallowed:
     /// without stubs every reference to `strlen` reports as undeclared, and a user who is not told
     /// why will read that as the server being broken.

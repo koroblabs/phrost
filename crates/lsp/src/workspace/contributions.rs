@@ -58,6 +58,9 @@ impl Workspace {
         excluded.extend(project.excluded_paths());
         // Indexed in full and not checked -- see `FrameworkProject::dependency_paths`.
         self.dependency_paths.extend(project.dependency_paths());
+        for source in provider.phar_sources() {
+            self.read_archive(root, source);
+        }
         // The last framework to name one wins, which is the same rule as everything else here.
         // Two frameworks with different standards in one project is a question nobody has, and a
         // deterministic answer beats refusing to format.

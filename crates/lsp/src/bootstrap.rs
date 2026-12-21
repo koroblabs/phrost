@@ -259,6 +259,17 @@ impl Backend {
                 )
                 .await;
         }
+        // And code a framework ships inside an archive, whose symptom is every class in it reading
+        // as undefined.
+        let unread_archives = self.workspace.read().await.unread_archives().to_vec();
+        for reason in unread_archives {
+            self.client
+                .log_message(
+                    MessageType::WARNING,
+                    format!("{reason} -- the classes it holds will not resolve"),
+                )
+                .await;
+        }
 
         self.check_open_documents().await;
         self.refresh_code_lenses().await;

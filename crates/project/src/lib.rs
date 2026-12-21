@@ -28,6 +28,7 @@ mod discovery;
 mod generated;
 mod layout;
 pub mod paths;
+pub mod phar;
 mod version_constraint;
 
 pub use self::{

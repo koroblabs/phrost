@@ -85,6 +85,10 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
     for reason in sweep.config_errors() {
         println!("configuration       {reason} (ignored)");
     }
+    // The same, for code a framework ships inside an archive: what was not read reads as undefined.
+    for reason in sweep.unread_archives() {
+        println!("archive             {reason}");
+    }
 
     let mut files = sweep.files(include);
     let available = files.len();

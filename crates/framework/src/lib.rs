@@ -35,7 +35,7 @@ pub use self::{
         ImpliedMixin, InitializingMethod, InputDeclarations, InvokedCallback, KeyedRelation,
         KeyedReturn, MacroRegistrar, MagicName, MagicProperty, MethodBackedProperty,
         MethodsTaggedFrom, MixinReturnedBy, NamedAfterCaller, NamedTemplateArgument, NonNullReturn,
-        NullFact, OpenedByCall, PlaceEntry, PrefixedMethod, PropertyTable, RenderArray,
+        NullFact, OpenedByCall, PharSource, PlaceEntry, PrefixedMethod, PropertyTable, RenderArray,
         RenderedTemplate, RenderingClass, SharedTemplateData, StandInMethod, StatedKey,
         StatedProperties, StatedType, TabledAccess, TemplateDialect, TemplateProblems, TwigLoader,
         UnlistedKey, UserFacingDocblock, WrittenSchema, YamlReference, YamlTarget,

@@ -358,6 +358,7 @@ impl Workspace {
         self.format_style = FormatStyle::default();
         self.lint = LintRules::default();
         self.config_errors.clear();
+        self.unread_archives.clear();
         self.settings_read = None;
         // What the editor said is deliberately kept. The client sent it once, at `initialize`, and it
         // is not going to send it again because a `composer.json` changed -- so clearing it here would

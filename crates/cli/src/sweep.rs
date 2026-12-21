@@ -203,6 +203,11 @@ impl Sweep {
         self.workspace.config_errors()
     }
 
+    /// Why an archive a framework named was not read -- see `Workspace::unread_archives`.
+    pub(crate) fn unread_archives(&self) -> &[String] {
+        self.workspace.unread_archives()
+    }
+
     /// The files a sweep covers, in path order so two runs report the same way: everything the
     /// project owns, plus any dependency whose path contains `include`.
     ///
