@@ -260,6 +260,86 @@ impl BodyFacts {
         self.body(body).map_or(&[], |facts| &facts.flag_guards)
     }
 
+    /// Whether `range` is inside the condition of an `if`, a loop or a `for` in `body`: a write
+    /// there decides whether what it guards runs, so the guard says more about what it wrote than
+    /// the write does.
+    pub(crate) fn in_a_condition(&self, hir: &FileHir, body: BodyId, range: TextRange) -> bool {
+        self.tested_last
+            .iter()
+            .any(|(condition, _, _, _)| condition.contains_range(range))
+            || self.body(body).is_some_and(|facts| {
+                facts
+                    .if_guards
+                    .iter()
+                    .any(|guard| hir.expr(guard.condition).range().contains_range(range))
+            })
+    }
+
+    /// Whether something below `site`, in the pass of the loop that begins at `loop_start`, has
+    /// the last word on what the pass hands on: a later write of the whole name, an `if` below the
+    /// write that tests it, or the loop's own condition.
+    ///
+    /// A pass's write is not all it hands the next pass: `$class = get_parent_class($class); if
+    /// (false === $class) { throw ...; }` hands on a class name, and `do { ...; $form =
+    /// $form->getParent(); } while (null !== $form);` a form. What such a test leaves is the
+    /// question a guard at the end of the pass answers, which an unrolled pass does not ask -- so
+    /// beside one the pass is not unrolled at all.
+    pub(crate) fn settled_after(
+        &self,
+        hir: &FileHir,
+        body: BodyId,
+        site: &WriteSite,
+        loop_start: TextSize,
+        name: &str,
+    ) -> bool {
+        let Some((pass, again)) = site.chain.iter().find_map(|&node| match &self.nodes[node] {
+            Node::Branch {
+                range,
+                construct,
+                repeats: true,
+                again,
+                ..
+            } if construct.start() == loop_start => Some((*range, *again)),
+            _ => None,
+        }) else {
+            return true;
+        };
+        let reads = |condition: ExprId| {
+            let mut reads = false;
+            crate::walk::visit_expression(hir, condition, &mut |hir, expr| {
+                reads = reads
+                    || matches!(hir.expr(expr), ExprData::Variable { name: one, .. } if one.as_str() == name);
+            });
+            reads
+        };
+        let in_the_pass = |condition: TextRange| {
+            (condition.start() >= site.range.end() && condition.end() <= pass.end())
+                || again.is_some_and(|again| again.contains_range(condition))
+        };
+        // And a write of the whole name later in the pass is what the pass hands on instead:
+        // `$subject = explode($sep, $subject); $subject = $subject[0];` leaves a string, whatever
+        // the first of the two made.
+        let rewritten = self.writes(body).iter().any(|other| {
+            other.range.start() >= site.range.end()
+                && other.range.end() <= pass.end()
+                && matches!(
+                    hir.expr(other.expr),
+                    ExprData::Assign { target, .. } | ExprData::CompoundAssign { target, .. }
+                        if matches!(hir.expr(*target), ExprData::Variable { name: one, .. } if one.as_str() == name)
+                )
+        });
+        rewritten
+            || self
+                .tested_last
+                .iter()
+                .any(|&(range, _, _, condition)| in_the_pass(range) && reads(condition))
+            || self.body(body).is_some_and(|facts| {
+                facts.if_guards.iter().any(|guard| {
+                    in_the_pass(hir.expr(guard.condition).range()) && reads(guard.condition)
+                })
+            })
+    }
+
     /// Every `if`, `while` and `for` guard in `body` that holds at `offset`, outermost first.
     pub(crate) fn if_guards_at(
         &self,

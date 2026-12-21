@@ -126,6 +126,7 @@ mod a_nullable_value_wrong_in_every_other_state;
 mod a_parameter_list_php_refuses;
 mod a_parameter_that_repeats_nothing;
 mod a_partial_application;
+mod a_pass_hands_on_what_it_wrote;
 mod a_php_ini_option_named_by_a_string;
 mod a_pipe_is_the_call_it_makes;
 mod a_presence_test_on_an_element;

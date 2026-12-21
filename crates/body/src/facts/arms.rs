@@ -183,7 +183,7 @@ impl BodyFacts {
     ) -> Option<TextSize> {
         // A write in a `do ... while`'s condition, read in its body: the pass after the first sees
         // it. Innermost-last does not matter here, since a condition holds no nested loop's body.
-        if let Some(&(_, _, start)) = self.tested_last.iter().find(|(condition, body, _)| {
+        if let Some(&(_, _, start, _)) = self.tested_last.iter().find(|(condition, body, _, _)| {
             condition.contains_range(site.range) && body.contains_inclusive(offset)
         }) {
             return Some(start);

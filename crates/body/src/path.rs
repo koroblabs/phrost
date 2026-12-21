@@ -729,6 +729,17 @@ pub enum PathRoot {
         /// `FOLLOW_LIMIT`.
         refused: Refused,
     },
+    /// What a name a loop writes from its own value may hold on a pass: what it held where the
+    /// loop was arrived at, beside what one pass of each such write makes of it.
+    ///
+    /// Not an [`Self::EitherOf`], because the two halves are not equally needed: `before` is the
+    /// answer the name always had, and a pass that cannot be read -- a function this index does
+    /// not know -- adds nothing rather than taking that answer away.
+    CarriedFromItself {
+        before: Box<ValuePath>,
+        at: phrost_model::TextSize,
+        passes: Vec<OperandSite>,
+    },
     /// What a name holds once an element was written into it: `$x[] = 1` makes an array of a
     /// `null` or a `false` and leaves everything else what it was -- an object takes the write
     /// through `offsetSet`, a string at an offset.
@@ -889,6 +900,7 @@ impl PathRoot {
             | Self::Stepped(..)
             | Self::Generalized(..)
             | Self::EitherOf { .. }
+            | Self::CarriedFromItself { .. }
             | Self::MaybeWritten { .. }
             | Self::RewrittenElements { .. }
             | Self::Written(..)

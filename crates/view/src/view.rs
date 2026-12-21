@@ -104,6 +104,13 @@ pub struct IndexView<'a> {
     /// back to the same statement. A second ask gives up, which costs a guard that guards itself
     /// and nothing else.
     pub(crate) answering_never: std::cell::Cell<bool>,
+    /// Whether a loop's pass is being unrolled -- see `PathRoot::CarriedFromItself`.
+    ///
+    /// A pass is the value a write makes of the name, so reading it reads the name, and that read
+    /// can arrive back at the loop by more ways than the body layer can rule out: a guard above
+    /// the write reads the name where the loop is arrived at. One pass is the claim; a second ask
+    /// while one is open reads the value before the loop and nothing more.
+    pub(crate) unrolling_a_pass: std::cell::Cell<bool>,
     /// What each declaration of the open file throws beyond what its docblock says, by
     /// `owner::name`, memoized for as long as this view lives.
     ///
@@ -253,6 +260,7 @@ impl<'a> IndexView<'a> {
             assigned: RefCell::default(),
             existence: RefCell::default(),
             answering_never: std::cell::Cell::new(false),
+            unrolling_a_pass: std::cell::Cell::new(false),
             undocumented_in_file: RefCell::default(),
             documented: std::cell::OnceCell::new(),
             template_variables: RefCell::default(),
@@ -287,6 +295,7 @@ impl<'a> IndexView<'a> {
             assigned: RefCell::default(),
             existence: RefCell::default(),
             answering_never: std::cell::Cell::new(false),
+            unrolling_a_pass: std::cell::Cell::new(false),
             undocumented_in_file: RefCell::default(),
             documented: std::cell::OnceCell::new(),
             template_variables: RefCell::default(),
@@ -351,6 +360,7 @@ impl<'a> IndexView<'a> {
             assigned: RefCell::new(self.assigned.borrow().clone()),
             existence: RefCell::new(self.existence.borrow().clone()),
             answering_never: std::cell::Cell::new(false),
+            unrolling_a_pass: std::cell::Cell::new(false),
             undocumented_in_file: RefCell::default(),
             documented: std::cell::OnceCell::new(),
             template_variables: RefCell::default(),

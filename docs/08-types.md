@@ -6345,3 +6345,38 @@ sentinel by its syntax: a parameter declared with one, or an assignment of somet
 literal array. Measured: no finding moved on five projects against the build before it, no answer in
 the reference project's coverage dump, `check --jobs 1` unchanged. It is a rule for the code people
 write by hand rather than for the four frameworks, which build these arrays other ways.
+
+## A pass hands on what it wrote, one pass ahead
+
+`foreach ($patterns as $p) { preg_match_all($p, $text, $m); ...; $text = preg_replace($p, '', $text); }`
+reads `$text` above the write that changes it, and on every pass but the first what it reads is what
+that write made -- a `?string`. A write that reads its own name was a _fixed point_ here, left out
+of the join and replaced by the kind of the value before the loop, so the read said `string` and the
+null went to `preg_match_all` unseen. PHPStan reports it (BookStack's `SearchOptions`, both calls).
+The fixed point is right that the loop must not be followed round -- that is what made every such
+name the union of everything it ever held, 95 findings once -- and wrong that nothing comes round at
+all.
+
+So one pass is unrolled: `PathRoot::CarriedFromItself` is the value before the loop beside what each
+such write makes of it, read where the write stands, as its kind. Five things decide whether a write
+is a pass, and each one was a false positive on a corpus before it was a rule:
+
+- the read is not rebound between the loop's start and itself -- a `foreach` target, or any write of
+  the whole name above it on any path (`if (...) { $part = $m[1]; } else { $part = $m[2]; }`);
+- nothing later in the pass has the last word: another write of the whole name
+  (`$subject = explode(...); $subject = $subject[0];`), an `if` below the write that tests the name
+  (`if (false === $class) { throw ...; }`), or the loop's own condition
+  (`do { ...; $form = $form->getParent(); } while (null !== $form);`);
+- the write is not itself in a condition, which guards what it wrote better than the write says;
+- a pass that cannot be read -- a function the index does not know -- adds nothing rather than
+  taking the value before the loop away (`EitherOf` would have made the whole read unanswerable);
+- and one pass, enforced in the view rather than the body: reading a pass reads the name, and a
+  guard above the write reads it again where the loop is arrived at, so the body cannot see every
+  way back. `IndexView::unrolling_a_pass` makes a second ask read only the value before the loop,
+  and bypasses the path memo while it is set, so no answer depends on which question came first.
+
+Measured against the build before it: Laravel +6, WordPress +6, Symfony and BookStack +2, the
+reference project unchanged -- every one a `preg_replace` or `preg_replace_callback` result reaching
+the next pass, or `_get_term_children()`'s declared `WP_Error` reaching its own argument. One
+message changed wording: a `file_get_contents()` result fed through a `preg_replace` loop says "may
+be null" where it said "may be false", and both are true.

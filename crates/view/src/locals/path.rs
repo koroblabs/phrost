@@ -43,6 +43,14 @@ impl IndexView<'_> {
         // so a value reached through a chain of locals was re-resolved from scratch at every read,
         // and WordPress's `class-wp-query.php` spent most of half a second doing it.
         let key = (offset, budget);
+        // Not while a loop's pass is unrolled, in either direction: an answer reached there reads
+        // the loop as not coming round, which is right for the pass and wrong for every other
+        // reader -- and one remembered from outside would make the pass depend on which question
+        // happened to be asked first.
+        if self.unrolling_a_pass.get() {
+            let held = self.resolve_path_uncached(offset, hir, path, budget);
+            return held.map(|held| self.written_nullsafe(hir, path, held));
+        }
         let known = self.resolved.borrow().get(&key).and_then(|answers| {
             answers
                 .iter()
@@ -506,6 +514,21 @@ impl IndexView<'_> {
                     resolved.push(self.resolve_path(operand.at, hir, &operand.value, budget)?);
                 }
                 self.union_of(offset, hir, resolved, *unless)?
+            }
+            // What a loop's write from the name's own value may leave: the value before, which is
+            // needed, beside each pass that can be read. See `PathRoot::CarriedFromItself`.
+            PathRoot::CarriedFromItself { before, at, passes } => {
+                let budget = budget.checked_sub(1)?;
+                let mut resolved = vec![self.resolve_path(*at, hir, before, budget)?];
+                if !self.unrolling_a_pass.replace(true) {
+                    resolved.extend(
+                        passes.iter().filter_map(|pass| {
+                            self.resolve_path(pass.at, hir, &pass.value, budget)
+                        }),
+                    );
+                    self.unrolling_a_pass.set(false);
+                }
+                self.union_of(offset, hir, resolved, phrost_body::Unless::Nothing)?
             }
             // A name written in a branch the position is not in. The same union, with the one
             // difference `EitherOf` cannot state: each write is read where it was written, and the

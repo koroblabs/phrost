@@ -348,7 +348,7 @@ pub(crate) struct BodyFacts {
     /// starts -- see [`BodyFacts::carried_from`]. The condition is written after the body and runs
     /// before every pass but the first, which no branch node can say: it is not a branch, since it
     /// always runs.
-    tested_last: Vec<(TextRange, TextRange, TextSize)>,
+    tested_last: Vec<(TextRange, TextRange, TextSize, ExprId)>,
 }
 
 /// The `true` or `false` a `match` subject was written as, and nothing else.

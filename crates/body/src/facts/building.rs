@@ -365,6 +365,7 @@ impl BodyFacts {
                             hir.expr(*condition).range(),
                             range,
                             construct.start(),
+                            *condition,
                         ));
                     }
                     let again = Some(hir.expr(*condition).range());

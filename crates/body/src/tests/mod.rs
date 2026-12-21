@@ -496,6 +496,15 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
         PathRoot::HoldsKey { of, key, .. } => format!("holding '{key}' {}", render(hir, of)),
         PathRoot::NotEmptyString { of, .. } => format!("not '' {}", render(hir, of)),
         PathRoot::ElementWrittenInto { of, .. } => format!("written into {}", render(hir, of)),
+        PathRoot::CarriedFromItself { before, passes, .. } => format!(
+            "{} carried through {}",
+            render(hir, before),
+            passes
+                .iter()
+                .map(|pass| render(hir, &pass.value))
+                .collect::<Vec<_>>()
+                .join(" / ")
+        ),
         PathRoot::Null { of, strictly, .. } => match strictly {
             true => format!("null, exactly, {}", render(hir, of)),
             false => format!("falsy {}", render(hir, of)),

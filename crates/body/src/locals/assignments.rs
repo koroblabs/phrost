@@ -174,14 +174,48 @@ impl Scope {
         never: crate::walk::NeverReturns<'_>,
         asserts: crate::walk::AssertsArguments<'_>,
     ) -> Option<(TextSize, ValuePath)> {
-        let mut fixed_point = false;
-        let (at, value) =
-            self.assignment_before_noting(hir, offset, name, never, asserts, &mut fixed_point)?;
+        let mut fixed = FixedPoint::default();
+        let noted = self.assignment_before_noting(hir, offset, name, never, asserts, &mut fixed);
+        let FixedPoint {
+            reached: fixed_point,
+            passes: from_itself,
+        } = fixed;
+        // A parameter nothing assigns before the loop is the value the loop begins with, so the
+        // unrolled pass below joins it -- read where the loop is arrived at, which is also where the
+        // join ranks: a guard inside the loop, above the read, is later and still says more.
+        let Some((at, value)) = noted else {
+            let first = from_itself.iter().min_by_key(|pass| pass.arrives)?;
+            self.parameter(hir, name)?;
+            let arrives = first.arrives;
+            let before = ValuePath::of(PathRoot::Local(first.name.clone()));
+            return Some((
+                arrives,
+                ValuePath::of(PathRoot::Generalized(Box::new(Self::carried_from_itself(
+                    before,
+                    arrives,
+                    from_itself,
+                )))),
+            ));
+        };
         // A write the loop makes from the name's own value was left out below, so what the name
         // held before it stands for every pass -- as its kind, which is the claim that stays true.
         // Not over an array literal, whose emptiness the readers of a binding ask about directly
         // and whose slots the record layer fills in.
+        //
+        // Beside it, what such a write makes of that value, when it reads the name directly:
+        // `$text = preg_replace($rule, '', $text)` at the end of a pass hands the next one a
+        // `?string`, and without it every read above the write was the `string` the loop began
+        // with -- so `preg_match_all($rule, $text)` passed a null nobody saw. One pass unrolled,
+        // read where the write stands, where the name is still what came before the loop (a read
+        // inside the write never joins the write), and as its kind, so a literal that grows each
+        // pass is not a literal. Only a direct read: through a second variable the join walks the
+        // loop again one write at a time, which is what made every such name the union of
+        // everything it ever held.
         if fixed_point && !matches!(value.root, PathRoot::ArrayLiteral(_)) {
+            let value = match from_itself.is_empty() {
+                true => value,
+                false => Self::carried_from_itself(value, at, from_itself),
+            };
             return Some((at, ValuePath::of(PathRoot::Generalized(Box::new(value)))));
         }
         Some((at, value))
@@ -194,7 +228,7 @@ impl Scope {
         name: &str,
         never: crate::walk::NeverReturns<'_>,
         asserts: crate::walk::AssertsArguments<'_>,
-        fixed_point: &mut bool,
+        fixed: &mut FixedPoint,
     ) -> Option<(TextSize, ValuePath)> {
         let mut certain: Option<(TextSize, ExprId, Vec<phrost_model::Name>)> = None;
         // Where the certain write ends, for the join below: see `maybe_written`'s `settled`.
@@ -208,6 +242,9 @@ impl Scope {
         // certain `= null` is read.
         let mut elements: Vec<(TextSize, bool)> = Vec::new();
         let mut into_elements: Vec<MaybeWrite<'_>> = Vec::new();
+        // Where each write of the whole name above the read stands, on this pass: a pass unrolled
+        // from a write below hands its value to the read only if none of them is in between.
+        let mut rewritten: Vec<TextSize> = Vec::new();
 
         // The body's writes through this name, from the facts derived once for the file, each with
         // how surely it ran before the position -- rather than a walk of the whole body per lookup.
@@ -247,8 +284,16 @@ impl Scope {
                     }
                     _ => false,
                 };
-                if whole && facts.carried_from(hir, site, offset, never).is_some() {
-                    *fixed_point = true;
+                if whole && let Some(from) = facts.carried_from(hir, site, offset, never) {
+                    fixed.reached = true;
+                    // Its own pass too: `$text = preg_replace($rule, '', $text)` hands itself the
+                    // null the pass before may have made. The view reads one pass and no more.
+                    if let Some(pass) = Self::made_from_itself(hir, site.expr, name, from)
+                        && !facts.in_a_condition(hir, self.body(), site.range)
+                        && !facts.settled_after(hir, self.body(), site, from, name)
+                    {
+                        fixed.passes.push(pass);
+                    }
                 }
                 continue;
             }
@@ -266,10 +311,16 @@ impl Scope {
                     // What a carried write *is* for is a value the loop settles independently:
                     // `$lowest = $grade` takes the loop's own target, which the header binds and no
                     // write in the body touches.
-                    Some(_)
+                    Some(from)
                         if Self::depends_on_the_loop(hir, facts, self.body(), site.expr, name) =>
                     {
-                        *fixed_point = true;
+                        fixed.reached = true;
+                        if let Some(pass) = Self::made_from_itself(hir, site.expr, name, from)
+                            && !facts.in_a_condition(hir, self.body(), site.range)
+                            && !facts.settled_after(hir, self.body(), site, from, name)
+                        {
+                            fixed.passes.push(pass);
+                        }
                         continue;
                     }
                     Some(from) => Reach::Possible(from),
@@ -280,7 +331,7 @@ impl Scope {
                     // Not on this pass, and perhaps on the next: see `carried_from_above`. The
                     // same fixed-point rule as a write below.
                     None => match facts.carried_from_above(hir, site, offset, never) {
-                        Some(_)
+                        Some(from)
                             if Self::depends_on_the_loop(
                                 hir,
                                 facts,
@@ -289,7 +340,13 @@ impl Scope {
                                 name,
                             ) =>
                         {
-                            *fixed_point = true;
+                            fixed.reached = true;
+                            if let Some(pass) = Self::made_from_itself(hir, site.expr, name, from)
+                                && !facts.in_a_condition(hir, self.body(), site.range)
+                                && !facts.settled_after(hir, self.body(), site, from, name)
+                            {
+                                fixed.passes.push(pass);
+                            }
                             continue;
                         }
                         Some(from) => {
@@ -313,6 +370,9 @@ impl Scope {
                     continue;
                 };
                 written.get_or_insert_with(|| bound_name(hir, *target, name));
+                if !carried_round {
+                    rewritten.push(range.start());
+                }
                 match reach {
                     Reach::Certain => {
                         if certain
@@ -342,6 +402,9 @@ impl Scope {
                 continue;
             }
             written.get_or_insert_with(|| bound.name().clone());
+            if !carried_round && matches!(bound, Bound::Whole(_)) {
+                rewritten.push(range.start());
+            }
             match bound {
                 // The assignment itself, not its right-hand side: a `/** @var T $x */` above it
                 // is recorded on the assignment, and reading only the value would step past it.
@@ -435,7 +498,16 @@ impl Scope {
             .max();
         if let Some(rebound) = rebound {
             maybe.retain(|write| !write.carried || write.since > rebound);
+            // And the same of a pass unrolled from a write of the name's own value: the loop's
+            // target is a new value every pass, whatever the pass before made of the old one.
+            fixed.passes.retain(|pass| pass.arrives > rebound);
         }
+        // Nor through any write between the loop's start and the read, on any path: `if (...) {
+        // $part = $m[1]; } else { $part = $m[2]; }` above the read replaced what the pass before
+        // left, and joining it made the name the union of three readings, one of them circular.
+        fixed
+            .passes
+            .retain(|pass| !rewritten.iter().any(|at| *at > pass.arrives));
 
         // A write control had to go through erases anything conditional above it: whichever branch
         // ran, this one ran after.
@@ -900,6 +972,65 @@ impl Scope {
         }
     }
 
+    fn carried_from_itself(
+        before: ValuePath,
+        at: TextSize,
+        passes: Vec<UnrolledPass>,
+    ) -> ValuePath {
+        ValuePath::of(PathRoot::CarriedFromItself {
+            before: Box::new(before),
+            at,
+            passes: passes
+                .into_iter()
+                .map(|pass| crate::path::OperandSite {
+                    value: pass.value,
+                    at: pass.at,
+                })
+                .collect(),
+        })
+    }
+
+    /// What a plain assignment to `name` writes, with where it stands and where the pass it hands
+    /// its value to is arrived at, when its value reads `name` itself -- the write
+    /// [`Self::assignment_before`] unrolls one pass of.
+    fn made_from_itself(
+        hir: &FileHir,
+        assignment: ExprId,
+        name: &str,
+        arrives: TextSize,
+    ) -> Option<UnrolledPass> {
+        let ExprData::Assign {
+            operator: phrost_hir::body::AssignOp::Plain,
+            target,
+            value,
+            range,
+            ..
+        } = hir.expr(assignment)
+        else {
+            return None;
+        };
+        let ExprData::Variable { name: written, .. } = hir.expr(*target) else {
+            return None;
+        };
+        if written.as_str() != name {
+            return None;
+        }
+        let mut reads = false;
+        crate::walk::visit_expression(hir, *value, &mut |hir, expr| {
+            reads = reads
+                || matches!(hir.expr(expr), ExprData::Variable { name: one, .. } if one.as_str() == name);
+        });
+        if !reads {
+            return None;
+        }
+        Some(UnrolledPass {
+            arrives,
+            at: range.start(),
+            value: crate::path::path_of(hir, *value)?,
+            name: written.clone(),
+        })
+    }
+
     pub(super) fn depends_on_the_loop(
         hir: &FileHir,
         facts: &BodyFacts,
@@ -942,4 +1073,23 @@ impl Scope {
         }
         false
     }
+}
+
+/// What the lookup learned about writes the loop makes from the name's own value: that there is
+/// one, and the passes of those that can be unrolled -- see [`Scope::assignment_before`].
+#[derive(Default)]
+pub(super) struct FixedPoint {
+    reached: bool,
+    passes: Vec<UnrolledPass>,
+}
+
+/// One pass of a loop's write of a name from its own value, unrolled -- see
+/// [`Scope::assignment_before`].
+pub(super) struct UnrolledPass {
+    /// Where the pass the write hands its value to is arrived at: the loop's start.
+    arrives: TextSize,
+    /// Where the write stands, which is where its value is read.
+    at: TextSize,
+    value: ValuePath,
+    name: phrost_model::Name,
 }
