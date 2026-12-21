@@ -167,8 +167,11 @@ impl Workspace {
         if Self::is_composer_file(path) || self.is_dependency_directory(path) {
             return WatchedOutcome::ComposerChanged;
         }
-        if self.is_configuration(path) {
+        if self.is_framework_configuration(path) {
             return WatchedOutcome::ConfigurationChanged;
+        }
+        if self.is_settings_file(path) {
+            return WatchedOutcome::SettingsChanged;
         }
 
         if !self.is_indexable(path) {
@@ -212,29 +215,17 @@ impl Workspace {
         WatchedOutcome::Reindexed
     }
 
-    /// Whether a path is a file other than composer's that decides how the project is read.
+    /// Whether a path is this project's own `phrost.toml`, the one at the root.
     ///
-    /// A framework's, and this project's own `phrost.toml`. The first is here because the
-    /// contributions are read once, by `set_root`: a service id added to a `services.yml`, a
-    /// route added to a `routing.yml` or a module added to the project is invisible to every answer
-    /// until the providers are asked again, and a person who has just written the id reads that as
-    /// the server not knowing about their code. Nothing smaller will do -- a provider reads its
-    /// whole docroot to answer one question, so there is no such thing as re-reading one of its
-    /// files.
-    ///
-    /// The second is here because a setting that only takes effect on a restart is a setting
-    /// people believe does not work: the file is read
-    /// once by [`Self::set_root`], and until it was watched a person switching a rule off saw nothing
-    /// change and had no way to tell that from the rule being broken. The editor's
-    /// `initializationOptions` never had the problem, because a client re-sends those by restarting
-    /// the server.
+    /// Watched because a setting that only takes effect on a restart is a setting people believe
+    /// does not work: the file is read once by [`Self::set_root`], and until it was watched a person
+    /// switching a rule off saw nothing change and had no way to tell that from the rule being
+    /// broken. The editor's `initializationOptions` never had the problem, because a client re-sends
+    /// those by restarting the server. What a change costs is [`Self::reread_settings`]'s to say.
     ///
     /// Only the one at the root, because that is the only one read. A `phrost.toml` deeper in the
     /// tree is somebody else's file and must not cost a reindex.
-    pub(super) fn is_configuration(&self, path: &Path) -> bool {
-        if self.is_framework_configuration(path) {
-            return true;
-        }
+    fn is_settings_file(&self, path: &Path) -> bool {
         path.file_name()
             .is_some_and(|name| name == phrost_project::CONFIG_FILE)
             && self
@@ -244,7 +235,15 @@ impl Workspace {
                 .unwrap_or(false)
     }
 
-    /// Whether a framework reads this file to decide what it contributes.
+    /// Whether a framework reads this file to decide what it contributes, so that a change to it
+    /// reads the project again.
+    ///
+    /// The contributions are read once, by `set_root`: a service id added to a `services.yml`, a
+    /// route added to a `routing.yml` or a module added to the project is invisible to every answer
+    /// until the providers are asked again, and a person who has just written the id reads that as
+    /// the server not knowing about their code. Nothing smaller will do -- a provider reads its
+    /// whole docroot to answer one question, so there is no such thing as re-reading one of its
+    /// files.
     ///
     /// By extension and not by name, for the reason
     /// [`configuration_extensions`](phrost_framework::FrameworkProvider::configuration_extensions)
@@ -359,6 +358,7 @@ impl Workspace {
         self.format_style = FormatStyle::default();
         self.lint = LintRules::default();
         self.config_errors.clear();
+        self.settings_read = None;
         // What the editor said is deliberately kept. The client sent it once, at `initialize`, and it
         // is not going to send it again because a `composer.json` changed -- so clearing it here would
         // silently drop a person's settings partway through a session, which is the worst shape this

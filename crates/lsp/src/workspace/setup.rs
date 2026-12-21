@@ -78,6 +78,7 @@ impl Workspace {
         let (config, config_errors) =
             phrost_project::ProjectConfig::resolve(layout.root(), self.editor_config.as_ref());
         self.config_errors = config_errors;
+        self.settings_read = Some(config.clone());
 
         self.contributed_extensions.clear();
         self.contributed_config_extensions.clear();
@@ -228,18 +229,7 @@ impl Workspace {
         if let Some(style) = config.format.style.as_deref().and_then(FormatStyle::named) {
             self.format_style = style;
         }
-        if let Some(categories) = config.lint.categories {
-            self.lint.categories = categories
-                .iter()
-                .filter_map(|name| phrost_syntax_features::lint::LintCategory::named(name))
-                .collect();
-        }
-        if let Some(off) = config.lint.off {
-            self.lint.off = off;
-        }
-        if let Some(on) = config.lint.on {
-            self.lint.on = on;
-        }
+        self.apply_lint(config.lint);
         if let Some(project) = config.diagnostics.project {
             self.diagnose = match project {
                 true => Diagnose::Project,
@@ -278,5 +268,63 @@ impl Workspace {
         // The skeleton derives the short display path itself, from this.
         self.skeleton.set_root(layout.root());
         self.layout.insert(layout).root()
+    }
+
+    /// Reads `phrost.toml` again and, when only its `[lint]` changed, puts the new rules in force.
+    ///
+    /// A rule switched on or off is the edit a person makes over and over while tuning a project,
+    /// and each one used to read the whole project again: on a 2 000-file project, seconds of work
+    /// and a second index's worth of memory per save, to change which findings are shown. The
+    /// index does not depend on `[lint]` at all -- only on which frameworks are on, which files are
+    /// read, and what `[twig]` and `[catalog]` teach it -- so when everything else reads the same,
+    /// the rules are replaced here and the caller only has to ask each file again.
+    ///
+    /// A file that no longer reads is `Everything`, as it was: the defaults stand in for it and
+    /// the pass that applies them is the one that says why.
+    pub fn reread_settings(&mut self) -> Reread {
+        let (Some(root), Some(before)) = (
+            self.layout
+                .as_ref()
+                .map(|layout| layout.root().to_path_buf()),
+            self.settings_read.as_ref(),
+        ) else {
+            return Reread::Everything;
+        };
+        let (after, errors) =
+            phrost_project::ProjectConfig::resolve(&root, self.editor_config.as_ref());
+        if !errors.is_empty() {
+            return Reread::Everything;
+        }
+        if &after == before {
+            return Reread::Unchanged;
+        }
+        let beside_lint = |config: &phrost_project::ProjectConfig| phrost_project::ProjectConfig {
+            lint: phrost_project::LintConfig::default(),
+            ..config.clone()
+        };
+        if beside_lint(&after) != beside_lint(before) {
+            return Reread::Everything;
+        }
+        self.lint = LintRules::default();
+        self.apply_lint(after.lint.clone());
+        self.settings_read = Some(after);
+        Reread::Lint
+    }
+
+    /// Puts what a `[lint]` section says over the rules in force: a setting it does not name
+    /// keeps what was there, which on both callers is the default.
+    fn apply_lint(&mut self, lint: phrost_project::LintConfig) {
+        if let Some(categories) = lint.categories {
+            self.lint.categories = categories
+                .iter()
+                .filter_map(|name| phrost_syntax_features::lint::LintCategory::named(name))
+                .collect();
+        }
+        if let Some(off) = lint.off {
+            self.lint.off = off;
+        }
+        if let Some(on) = lint.on {
+            self.lint.on = on;
+        }
     }
 }

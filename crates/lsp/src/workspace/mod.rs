@@ -96,6 +96,10 @@ pub struct Workspace {
     editor_config: Option<serde_json::Value>,
     /// Why a configuration source was ignored, one reason per source that was not understood.
     config_errors: Vec<String>,
+    /// The settings `set_root` last read, merged from `phrost.toml` and the editor's -- kept so a
+    /// change to the file can be told apart: one that touches only `[lint]` is applied in place,
+    /// and anything else reads the project again. See [`Workspace::reread_settings`].
+    settings_read: Option<phrost_project::ProjectConfig>,
     /// Extensions beyond PHP's own that a framework said hold PHP.
     ///
     /// Only the contributed ones. PHP's are a constant, so [`Self::php_extensions`] can never come
@@ -254,11 +258,28 @@ pub enum WatchedOutcome {
     Ignored,
     Reindexed,
     Removed,
-    /// A framework's configuration or the project's own changed, so what is contributed may have.
+    /// A framework's configuration changed, so what is contributed may have.
     ConfigurationChanged,
+    /// The project's own `phrost.toml` changed: asked again with
+    /// [`Workspace::reread_settings`], because most of what it says is about what is reported
+    /// rather than about what is indexed.
+    SettingsChanged,
     /// One of composer's files changed, so where the code is may have changed too -- or may be
     /// about to, if the file was the lock of a run still installing.
     ComposerChanged,
+}
+
+/// What reading `phrost.toml` again found.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reread {
+    /// The same settings, written again -- an editor saving an unchanged buffer.
+    Unchanged,
+    /// Only `[lint]` changed, and the new rules are in force: what each file reports has to be
+    /// asked again, and nothing indexed has changed.
+    Lint,
+    /// Something that decides what is indexed or how it is read changed, or the file no longer
+    /// reads: the project has to be read again from nothing.
+    Everything,
 }
 
 /// One place a declaration is used.

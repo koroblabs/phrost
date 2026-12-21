@@ -14,7 +14,7 @@ use lspkit_runtime::protocol::ls_types::*;
 use crate::{
     bootstrap::Pass,
     server::Backend,
-    workspace::{WatchedOutcome, composer::COMPOSER_RECORDS},
+    workspace::{Reread, WatchedOutcome, composer::COMPOSER_RECORDS},
 };
 
 /// Registration id for the file watchers, so they can be replaced rather than duplicated.
@@ -114,6 +114,8 @@ impl Backend {
         let mut reindexed = 0_usize;
         let mut removed = 0_usize;
         let mut configuration_changed = false;
+        let mut settings_changed = false;
+        let mut relint = false;
         let mut composer_installing = false;
 
         {
@@ -127,6 +129,7 @@ impl Backend {
                     WatchedOutcome::Reindexed => reindexed += 1,
                     WatchedOutcome::Removed => removed += 1,
                     WatchedOutcome::ConfigurationChanged => configuration_changed = true,
+                    WatchedOutcome::SettingsChanged => settings_changed = true,
                     WatchedOutcome::ComposerChanged => composer_changed = true,
                     WatchedOutcome::Ignored => {}
                 }
@@ -139,6 +142,15 @@ impl Backend {
                 composer_installing = workspace.composer_stamp().installing();
                 configuration_changed |= !composer_installing;
             }
+            // Asked only when nothing else is reading the project again, which would read the
+            // file too. Under the same lock as the changes, so no request sees half of them.
+            if settings_changed && !configuration_changed {
+                match workspace.reread_settings() {
+                    Reread::Everything => configuration_changed = true,
+                    Reread::Lint => relint = true,
+                    Reread::Unchanged => {}
+                }
+            }
         }
 
         if configuration_changed {
@@ -147,6 +159,25 @@ impl Backend {
         }
         if composer_installing {
             self.wait_for_composer().await;
+        }
+        if relint {
+            self.client
+                .log_message(
+                    MessageType::INFO,
+                    "lint rules changed; checking the project again without reindexing it",
+                )
+                .await;
+            // The open buffers first and then the rest, in one task, so that the end of the
+            // project check is also the end of this -- which is what a waiting test watches.
+            let backend = self.clone();
+            lspkit_runtime::panics::spawn(
+                self.client.clone(),
+                || "checking the project with new lint rules".to_owned(),
+                async move {
+                    backend.check_open_documents().await;
+                    backend.check_project_in_the_background(Duration::ZERO);
+                },
+            );
         }
 
         if reindexed > 0 || removed > 0 {

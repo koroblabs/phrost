@@ -185,7 +185,7 @@ async fn a_rule_the_file_switches_on_while_a_buffer_is_open_reaches_that_buffer(
     "#]]
     .assert_debug_eq(&server.diagnostics_published());
 
-    let passes = server.watch_passes();
+    let checked = server.watch_project_passes();
     server
         .write_and_notify(
             r#"
@@ -195,7 +195,7 @@ on = ["doc-missing-tags"]
 "#,
         )
         .await;
-    server.pass_ends(passes).await;
+    server.project_pass_ends(checked).await;
 
     expect![[r#"
         [
@@ -275,17 +275,97 @@ async fn every_change_to_the_file_is_read_not_only_the_first() {
     server.open("src/Repo.php").await;
 
     for on in ["[\"doc-missing-tags\"]", "[]", "[\"doc-missing-tags\"]"] {
-        let passes = server.watch_passes();
+        let checked = server.watch_project_passes();
         server
             .write_and_notify(&format!("\n//- /phrost.toml\n[lint]\non = {on}\n"))
             .await;
-        server.pass_ends(passes).await;
+        server.project_pass_ends(checked).await;
     }
 
     expect![[r#"
         [
             "Repo.php: none",
             "Repo.php:12: doc-missing-tags $strict has no @param",
+            "Repo.php: none",
+            "Repo.php:12: doc-missing-tags $strict has no @param",
+        ]
+    "#]]
+    .assert_debug_eq(&server.diagnostics_published());
+}
+
+/// What the server said it did about each change to the file, in order.
+fn what_each_change_did(server: &Fixture) -> Vec<String> {
+    server
+        .flow
+        .logged(3)
+        .into_iter()
+        .filter(|message| {
+            message.starts_with("lint rules changed")
+                || message.starts_with("project configuration")
+        })
+        .collect()
+}
+
+/// Switching a rule is the edit a person makes over and over, and it changes what is reported and
+/// nothing that is indexed: the rules are replaced and the files asked again, with no second index
+/// built beside the first. Ending on a file with no `[lint]` at all, which has to put the defaults
+/// back rather than keep the rule the last version named.
+#[tokio::test]
+async fn a_change_to_the_lint_rules_alone_reads_nothing_again() {
+    let mut server = Fixture::started_with_settings(UNDOCUMENTED, json!(null)).await;
+    server.open("src/Repo.php").await;
+
+    for text in [
+        "[lint]\non = [\"doc-missing-tags\"]\n",
+        "# no rules named\n",
+    ] {
+        let checked = server.watch_project_passes();
+        server
+            .write_and_notify(&format!("\n//- /phrost.toml\n{text}"))
+            .await;
+        server.project_pass_ends(checked).await;
+    }
+
+    expect![[r#"
+        [
+            "lint rules changed; checking the project again without reindexing it",
+            "lint rules changed; checking the project again without reindexing it",
+        ]
+    "#]]
+    .assert_debug_eq(&what_each_change_did(&server));
+    expect![[r#"
+        [
+            "Repo.php: none",
+            "Repo.php:12: doc-missing-tags $strict has no @param",
+            "Repo.php: none",
+        ]
+    "#]]
+    .assert_debug_eq(&server.diagnostics_published());
+}
+
+/// The other half: a setting that decides what is indexed still reads the project again, rules
+/// and all, when it arrives in the same save as a rule.
+#[tokio::test]
+async fn a_change_beside_the_lint_rules_reads_the_project_again() {
+    let mut server = Fixture::started_with_settings(UNDOCUMENTED, json!(null)).await;
+    server.open("src/Repo.php").await;
+
+    let passes = server.watch_passes();
+    server
+        .write_and_notify(
+            "\n//- /phrost.toml\n[lint]\non = [\"doc-missing-tags\"]\n\n[files]\nexclude = [\"build\"]\n",
+        )
+        .await;
+    server.pass_ends(passes).await;
+
+    expect![[r#"
+        [
+            "project configuration changed; reindexing the project",
+        ]
+    "#]]
+    .assert_debug_eq(&what_each_change_did(&server));
+    expect![[r#"
+        [
             "Repo.php: none",
             "Repo.php:12: doc-missing-tags $strict has no @param",
         ]
