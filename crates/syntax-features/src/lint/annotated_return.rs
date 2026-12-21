@@ -16,9 +16,14 @@
 //! one the narrowed type PHPStan checks the method's `@return` against.
 //!
 //! A tag counts when it is `@var`, `@phpstan-var` or `@psalm-var` and either names this variable or
-//! names none, which PHPStan and Psalm both read as being about the assignment below. The docblock
-//! has to be the last thing before the assignment, with nothing but space between; a comment that
-//! is not a docblock (`//`, `/* */`) is not read by either tool and so does not count.
+//! names none, which PHPStan and Psalm both read as being about the assignment below. The name is
+//! the `$word` after the type, read past brackets, so a `$` inside the type -- `callable(Row $row):
+//! bool`, `Closure(int $id): void`, `($x is int ? A : B)` -- names nothing; the `@var $x Type` order
+//! is read too. The type may run over several lines of the docblock.
+//!
+//! The docblock is the last `/** */` before the assignment with nothing but space and other
+//! comments between, which is the one PHP-Parser's `getDocComment()` hands PHPStan: a `//` line
+//! between the two does not detach it. A `//` or `/* */` comment is never read as a docblock.
 
 use mago_span::Span;
 use mago_syntax::cst::Program;
@@ -39,28 +44,62 @@ impl AnnotatedReturn {
         let Some(variable) = Self::variable_at(text.get(start..).unwrap_or_default()) else {
             return false;
         };
-        // The comment ending last before the statement, and only if nothing but space is between.
-        let Some(docblock) = program
+        let Some(docblock) = Self::docblock_before(program, text, start) else {
+            return false;
+        };
+        Self::types(&Self::body(docblock), variable)
+    }
+
+    /// The last docblock before `start`, past space and other comments only.
+    fn docblock_before<'text>(
+        program: &Program<'_>,
+        text: &'text str,
+        start: usize,
+    ) -> Option<&'text str> {
+        let mut comments = program
             .trivia
             .iter()
             .filter(|trivia| trivia.kind.is_comment() && trivia.span.end.offset as usize <= start)
-            .max_by_key(|trivia| trivia.span.end.offset)
-            .and_then(|trivia| {
-                let (from, to) = (
+            .map(|trivia| {
+                (
                     trivia.span.start.offset as usize,
                     trivia.span.end.offset as usize,
-                );
-                let between = text.get(to..start)?;
-                let comment = text.get(from..to)?;
-                (between.trim().is_empty() && comment.starts_with("/**")).then_some(comment)
+                )
             })
-        else {
-            return false;
-        };
-        Self::types(docblock, variable)
+            .collect::<Vec<_>>();
+        comments.sort_unstable();
+        let mut cursor = start;
+        for (from, to) in comments.into_iter().rev() {
+            if !text.get(to..cursor)?.trim().is_empty() {
+                return None;
+            }
+            let comment = text.get(from..to)?;
+            if comment.starts_with("/**") {
+                return Some(comment);
+            }
+            cursor = from;
+        }
+        None
     }
 
-    /// The `$name` a statement starts with.
+    /// A docblock's text without its delimiters and the `*` each line opens with.
+    fn body(docblock: &str) -> String {
+        let inner = docblock
+            .strip_prefix("/**")
+            .unwrap_or(docblock)
+            .strip_suffix("*/")
+            .unwrap_or(docblock);
+        inner
+            .lines()
+            .map(|line| {
+                let line = line.trim_start();
+                line.strip_prefix('*').unwrap_or(line)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The `$name` a text starts with.
     fn variable_at(text: &str) -> Option<&str> {
         let rest = text.strip_prefix('$')?;
         let length = rest
@@ -69,22 +108,55 @@ impl AnnotatedReturn {
         (length > 0).then(|| &text[..=length])
     }
 
-    /// Whether a tag in `docblock` types `variable`: one that names it, or one that names nothing.
-    fn types(docblock: &str, variable: &str) -> bool {
-        docblock.lines().any(|line| {
-            VAR_TAGS.iter().any(|tag| {
-                line.match_indices(tag).any(|(at, _)| {
-                    let after = &line[at + tag.len()..];
-                    // `@var` and not `@variant`.
-                    if !after.starts_with(char::is_whitespace) {
-                        return false;
-                    }
-                    match Self::variable_at(&after[after.find('$').unwrap_or(after.len())..]) {
-                        Some(named) => named == variable,
-                        None => true,
-                    }
-                })
+    /// Whether a tag in `body` types `variable`: one that names it, or one that names nothing.
+    fn types(body: &str, variable: &str) -> bool {
+        VAR_TAGS.iter().any(|tag| {
+            body.match_indices(tag).any(|(at, _)| {
+                let after = &body[at + tag.len()..];
+                // `@var` and not `@variant`.
+                if !after.starts_with(char::is_whitespace) {
+                    return false;
+                }
+                match Self::named(after.trim_start()) {
+                    Some(named) => named == variable,
+                    None => true,
+                }
             })
         })
+    }
+
+    /// The variable a tag's text names: `$x` first, or the `$word` after the type.
+    fn named(tag: &str) -> Option<&str> {
+        if let Some(name) = Self::variable_at(tag) {
+            return Some(name);
+        }
+        let rest = &tag[Self::type_length(tag)..];
+        // Only space on the tag's own line: a description below is not a name.
+        let rest = rest.trim_start_matches([' ', '\t']);
+        Self::variable_at(rest)
+    }
+
+    /// How far a type runs from the start of `tag`: past brackets, and past a space that a `:`,
+    /// `|` or `&` joins across (`callable(int): bool`, `int | string`).
+    fn type_length(tag: &str) -> usize {
+        let mut depth = 0usize;
+        let mut joined = false;
+        for (at, c) in tag.char_indices() {
+            match c {
+                '<' | '{' | '(' | '[' => depth += 1,
+                '>' | '}' | ')' | ']' => depth = depth.saturating_sub(1),
+                c if c.is_whitespace() && depth == 0 => {
+                    let next = tag[at..].trim_start().chars().next();
+                    if !(joined || matches!(next, Some(':' | '|' | '&'))) {
+                        return at;
+                    }
+                }
+                _ => {}
+            }
+            if !c.is_whitespace() {
+                joined = matches!(c, ':' | '|' | '&');
+            }
+        }
+        tag.len()
     }
 }
