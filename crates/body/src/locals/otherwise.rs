@@ -63,7 +63,13 @@ impl Scope {
 
         let mut writes = Vec::with_capacity(maybe.len());
         for write in maybe {
-            let value = destructured_value(hir, write.expr, &write.slot)?;
+            let value = match write.into_element {
+                true => ValuePath::of(crate::path::PathRoot::ElementWrittenInto {
+                    of: Box::new(read.clone()),
+                    at: write.at,
+                }),
+                false => destructured_value(hir, write.expr, &write.slot)?,
+            };
             // A guard written between the assignment and the end of its branch describes the value
             // this operand contributes, because control left the branch past it: `$em =
             // $this->find(); if (!$em) { throw ...; }` hands the join what the guard left and not

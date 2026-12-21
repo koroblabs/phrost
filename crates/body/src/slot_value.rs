@@ -276,6 +276,7 @@ fn written_at(
                     repeated: facts.skipped_a_loop(site, offset),
                     ends: facts.branch_of(site, offset),
                     same_pass: facts.same_pass(site, offset),
+                    into_element: false,
                 }),
                 // A write to a value this slot is reached through. From here on nobody can name
                 // what the slot holds, whether the write ran or only may have.

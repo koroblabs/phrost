@@ -89,6 +89,21 @@ impl IndexView<'_> {
         })
     }
 
+    /// What an element write leaves of `held`: a `null` or a `false` is replaced by an array and
+    /// every other alternative stays -- an object takes the write through `offsetSet`, a string at
+    /// an offset, and an array keeps its kind with one more slot the record layer folds in.
+    pub(crate) fn with_an_element_written(&self, at: TextSize, hir: &FileHir, held: Held) -> Held {
+        let array = Held::Builtin(BuiltinTy::Array);
+        let Some(rest) = self.without_null(held.clone()) else {
+            return array;
+        };
+        let rest = self.of_kind(at, hir, rest, BuiltinTy::False, false, true);
+        if rest == held {
+            return held;
+        }
+        Self::one_of(vec![rest, array])
+    }
+
     /// The same value with every string it may be known to hold at least `holding`: what a guard
     /// that ruled out `''` -- and, for a truthiness test, `'0'` -- leaves of a string.
     ///

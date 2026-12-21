@@ -729,6 +729,18 @@ pub enum PathRoot {
         /// `FOLLOW_LIMIT`.
         refused: Refused,
     },
+    /// What a name holds once an element was written into it: `$x[] = 1` makes an array of a
+    /// `null` or a `false` and leaves everything else what it was -- an object takes the write
+    /// through `offsetSet`, a string at an offset.
+    ///
+    /// `of` is the name as it stood just before the write, read at `at`, so a guard the write sits
+    /// under says what it was: `if (!isset($x)) { $x[] = 1; }` writes into the null the guard left.
+    /// The value of a write in a branch, joined beside the path that skipped it -- the one
+    /// [`Self::MaybeWritten`] builds for a whole write.
+    ElementWrittenInto {
+        of: Box<ValuePath>,
+        at: phrost_model::TextSize,
+    },
     /// A guard proved null: `if (!$x)`, `if ($x === null)`, `empty($x)`.
     Null {
         of: Box<ValuePath>,
@@ -863,6 +875,7 @@ impl PathRoot {
             | Self::SentinelsRefusedBy { of, at, .. }
             | Self::MemberKind { of, at, .. }
             | Self::NotNull { of, at, .. }
+            | Self::ElementWrittenInto { of, at }
             | Self::NotEmptyString { of, at, .. }
             | Self::Null { of, at, .. }
             | Self::AssertedArgument { of, at, .. }

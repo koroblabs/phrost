@@ -235,6 +235,7 @@ mod an_array_or_an_object_in_arithmetic;
 mod an_assertion_past_a_destructuring_write;
 mod an_assertion_written_as_a_statement;
 mod an_element_written_into_a_typed_parameter;
+mod an_element_written_where_the_name_was_null;
 mod an_empty_array_written_out;
 mod an_enum_has_what_php_gives_it;
 mod an_error_control_operator_is_transparent;

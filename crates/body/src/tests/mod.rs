@@ -495,6 +495,7 @@ fn render(hir: &FileHir, path: &crate::ValuePath) -> String {
         PathRoot::NotNull { of, .. } => format!("not null {}", render(hir, of)),
         PathRoot::HoldsKey { of, key, .. } => format!("holding '{key}' {}", render(hir, of)),
         PathRoot::NotEmptyString { of, .. } => format!("not '' {}", render(hir, of)),
+        PathRoot::ElementWrittenInto { of, .. } => format!("written into {}", render(hir, of)),
         PathRoot::Null { of, strictly, .. } => match strictly {
             true => format!("null, exactly, {}", render(hir, of)),
             false => format!("falsy {}", render(hir, of)),

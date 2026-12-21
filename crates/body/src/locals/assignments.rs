@@ -207,6 +207,7 @@ impl Scope {
         // Every element write before the read, with whether every path ran it -- see where a
         // certain `= null` is read.
         let mut elements: Vec<(TextSize, bool)> = Vec::new();
+        let mut into_elements: Vec<MaybeWrite<'_>> = Vec::new();
 
         // The body's writes through this name, from the facts derived once for the file, each with
         // how surely it ran before the position -- rather than a walk of the whole body per lookup.
@@ -332,6 +333,7 @@ impl Scope {
                         repeated: facts.skipped_a_loop(site, offset),
                         ends: facts.branch_of(site, offset),
                         same_pass: facts.same_pass(site, offset),
+                        into_element: false,
                     }),
                 }
                 continue;
@@ -363,6 +365,7 @@ impl Scope {
                         repeated: facts.skipped_a_loop(site, offset),
                         ends: facts.branch_of(site, offset),
                         same_pass: facts.same_pass(site, offset),
+                        into_element: false,
                     }),
                 },
                 // Earliest, not latest: an element write is the weaker claim, and the one that
@@ -379,6 +382,23 @@ impl Scope {
                     }
                     created_on_every_path |= matches!(reach, Reach::Certain);
                     elements.push((range.start(), matches!(reach, Reach::Certain)));
+                    if let Reach::Possible(since) = reach
+                        && !carried_round
+                        && Self::under_a_test_of(hir, facts, self.body(), range.start(), name)
+                    {
+                        into_elements.push(MaybeWrite {
+                            at: range.start(),
+                            expr,
+                            site,
+                            since,
+                            slot: Vec::new(),
+                            carried: false,
+                            repeated: facts.skipped_a_loop(site, offset),
+                            ends: facts.branch_of(site, offset),
+                            same_pass: facts.same_pass(site, offset),
+                            into_element: true,
+                        });
+                    }
                 }
                 Bound::Element(_) => {}
             }
@@ -391,6 +411,22 @@ impl Scope {
         // written again in another arm) and the loop's own target (`foreach ($a as &$v)` rebinds
         // `$v` every pass). Without this the join made every such name a union of every shape it
         // ever holds, which is wider than the truth and reported on code that runs.
+        // An element write in a branch is a write of the name too, where the name may have been a
+        // `null` or a `false`: PHP makes an array of either, so on the path the write ran the name
+        // holds no null any more -- `if (!isset($x)) { $x[] = 1; } return $x;` over a `?array` is
+        // an array on both paths, and read without the write it kept the null the guard had just
+        // replaced. Joined like any conditional write, which is what lets the guard speak for the
+        // path that skipped it.
+        //
+        // Only under a test of the name itself, and only where the name may hold one of the two.
+        // Without a test, the path that skipped the write still holds whatever null it held and
+        // the join says nothing the binding did not -- while it replaces the binding the slot
+        // readers recognise: `$now = parts(); if ($flag) { $now[0] = 5; }` lost the declared
+        // `string` its other slots hold.
+        if !into_elements.is_empty() && self.may_be_turned_into_an_array(hir, name, &certain) {
+            maybe.append(&mut into_elements);
+        }
+
         let rebound = certain
             .as_ref()
             .map(|(at, _, _)| *at)
@@ -605,6 +641,92 @@ impl Scope {
 
     /// Whether a written type leaves room for an array: `array`, `iterable`, `mixed`, or a union or
     /// nullable holding one of them. A class name does not, whatever it implements.
+    /// Whether an element write may change what kind of value the name holds: the binding it
+    /// writes into may be a `null` or a `false`, which PHP replaces with an array.
+    ///
+    /// Read off the syntax, because the type is not this layer's: a parameter declared with a
+    /// null or a false in it, or an assignment of anything but a literal array, a literal `null`
+    /// (whose element writes the certain write's own rule reads) or a static. An untyped parameter
+    /// is left out -- a Drupal hook's `&$form` is written into on every other line, and nothing it
+    /// is handed is a null.
+    fn may_be_turned_into_an_array(
+        &self,
+        hir: &FileHir,
+        name: &str,
+        certain: &Option<(TextSize, ExprId, Vec<phrost_model::Name>)>,
+    ) -> bool {
+        let Some((_, expr, slot)) = certain else {
+            return matches!(
+                self.parameter(hir, name),
+                Some((Some(declared), _, _)) if Self::admits_a_sentinel(hir, declared)
+            );
+        };
+        if !slot.is_empty()
+            || Self::writes_null(hir, *expr)
+            || crate::path::is_a_static_slot(hir, *expr)
+        {
+            return false;
+        }
+        let ExprData::Assign { value, .. } = hir.expr(*expr) else {
+            return false;
+        };
+        !matches!(hir.expr(*value), ExprData::ArrayLiteral { .. })
+    }
+
+    /// Whether an `if`, `while` or `for` condition that holds at `at` asks whether the name is
+    /// empty: `$x === null`, `isset($x)`, `empty($x)`, `$x === false` or `!$x`, either way round.
+    ///
+    /// Only those, because only a test of the value itself can have found the null a write then
+    /// replaces. `isset($seen[$k])` tests one of its elements and says the name is an array
+    /// already, and `count($parts = explode(...))` reads it without testing it at all -- and the
+    /// join stands in for the binding the slot readers recognise, so beside such a test a write
+    /// of a `?string` into one slot read back as the string it replaced.
+    fn under_a_test_of(
+        hir: &FileHir,
+        facts: &BodyFacts,
+        body: phrost_hir::BodyId,
+        at: TextSize,
+        name: &str,
+    ) -> bool {
+        let is_the_name = |expr: ExprId| matches!(hir.expr(expr), ExprData::Variable { name: one, .. } if one.as_str() == name);
+        facts.if_guards_at(body, at).any(|guard| {
+            let mut tests = false;
+            crate::walk::visit_expression(hir, guard.condition, &mut |hir, expr| {
+                tests = tests
+                    || match hir.expr(expr) {
+                        ExprData::NullTest { value, .. }
+                        | ExprData::BoolTest {
+                            value,
+                            expected: false,
+                            ..
+                        }
+                        | ExprData::Not { value, .. } => is_the_name(*value),
+                        _ => false,
+                    };
+            });
+            tests
+        })
+    }
+
+    /// Whether a declared type has a `null` or a `false` among what it admits.
+    fn admits_a_sentinel(hir: &FileHir, ty: phrost_hir::TypeRefId) -> bool {
+        use phrost_hir::TypeRefData;
+        match hir.type_ref(ty) {
+            TypeRefData::Nullable(_) => true,
+            TypeRefData::Builtin(builtin) => {
+                matches!(
+                    builtin,
+                    BuiltinTy::Null | BuiltinTy::False | BuiltinTy::Bool
+                )
+            }
+            TypeRefData::Union(parts) => hir
+                .type_ref_list(*parts)
+                .iter()
+                .any(|&part| Self::admits_a_sentinel(hir, part)),
+            _ => false,
+        }
+    }
+
     pub(super) fn admits_an_array(hir: &FileHir, ty: phrost_hir::TypeRefId) -> bool {
         use phrost_hir::TypeRefData;
         match hir.type_ref(ty) {

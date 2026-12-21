@@ -6331,8 +6331,17 @@ Measured against the build before: WordPress 8709 -> 8699 (all ten `formatting.p
 `deprecated.php` nulls), Symfony +2 (`fopen()` false kept in a static, `createFromRules()` null),
 the reference project, Laravel and BookStack unchanged, `check --jobs 1` 4.35 s against 4.32 s.
 
-Found while measuring, and not fixed here: an element write in a branch does not take the null off
-the path it ran on. `if (!isset($x)) { $x[] = 1; } return $x;` over a `?array` reports a possible
-null, because the write is folded only into a literal binding and the null on the written path
-survives the join. Pre-existing on locals; the static change would have surfaced it eight times on
-the reference project, and the decision above is part of why it does not.
+Found while measuring, and fixed after: an element write in a branch did not take the null off the
+path it ran on. `if (!isset($x)) { $x[] = 1; } return $x;` over a `?array` reported a possible null,
+because the write was folded only into a literal binding and the null on the written path survived
+the join. The write is now a conditional write like any other (`PathRoot::ElementWrittenInto`: the
+name as it stood, a `null` or a `false` made an array, everything else kept), so the guard speaks
+for the path that skipped it. Narrowly, and each narrowing was a measurement: only under a condition
+that tests the name _itself_ for emptiness (`=== null`, `isset`, `empty`, `=== false`, `!$x`) --
+`isset($seen[$k])` made a list of pairs read `$c[0]` as a string on Symfony, and
+`count($parts = explode(...))` lost the `?string` a branch wrote into `$parts[1]`, because the join
+stands in for the binding the slot readers recognise. And only over a binding that may hold a
+sentinel by its syntax: a parameter declared with one, or an assignment of something other than a
+literal array. Measured: no finding moved on five projects against the build before it, no answer in
+the reference project's coverage dump, `check --jobs 1` unchanged. It is a rule for the code people
+write by hand rather than for the four frameworks, which build these arrays other ways.

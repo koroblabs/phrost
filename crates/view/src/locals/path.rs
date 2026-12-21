@@ -635,6 +635,12 @@ impl IndexView<'_> {
                 let held = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
                 self.without_sentinels(*at, hir, held, *refused)?
             }
+            // An element written into a null or a false made an array of it, and left anything
+            // else what it was. See `PathRoot::ElementWrittenInto`.
+            PathRoot::ElementWrittenInto { of, at } => {
+                let before = self.resolve_path(*at, hir, of, budget.checked_sub(1)?)?;
+                self.with_an_element_written(*at, hir, before)
+            }
             // The same, for a guard that ruled out `''` and left a null where it was -- and, for a
             // needle the value was found to start with, end with or contain, whatever its text holds.
             PathRoot::NotEmptyString { of, at, like } => {

@@ -150,6 +150,10 @@ pub(crate) struct MaybeWrite<'f> {
     /// Whether a `break` or `continue` beside the write skips the read too -- see
     /// [`crate::facts::BodyFacts::same_pass`].
     pub(crate) same_pass: bool,
+    /// Whether the write went into an element of the name rather than into the name: what it
+    /// leaves is the name as it stood, made an array where it was a `null` or a `false` -- see
+    /// [`crate::path::PathRoot::ElementWrittenInto`].
+    pub(crate) into_element: bool,
 }
 
 /// Which construct introduced the value a name holds here.
