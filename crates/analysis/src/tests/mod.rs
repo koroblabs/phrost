@@ -103,6 +103,7 @@ mod a_member_checked_before_leaving;
 mod a_member_checked_by_a_callable_or_a_class;
 mod a_member_of_the_composing_class;
 mod a_member_on_a_class_nobody_declares;
+mod a_member_on_a_template_bounded_by_object;
 mod a_member_on_a_union_that_may_be_a_scalar;
 mod a_member_on_part_of_a_union;
 mod a_member_only_a_template_calls;

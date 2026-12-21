@@ -3,7 +3,11 @@
 //! ends ` ?>\r\n`, archive and entry metadata, a directory entry and a file that is not PHP;
 //! `compressed.phar` with one entry stored gzip'd beside one stored plain.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
 use expect_test::expect;
 
@@ -81,8 +85,16 @@ fn only_the_php_under_the_wanted_directories_is_written() {
     );
 }
 
+/// Sets a directory's time back, which is what a day nobody started on it looks like.
+fn age(directory: &Path, by: Duration) {
+    fs::File::open(directory)
+        .unwrap()
+        .set_modified(SystemTime::now() - by)
+        .unwrap();
+}
+
 #[test]
-fn an_extraction_is_reused_until_the_archive_changes_and_then_replaced() {
+fn an_extraction_is_reused_until_the_archive_changes() {
     let cache = tempfile::tempdir().unwrap();
     let projects = tempfile::tempdir().unwrap();
     let archive = projects.path().join("tool.phar");
@@ -99,33 +111,85 @@ fn an_extraction_is_reused_until_the_archive_changes_and_then_replaced() {
     fs::copy(fixture("compressed.phar"), &archive).unwrap();
     let updated = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
     assert_ne!(first.directory, updated.directory);
-    assert!(!first.directory.exists(), "the old version is removed");
+}
+
+#[test]
+fn an_old_version_stays_while_something_started_on_it_recently() {
+    let cache = tempfile::tempdir().unwrap();
+    let projects = tempfile::tempdir().unwrap();
+    let archive = projects.path().join("tool.phar");
+    fs::copy(fixture("plain.phar"), &archive).unwrap();
+    let old = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+
+    // An editor started on `old` an hour ago and still reads docblocks out of it, when a `check`
+    // runs on the updated checkout.
+    age(&old.directory, Duration::from_secs(60 * 60));
+    fs::copy(fixture("compressed.phar"), &archive).unwrap();
+    let updated = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+    assert!(
+        old.directory.join("src/Type.php").is_file(),
+        "still being read"
+    );
+
+    // A day and more on, nothing has started on it: the next start takes it, even one that only
+    // reuses what it finds.
+    age(&old.directory, Duration::from_secs(25 * 60 * 60));
+    let reused = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+    assert_eq!(reused.directory, updated.directory);
+    assert!(!old.directory.exists());
     assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 1);
 }
 
 #[test]
-fn another_process_still_writing_the_same_archive_keeps_its_directory() {
+fn a_start_on_a_version_marks_it_used() {
+    let cache = tempfile::tempdir().unwrap();
+    let projects = tempfile::tempdir().unwrap();
+    let archive = projects.path().join("tool.phar");
+    fs::copy(fixture("compressed.phar"), &archive).unwrap();
+    let other = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+    fs::copy(fixture("plain.phar"), &archive).unwrap();
+    let old = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+
+    // Untouched for two days, and then a server starts on it again.
+    age(&old.directory, Duration::from_secs(48 * 60 * 60));
+    PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+
+    // A start on the other version prunes -- `fs::copy` keeps the time, so it finds the directory
+    // it wrote first -- and the one just started on is not a day idle.
+    fs::copy(fixture("compressed.phar"), &archive).unwrap();
+    let back = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+    assert_eq!(back.directory, other.directory);
+    assert!(old.directory.is_dir());
+}
+
+#[test]
+fn a_directory_being_written_is_left_and_an_abandoned_one_is_not() {
     let cache = tempfile::tempdir().unwrap();
     let projects = tempfile::tempdir().unwrap();
     let archive = projects.path().join("tool.phar");
     fs::copy(fixture("plain.phar"), &archive).unwrap();
     let first = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
-
-    // A second server, part way through writing the next version when this one finishes it.
-    fs::copy(fixture("compressed.phar"), &archive).unwrap();
     let name = first.directory.file_name().unwrap().to_str().unwrap();
     let named = name.split('-').next().unwrap();
+
+    // A second server part way through writing the next version, and a third that died doing so.
     let writing = cache
         .path()
         .join(format!("{named}-0000000000000000.partial-1"));
     fs::create_dir_all(writing.join("src")).unwrap();
+    let abandoned = cache
+        .path()
+        .join(format!("{named}-1111111111111111.partial-2"));
+    fs::create_dir_all(abandoned.join("src")).unwrap();
+    age(&abandoned, Duration::from_secs(25 * 60 * 60));
 
+    fs::copy(fixture("compressed.phar"), &archive).unwrap();
     PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
     assert!(
         writing.join("src").is_dir(),
         "a directory being written is not taken away"
     );
-    assert!(!first.directory.exists(), "a finished old version is");
+    assert!(!abandoned.exists(), "an abandoned one is");
 }
 
 #[test]

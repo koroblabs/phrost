@@ -16,9 +16,18 @@
 //! # Why the directory is keyed by the archive's size and time
 //!
 //! Hashing 32 MB at every start to learn that nothing changed is the work `StubSet` refuses for the
-//! same reason. A `composer update` rewrites the archive, which changes both; the old directory is
-//! removed when the new one is written, so a project leaves one extraction behind and not one per
-//! version it ever had.
+//! same reason. A `composer update` rewrites the archive, which changes both, and a new directory
+//! is written beside the old one.
+//!
+//! # Why an old version stays a day
+//!
+//! Because something may still be reading it. A server that started before the update indexed the
+//! old directory and reads docblocks out of it on every hover until it reads the project again, and
+//! the editor and `phrost check` share the cache -- so a `check` run on the updated checkout must
+//! not take those files from under the editor. Each start that uses a directory marks it used, and
+//! a version goes once nothing has started on it for [`KEPT_UNUSED`]: a project leaves its current
+//! extraction behind and not one per version it ever had. A half-written directory a process
+//! abandoned goes by the same rule, and one being written now is new by definition.
 //!
 //! # The format
 //!
@@ -30,10 +39,14 @@
 use std::{
     fs, io,
     path::{Component, Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 
 #[cfg(test)]
 mod tests;
+
+/// How long a version of an extraction nothing has started on is kept. See the module's notes.
+const KEPT_UNUSED: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What ends the stub. Everything after it is the archive.
 const HALT: &[u8] = b"__HALT_COMPILER();";
@@ -94,7 +107,8 @@ impl PharArchive {
     ///
     /// Reused as it stands when it is already there: a directory is renamed into place only once
     /// every file in it was written, so finding one means it is whole. Two servers extracting the
-    /// same archive at once each write their own and the second rename loses harmlessly.
+    /// same archive at once each write their own and the second rename loses harmlessly. Either
+    /// way, the versions nothing has used for a day are removed.
     pub fn extract(archive: &Path, wanted: &[&str], cache: &Path) -> io::Result<Extracted> {
         // The one `NotFound` that means the archive is not installed. Every later failure is about
         // writing, and is said as one, so a caller can tell "nothing to read" from "could not".
@@ -123,6 +137,8 @@ impl PharArchive {
         ]);
         let directory = cache.join(format!("{named}-{version}"));
         if directory.is_dir() {
+            Self::mark_used(&directory);
+            Self::prune(cache, &named, &directory);
             return Ok(Extracted {
                 directory,
                 skipped: Vec::new(),
@@ -159,23 +175,46 @@ impl PharArchive {
             }
             Err(error) => return Err(error),
         }
-        // The versions before this one, which nothing will read again. Finished ones only: a
-        // `.partial-` beside them is another process writing this version right now, and taking it
-        // from under it failed that process's next write.
-        if let Ok(siblings) = fs::read_dir(cache) {
-            let current = directory.file_name();
-            for sibling in siblings.flatten() {
-                let name = sibling.file_name();
-                if Some(name.as_os_str()) != current
-                    && name.to_str().is_some_and(|name| {
-                        name.starts_with(&format!("{named}-")) && !name.contains(".partial-")
-                    })
-                {
-                    let _ = fs::remove_dir_all(sibling.path());
-                }
+        Self::prune(cache, &named, &directory);
+        Ok(Extracted { directory, skipped })
+    }
+
+    /// Says a start is reading this directory, by its modification time.
+    ///
+    /// Best effort: a directory whose time cannot be set is one [`Self::prune`] may take a day
+    /// early, which costs a re-extraction and nothing else.
+    fn mark_used(directory: &Path) {
+        if let Ok(handle) = fs::File::open(directory) {
+            let _ = handle.set_modified(SystemTime::now());
+        }
+    }
+
+    /// Removes this archive's other directories that nothing has started on for [`KEPT_UNUSED`]:
+    /// older versions, and half-written ones a process abandoned. Not `current`, whatever its age.
+    fn prune(cache: &Path, named: &str, current: &Path) {
+        let Ok(siblings) = fs::read_dir(cache) else {
+            return;
+        };
+        let prefix = format!("{named}-");
+        let now = SystemTime::now();
+        for sibling in siblings.flatten() {
+            let path = sibling.path();
+            let unused_long_enough = sibling
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|modified| now.duration_since(modified).ok())
+                .is_some_and(|idle| idle > KEPT_UNUSED);
+            if path != current
+                && unused_long_enough
+                && sibling
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with(&prefix))
+            {
+                let _ = fs::remove_dir_all(path);
             }
         }
-        Ok(Extracted { directory, skipped })
     }
 
     fn key(parts: &[&[u8]]) -> String {
