@@ -40,6 +40,7 @@ mod namespaced;
 mod nullsafe;
 mod organize_imports;
 mod promote;
+mod refine_param;
 mod refine_return;
 mod unused_import;
 mod widen_param_tag;
@@ -226,6 +227,7 @@ const OFFERS: &[&dyn Offer] = &[
     &organize_imports::OrganizeImports,
     &promote::PromoteParameter,
     &refine_return::RefineReturn,
+    &refine_param::RefineParam,
     &inheritdoc::InheritDocblock,
     &defaulted::DefaultTheRead,
     &nullsafe::NullsafeCall,

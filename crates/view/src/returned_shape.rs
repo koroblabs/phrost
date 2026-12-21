@@ -40,6 +40,13 @@ const MOST_KEYS: usize = 24;
 /// a list of records nested three deep is a tag nobody reads.
 const MOST_CHARACTERS: usize = 240;
 
+/// What one value says about the array it is handed as -- see [`IndexView::array_written_as`].
+pub(crate) enum ArrayWritten {
+    Null,
+    Empty,
+    Shape(String),
+}
+
 impl IndexView<'_> {
     /// The shape every `return` of `body` agrees on, written as a docblock writes it.
     ///
@@ -58,40 +65,61 @@ impl IndexView<'_> {
             return None;
         }
 
+        let values = phrost_body::returned_values(hir, hir.body(body).statements)
+            .into_iter()
+            // A bare `return;` hands back no value. PHP refuses one in a function declaring a
+            // type, so this is a file that does not run -- and there is nothing to read either way.
+            .map(|value| value.and_then(|value| self.array_written_as(hir, value)));
+        Self::agreed_shape(values)
+    }
+
+    /// What one value handed somewhere an array is declared says about that array: nothing (a
+    /// `null`, which the declaration's own `?` carries), the empty array, or a shape.
+    ///
+    /// `None` when it says none of those -- a value this cannot read, which under the all-or-nothing
+    /// rule settles the whole question. One reading for every place a value meets a bare `array`:
+    /// what a body returns and what a caller passes are the same question about different values.
+    pub(crate) fn array_written_as(&self, hir: &FileHir, value: ExprId) -> Option<ArrayWritten> {
+        Some(match hir.expr(value) {
+            ExprData::Literal {
+                kind: LiteralKind::Null,
+                ..
+            } => ArrayWritten::Null,
+            ExprData::ArrayLiteral { elements, .. } if hir.expr_list(*elements).is_empty() => {
+                ArrayWritten::Empty
+            }
+            // A keyed literal is written out key by key, with `mixed` for a value that does not
+            // resolve -- the key is there whatever goes in it. Anything else is what the value
+            // resolves to, or nothing.
+            ExprData::ArrayLiteral { elements, .. } => {
+                ArrayWritten::Shape(match self.shape_of_literal(hir, hir.expr_list(*elements)) {
+                    Some(written) => written,
+                    None => self.described_array(hir, value)?,
+                })
+            }
+            _ => ArrayWritten::Shape(self.described_array(hir, value)?),
+        })
+    }
+
+    /// The one shape every value agrees on.
+    ///
+    /// `[]` beside the real value is kept out of the comparison and settled at the end: an empty
+    /// array is one value of `array<int, Row>`, and no value of `array{id: int}`. Two values naming
+    /// two shapes are refused -- see the module's all-or-nothing rule.
+    pub(crate) fn agreed_shape(
+        values: impl IntoIterator<Item = Option<ArrayWritten>>,
+    ) -> Option<String> {
         let mut shape: Option<String> = None;
-        // `return [];` beside the real return: an empty array is one value of `array<int, Row>`,
-        // and no value of `array{id: int}` -- so it is kept out of the comparison and settled at
-        // the end, against whichever kind of array the other returns describe.
         let mut empty = false;
-        for value in phrost_body::returned_values(hir, hir.body(body).statements) {
-            // A bare `return;` hands back no value. PHP refuses one in a function declaring a type,
-            // so this is a file that does not run -- and there is nothing to read either way.
-            let value = value?;
-            let written = match hir.expr(value) {
-                ExprData::Literal {
-                    kind: LiteralKind::Null,
-                    ..
-                } => continue,
-                ExprData::ArrayLiteral { elements, .. } if hir.expr_list(*elements).is_empty() => {
-                    empty = true;
-                    continue;
-                }
-                // A keyed literal is written out key by key, with `mixed` for a value that does
-                // not resolve -- the key is there whatever goes in it. Anything else is what the
-                // value resolves to, or nothing.
-                ExprData::ArrayLiteral { elements, .. } => {
-                    match self.shape_of_literal(hir, hir.expr_list(*elements)) {
-                        Some(written) => written,
-                        None => self.described_array(hir, value)?,
-                    }
-                }
-                _ => self.described_array(hir, value)?,
-            };
-            match &shape {
-                // Two returns naming two shapes: see the module's all-or-nothing rule.
-                Some(first) if *first != written => return None,
-                Some(_) => {}
-                None => shape = Some(written),
+        for value in values {
+            match value? {
+                ArrayWritten::Null => {}
+                ArrayWritten::Empty => empty = true,
+                ArrayWritten::Shape(written) => match &shape {
+                    Some(first) if *first != written => return None,
+                    Some(_) => {}
+                    None => shape = Some(written),
+                },
             }
         }
         let shape = shape?;

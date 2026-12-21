@@ -101,6 +101,7 @@ mod overridable;
 mod overrides;
 mod parameters;
 mod partial;
+mod passed_shape;
 mod placeholders;
 mod position;
 mod promotable;

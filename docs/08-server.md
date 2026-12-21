@@ -1856,3 +1856,26 @@ return the body contradicts, and one new finding, which is true -- `textReport()
 `MarkupInterface` values that `pdfReport()` passes to `generatePdf(string $body)`. The first run of
 that measurement is what found the override and an empty array rendered as `[]` inside a type; both
 are tested now.
+
+## A private method's `@param array` says what every caller in its class passes
+
+`Say what callers pass for $x` is the parameter's half of the return refinement, and only for a
+private method: its callers are all in the class that declares it, so the evidence is whole and in
+the buffer already, where a public method's callers are anywhere and never known to be complete.
+Each argument is read by the same reading a returned value gets (`array_written_as`), every call has
+to agree, and an omitted argument counts as its default when that is `[]` or `null`. Refinements are
+written as their kinds -- `'cash'` from one caller is a `string`, not a `non-falsy-string` --
+because a parameter's tag is a lower bound on what it takes, not a record of what it was given
+today.
+
+Refused, all or nothing, wherever the callers stop being evidence: a receiver that does not resolve
+to the class, a computed name (`$this->{$m}()`, `[$this, $handler]`), the method handed on as a
+callable, a spread at or before the parameter, a trait's method -- and a shape lacking a key the
+body reads, which on the reference project was `array{token?: mixed}` handed down from a public
+method whose own tag said less than the private body relies on. A call inside the method that hands
+the parameter straight back on is skipped, so a recursive method can still be described.
+
+Found while testing it: neither this nor `Say what the returned array holds` read a tag on the
+opener's line (`/** @param array $rows */`), so every negative test written that way was empty for
+the wrong reason -- the tag reader saw `/**` where it looked for `*`. The one-line block is now
+read, and a shape replacing a tag there is not broken over lines, which it has no margin for.

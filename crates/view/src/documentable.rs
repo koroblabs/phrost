@@ -76,12 +76,32 @@ impl IndexView<'_> {
         // The body is in the open buffer's HIR, joined on the name range -- the one field both
         // tiers keep, see `IndexView::bodies_by_name`.
         let hir = self.current()?.hir();
-        let body = hir
+        let declared = hir
             .classes()
             .flat_map(|(_, class)| hir.member_list(class.members).iter())
-            .map(|&id| hir.member(id))
-            .find(|member| member.name_range == row.name_range)
-            .and_then(|member| member.body);
+            .copied()
+            .find(|&id| hir.member(id).name_range == row.name_range);
+        let body = declared.and_then(|id| hir.member(id).body);
+        // A private method's callers are all in its class, so what they pass is whole evidence for
+        // a parameter the signature only calls `array` -- see `passed_shape`.
+        let passed = match (declared, row.visibility) {
+            (Some(id), phrost_model::Visibility::Private)
+                if matches!(member.provenance, phrost_sema::MemberProvenance::Own)
+                    && row.params.iter().any(|param| {
+                        param
+                            .effective_ty(types)
+                            .is_some_and(|ty| bare_array(types, ty).is_some())
+                    }) =>
+            {
+                let names: Vec<(Name, Option<&str>)> = row
+                    .params
+                    .iter()
+                    .map(|param| (param.name.clone(), param.default.as_deref()))
+                    .collect();
+                self.passed_shapes(hir, id, &owner, &names)
+            }
+            _ => Vec::new(),
+        };
 
         // A shape read off this body binds every override as well, and an override hands back
         // what it likes: `Product::getLocation()` keyed by state beside a subclass returning
@@ -115,11 +135,18 @@ impl IndexView<'_> {
             params: row
                 .params
                 .iter()
-                .map(|param| DocumentedParam {
+                .enumerate()
+                .map(|(position, param)| DocumentedParam {
                     name: param.name.clone(),
-                    ty: param
-                        .effective_ty(types)
-                        .map(|ty| types.render_qualified(ty)),
+                    ty: param.effective_ty(types).map(|ty| {
+                        match (
+                            bare_array(types, ty),
+                            passed.get(position).cloned().flatten(),
+                        ) {
+                            (Some(nullable), Some(shape)) => Self::nullable_shape(nullable, shape),
+                            _ => types.render_qualified(ty),
+                        }
+                    }),
                 })
                 .collect(),
             returns,
@@ -261,11 +288,18 @@ impl IndexView<'_> {
         // array, and whether there may be no array at all is a thing the signature already settled.
         // `?int[]` is read as an array of nullable ints by one tool and a nullable array by the
         // next, so the suffix spelling takes its null as a union operand.
-        Some(match nullable {
+        Some(Self::nullable_shape(nullable, shape))
+    }
+
+    /// A shape with the declaration's `?` put back. `?int[]` is read as an array of nullable ints by
+    /// one tool and a nullable array by the next, so the suffix spelling takes its null as a union
+    /// operand.
+    fn nullable_shape(nullable: bool, shape: String) -> String {
+        match nullable {
             true if shape.ends_with("[]") => format!("{shape}|null"),
             true => format!("?{shape}"),
             false => shape,
-        })
+        }
     }
 
     /// Every class a body throws with a `throw new` and does not catch on the spot, resolved, with

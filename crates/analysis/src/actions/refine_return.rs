@@ -83,9 +83,7 @@ impl RefineReturn {
             return;
         }
 
-        // Where on its line the type starts, which is what decides whether it has to wrap.
-        let column = written.at - written.line_at;
-        let replacement = super::document::written_type(&written.prefix, column, &shape);
+        let replacement = written.replacement(&shape);
         out.push(CodeAction {
             title: "Say what the returned array holds".to_owned(),
             edits: vec![TextEdit::replace(written.range(docblock), replacement)],
@@ -98,15 +96,28 @@ impl RefineReturn {
 }
 
 /// The type a docblock's `@return` is written with, and where.
-struct WrittenReturn {
+pub(super) struct WrittenReturn {
     /// Byte offset of the type inside the docblock's own text.
-    at: usize,
+    pub(super) at: usize,
     /// Byte offset of the start of the line it is on, so the column can be worked out.
-    line_at: usize,
+    pub(super) line_at: usize,
     /// The type as written.
-    text: String,
+    pub(super) text: String,
     /// Everything before the `*` on that line, which a wrap has to repeat.
-    prefix: String,
+    pub(super) prefix: String,
+    /// Written on the `/**` line itself, where a shape cannot be broken over lines.
+    pub(super) on_the_opener: bool,
+}
+
+impl WrittenReturn {
+    /// `shape` as it should replace this tag's type: broken one field to a line where it is too
+    /// long and the tag has a margin to break against.
+    pub(super) fn replacement(&self, shape: &str) -> String {
+        match self.on_the_opener {
+            true => shape.to_owned(),
+            false => super::document::written_type(&self.prefix, self.at - self.line_at, shape),
+        }
+    }
 }
 
 impl WrittenReturn {
@@ -120,29 +131,57 @@ impl WrittenReturn {
     /// reader that cannot hold it, so replacing the plain one would put two precise claims in one
     /// block, and replacing the precise one would overwrite something better than this can say.
     fn in_docblock(docblock: &Docblock) -> Option<Self> {
+        Self::tag_in(docblock, "return", None)
+    }
+
+    /// The one `@param` a docblock writes for `$name`, under the same refusals as the return: a
+    /// second one, or a prefixed one for the same name beside it.
+    pub(super) fn param_in(docblock: &Docblock, name: &str) -> Option<Self> {
+        Self::tag_in(docblock, "param", Some(name))
+    }
+
+    fn tag_in(docblock: &Docblock, tag: &str, variable: Option<&str>) -> Option<Self> {
         let text = &docblock.text;
         let mut found: Option<Self> = None;
         let mut line_at = 0usize;
 
         for line in text.split_inclusive('\n') {
-            let content = line.trim_start();
+            // A tag on the opener's own line -- `/** @param array $rows */`, the one-line block a
+            // single tag is usually written as. Its prefix is no margin to wrap a shape against.
+            let (content, on_the_opener) = match line.trim_start().strip_prefix("/**") {
+                Some(rest) => (rest.trim_start(), true),
+                None => (line.trim_start(), false),
+            };
             let stars = content.len() - content.trim_start_matches('*').len();
             let body = content[stars..].trim_start();
             let name = body.strip_prefix('@').map(|rest| {
                 let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
                 &rest[..end]
             });
-            match name {
-                Some("return") => {
-                    // A second return tag of any spelling: see the doc comment.
-                    if found.is_some() {
+            let Some(name) = name else {
+                line_at += line.len();
+                continue;
+            };
+            let prefixed = name
+                .strip_prefix("phpstan-")
+                .or_else(|| name.strip_prefix("psalm-"));
+            if name == tag || prefixed == Some(tag) {
+                let rest = body[1 + name.len()..].trim_start();
+                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                let names_it = variable.is_none_or(|variable| {
+                    let after = rest[end..].trim_start();
+                    let written = after
+                        .split(char::is_whitespace)
+                        .next()
+                        .unwrap_or("")
+                        .trim_start_matches(['&', '.']);
+                    written.strip_prefix('$') == Some(variable)
+                });
+                if names_it {
+                    // A second tag of any spelling: see the doc comment.
+                    if found.is_some() || prefixed.is_some() || rest.is_empty() {
                         return None;
                     }
-                    let rest = body["@return".len()..].trim_start();
-                    if rest.is_empty() {
-                        return None;
-                    }
-                    let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
                     // Every step from `line` to `rest` trims from the left, so `rest` is a
                     // suffix of the line and the difference in length is where it starts.
                     let prefix_len = line.len() - content.len();
@@ -151,10 +190,9 @@ impl WrittenReturn {
                         line_at,
                         text: rest[..end].to_owned(),
                         prefix: line[..prefix_len].to_owned(),
+                        on_the_opener,
                     });
                 }
-                Some("phpstan-return" | "psalm-return") => return None,
-                _ => {}
             }
             line_at += line.len();
         }
@@ -165,7 +203,7 @@ impl WrittenReturn {
     ///
     /// The four spellings of that, compared case-insensitively because `NULL` is how a Drupal file
     /// writes the word everywhere else and an author is consistent before they are conventional.
-    fn says_only_array(&self) -> bool {
+    pub(super) fn says_only_array(&self) -> bool {
         matches!(
             self.text.to_ascii_lowercase().as_str(),
             "array" | "?array" | "array|null" | "null|array"
@@ -173,7 +211,7 @@ impl WrittenReturn {
     }
 
     /// Whether `shape` is one of the same four spellings, so replacing the tag would say nothing new.
-    fn says_only_array_as(&self, shape: &str) -> bool {
+    pub(super) fn says_only_array_as(&self, shape: &str) -> bool {
         matches!(
             shape.to_ascii_lowercase().as_str(),
             "array" | "?array" | "array|null" | "null|array"
@@ -181,7 +219,7 @@ impl WrittenReturn {
     }
 
     /// Where the type sits in the file.
-    fn range(&self, docblock: &Docblock) -> phrost_model::TextRange {
+    pub(super) fn range(&self, docblock: &Docblock) -> phrost_model::TextRange {
         let start = docblock.range.start() + phrost_model::TextSize::new(self.at as u32);
         phrost_model::TextRange::at(start, phrost_model::TextSize::new(self.text.len() as u32))
     }
