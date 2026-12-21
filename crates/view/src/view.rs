@@ -269,6 +269,17 @@ impl<'a> IndexView<'a> {
         }
     }
 
+    /// Another view of the same place, with nothing remembered yet.
+    ///
+    /// For a caller handed a view by reference that has to build a request holding one: a view is
+    /// invariant in what it borrows, so a borrowed one cannot stand where an owned one is wanted.
+    pub fn afresh(&self) -> IndexView<'_> {
+        match self.current {
+            Some(file) => IndexView::in_file(self.skeleton, self.open, file),
+            None => IndexView::new(self.skeleton, self.open),
+        }
+    }
+
     /// A view for a request about one file.
     pub fn in_file(skeleton: &'a ProjectSkeleton, open: &'a OpenSet, file: FileId) -> Self {
         Self {

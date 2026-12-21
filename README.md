@@ -190,11 +190,18 @@ The same settings can come from the client's `initializationOptions`.
 ```sh
 phrost serve                                 # the language server, over stdio
 phrost check <project> [--ratchet]           # every diagnostic over a project, as CI would
+phrost fix <project> [--only <codes>]        # every fix that needs no choosing, over a project
 phrost index <project> [--warm] [--memory]   # what gets indexed, and what it costs
 phrost coverage <project>                    # how much of the project's code resolves
 phrost query <project> <file> <line> <col>   # what an editor would show at a position
 phrost perf <project>                        # request latency against the budgets
 ```
+
+`phrost fix` does to a whole project what `source.fixAll` does to one file on save: missing docblock
+tags and `@throws`, misspelt tags, imports with one candidate. It repeats until nothing changes,
+because a `@throws` written on a method is one its callers in other files then owe too.
+`--only doc-missing-throws` fixes that finding alone, and `--dry-run` lists the files without
+writing them.
 
 `phrost check --ratchet` compares a run against a `phrost-baseline.toml` beside the project and
 fails on any code whose count rose, which makes it usable in CI on a codebase that is not clean yet.

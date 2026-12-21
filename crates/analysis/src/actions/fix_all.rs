@@ -11,10 +11,83 @@
 //! left for the next save rather than guessed at.
 
 use phrost_model::{TextRange, TextSize};
+use phrost_view::IndexView;
+
+use crate::AskedFor;
 
 use super::{
     ActionKind, ActionRequest, ActionSubject, CodeAction, OFFERS, Offer, SubjectSites, TextEdit,
 };
+
+/// The fixes one file takes with nobody choosing: the edits, and what each of them repaired.
+///
+/// What the `source.fixAll` offer turns into one action, and what `phrost fix` applies to a whole
+/// project -- one computation, so a save and the command cannot write different things.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct FileFixes {
+    /// Non-overlapping, in the order they stand in the file.
+    pub edits: Vec<TextEdit>,
+    /// One entry per fix applied: the code of the finding it repairs, where it repairs one.
+    pub repaired: Vec<Option<&'static str>>,
+}
+
+/// Every fix in the file `view` is about that needs nobody to choose, for the findings `asked`
+/// reports.
+pub fn unattended_fixes<'v>(view: &'v IndexView<'v>, asked: AskedFor<'v>) -> FileFixes {
+    let mut fixed = FileFixes::default();
+    let Some(text) = view.current_text() else {
+        return fixed;
+    };
+    let Ok(end) = TextSize::try_from(text.len()) else {
+        return fixed;
+    };
+    // The same offers, asked about the whole file: what they gate on a range they now gate on
+    // everything, and what each marks preferred is what a keystroke would have taken at each
+    // site in turn.
+    let request = ActionRequest {
+        view,
+        at: TextRange::new(TextSize::from(0), end),
+        only: &[ActionKind::QuickFix],
+        asked,
+        other_files: None,
+    };
+    let everywhere = SubjectSites::unattended(&request);
+    let mut fixes = Vec::new();
+    for offer in OFFERS {
+        if offer.kind() != ActionKind::QuickFix || !offer.unattended() {
+            continue;
+        }
+        if !everywhere.holds(offer.subject()) {
+            continue;
+        }
+        offer.run(&everywhere, &mut fixes);
+    }
+
+    let mut taken: Vec<TextRange> = Vec::new();
+    // Only fixes for what the project reports. A `@throws` line is a fine thing to offer anywhere
+    // and a poor thing to write into every file a person saves, in a project that never asked
+    // for the check: Laravel would have gained 2 321 boilerplate tag lines across 419 files.
+    let reported = |fix: &CodeAction| fix.fixes.is_none_or(|code| asked.reports(code));
+    for fix in fixes
+        .into_iter()
+        .filter(|fix| fix.preferred && reported(fix))
+    {
+        if fix
+            .edits
+            .iter()
+            .any(|edit| taken.iter().any(|held| touches(*held, edit.range)))
+        {
+            continue;
+        }
+        taken.extend(fix.edits.iter().map(|edit| edit.range));
+        fixed.edits.extend(fix.edits);
+        fixed.repaired.push(fix.fixes);
+    }
+    fixed
+        .edits
+        .sort_by_key(|edit| (edit.range.start(), edit.range.end()));
+    fixed
+}
 
 pub(super) struct FixAll;
 
@@ -28,65 +101,13 @@ impl Offer for FixAll {
     }
 
     fn run(&self, sites: &SubjectSites<'_, '_>, out: &mut Vec<CodeAction>) {
-        let view = sites.view();
-        let Some(text) = view.current_text() else {
-            return;
-        };
-        let Ok(end) = TextSize::try_from(text.len()) else {
-            return;
-        };
-        // The same offers, asked about the whole file: what they gate on a range they now gate on
-        // everything, and what each marks preferred is what a keystroke would have taken at each
-        // site in turn.
-        let request = ActionRequest {
-            view,
-            at: TextRange::new(TextSize::from(0), end),
-            only: &[ActionKind::QuickFix],
-            asked: sites.asked(),
-            other_files: None,
-        };
-        let everywhere = SubjectSites::of(&request);
-        let mut fixes = Vec::new();
-        for offer in OFFERS {
-            if offer.kind() != ActionKind::QuickFix || !offer.unattended() {
-                continue;
-            }
-            if !everywhere.holds(offer.subject()) {
-                continue;
-            }
-            offer.run(&everywhere, &mut fixes);
-        }
-
-        let mut taken: Vec<TextRange> = Vec::new();
-        let mut edits: Vec<TextEdit> = Vec::new();
-        let mut applied = 0_usize;
-        // Only fixes for what the project reports. A `@throws` line is a fine thing to offer anywhere
-        // and a poor thing to write into every file a person saves, in a project that never asked
-        // for the check: Laravel would have gained 2 321 boilerplate tag lines across 419 files.
-        let asked = sites.asked();
-        let reported = |fix: &CodeAction| fix.fixes.is_none_or(|code| asked.reports(code));
-        for fix in fixes
-            .into_iter()
-            .filter(|fix| fix.preferred && reported(fix))
-        {
-            if fix
-                .edits
-                .iter()
-                .any(|edit| taken.iter().any(|held| touches(*held, edit.range)))
-            {
-                continue;
-            }
-            taken.extend(fix.edits.iter().map(|edit| edit.range));
-            edits.extend(fix.edits);
-            applied += 1;
-        }
+        let FileFixes { edits, repaired } = unattended_fixes(sites.view(), sites.asked());
         if edits.is_empty() {
             return;
         }
-        edits.sort_by_key(|edit| (edit.range.start(), edit.range.end()));
 
         out.push(CodeAction {
-            title: match applied {
+            title: match repaired.len() {
                 1 => "Fix the 1 problem phrost can fix".to_owned(),
                 many => format!("Fix the {many} problems phrost can fix"),
             },

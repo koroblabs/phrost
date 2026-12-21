@@ -45,7 +45,10 @@ mod refine_return;
 mod unused_import;
 mod widen_param_tag;
 
-pub use self::document::DocStyle;
+pub use self::{
+    document::DocStyle,
+    fix_all::{FileFixes, unattended_fixes},
+};
 
 use phrost_model::{TextRange, TextSize};
 use phrost_view::IndexView;

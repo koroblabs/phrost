@@ -7,7 +7,10 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -267,6 +270,13 @@ impl Sweep {
         }
     }
 
+    /// Re-indexes one file from text that is not on disk yet, leaving nothing open.
+    pub(crate) fn reindex(&mut self, path: &Path, text: Arc<str>) {
+        self.workspace
+            .set_document(path, text, DocumentVersion::new(0));
+        self.workspace.close_document(path);
+    }
+
     /// Visits every file on `jobs` threads and hands the results back in the order of `files`.
     ///
     /// What the server's project pass does, and for the same reason it can: a file is read from disk
@@ -316,6 +326,24 @@ impl Sweep {
         visit: impl Fn(Visit<'_, '_>) -> T + Sync,
         progress: &mut dyn FnMut(usize),
     ) -> Vec<T> {
+        let from_disk = |path: &Path| {
+            SourceText::read(path)
+                .ok()
+                .map(|source| source.shared_text())
+        };
+        self.each_read_by(&from_disk, files, jobs, visit, progress)
+    }
+
+    /// The same, over text `read` supplies -- for a command holding edits it has not written yet.
+    /// A file it answers `None` for is skipped.
+    pub(crate) fn each_read_by<T: Send>(
+        &self,
+        read: &(dyn Fn(&Path) -> Option<Arc<str>> + Sync),
+        files: &[PathBuf],
+        jobs: usize,
+        visit: impl Fn(Visit<'_, '_>) -> T + Sync,
+        progress: &mut dyn FnMut(usize),
+    ) -> Vec<T> {
         let workspace = &self.workspace;
         let root = &self.root;
         let next = AtomicUsize::new(0);
@@ -342,10 +370,9 @@ impl Sweep {
                             let Some(file) = workspace.file_id(path) else {
                                 continue;
                             };
-                            let Ok(source) = SourceText::read(path) else {
+                            let Some(text) = read(path) else {
                                 continue;
                             };
-                            let text = source.shared_text();
                             let lines = LineIndex::new(&text);
                             let display = display(root, path);
                             let result = workspace.analysed_from(

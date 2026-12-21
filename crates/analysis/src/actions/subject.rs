@@ -92,6 +92,8 @@ pub(super) enum ActionSubject {
 #[derive(Debug)]
 pub(super) struct SubjectSites<'a, 'v> {
     request: &'a ActionRequest<'v>,
+    /// Whether what is offered is applied with nobody reading it -- see [`Self::writes_for`].
+    unattended: bool,
     classes: OnceCell<Vec<DeclaredClass>>,
     declarations: OnceCell<Vec<DocumentedDeclaration>>,
     documentable: OnceCell<Option<Documentable>>,
@@ -104,6 +106,7 @@ impl<'a, 'v> SubjectSites<'a, 'v> {
     pub(super) fn of(request: &'a ActionRequest<'v>) -> Self {
         Self {
             request,
+            unattended: false,
             classes: OnceCell::new(),
             declarations: OnceCell::new(),
             documentable: OnceCell::new(),
@@ -111,6 +114,23 @@ impl<'a, 'v> SubjectSites<'a, 'v> {
             accesses: OnceCell::new(),
             imports: OnceCell::new(),
         }
+    }
+
+    /// The same, for the whole-file fix, which applies what is offered rather than listing it.
+    pub(super) fn unattended(request: &'a ActionRequest<'v>) -> Self {
+        Self {
+            unattended: true,
+            ..Self::of(request)
+        }
+    }
+
+    /// Whether an offer that repairs several findings in one edit should include this one's part.
+    ///
+    /// A menu includes everything: a person reads the title and picks. Applied unread, only what the
+    /// project reports may be written -- and one edit answering for two codes cannot be filtered
+    /// afterwards, so the offer has to leave the other one's lines out itself.
+    pub(super) fn writes_for(&self, code: &str) -> bool {
+        !self.unattended || self.asked().reports(code)
     }
 
     pub(super) fn view(&self) -> &'v IndexView<'v> {

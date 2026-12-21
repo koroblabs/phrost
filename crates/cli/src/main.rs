@@ -7,6 +7,7 @@
 
 mod check;
 mod coverage;
+mod fix;
 mod index;
 mod perf;
 mod progress;
@@ -118,6 +119,28 @@ enum Command {
         /// `--jobs 1` is the instrument: the wall time of a serial sweep over a whole project is the
         /// large, quiet sample a change to a check is decided by, and eight threads sharing one
         /// index would make it a measurement of contention.
+        #[arg(long, short = 'j')]
+        jobs: Option<usize>,
+    },
+    /// Apply every fix that needs nobody to choose, over a whole project.
+    ///
+    /// What `source.fixAll` does to one file on save, for all of them: missing docblock tags and
+    /// `@throws`, a misspelt tag, a `use` line with one candidate. Repeated until nothing changes,
+    /// because a `@throws` written on a method is one its callers in other files now owe too.
+    ///
+    /// Fixes only what `phrost.toml` asks to have reported. Files are written once, at the end.
+    Fix {
+        /// Project root. Defaults to the working directory.
+        root: Option<PathBuf>,
+        /// Fix only these findings, comma-separated: `--only doc-missing-throws`.
+        ///
+        /// Whatever `phrost.toml` says about them, so a check can be fixed before it is switched on.
+        #[arg(long, value_name = "CODES", value_delimiter = ',')]
+        only: Vec<String>,
+        /// Say which files would change and write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// How many files to read at once. Defaults to every core, up to eight.
         #[arg(long, short = 'j')]
         jobs: Option<usize>,
     },
@@ -264,6 +287,17 @@ async fn dispatch() -> std::process::ExitCode {
             lint: lint.as_deref(),
             ratchet,
             accept,
+        }),
+        Command::Fix {
+            root,
+            only,
+            dry_run,
+            jobs,
+        } => fix::run(fix::Options {
+            root,
+            only: &only,
+            dry_run,
+            jobs,
         }),
         Command::Coverage {
             root,

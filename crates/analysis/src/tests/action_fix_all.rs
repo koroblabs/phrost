@@ -338,3 +338,87 @@ class Repo
         "#]],
     );
 }
+
+/// One method short of a `@param` and a `@throws`, in a project that asks for one of the two.
+const SHORT_OF_BOTH: &str = r#"
+//- /src/Failed.php
+<?php
+namespace App;
+
+class Failed extends \Exception {}
+
+//- /src/Repo.php
+<?php
+namespace App;
+
+class Repo
+{
+    /**
+     * Finds one.
+     */
+    public function find(int $id): void
+    {
+        throw new Failed();
+    }
+}
+@here@
+"#;
+
+/// The two share one edit in the menu, and that edit is filed under the tags -- so a project asking
+/// for the throws alone was told of the finding and never had it fixed.
+#[test]
+fn a_throw_is_documented_where_the_missing_param_is_not_asked_about() {
+    check(
+        SHORT_OF_BOTH,
+        None,
+        &["doc-missing-throws"],
+        expect![[r#"
+        Fix the 1 problem phrost can fix
+        ---
+        <?php
+        namespace App;
+
+        class Repo
+        {
+        ····/**
+        ···· * Finds one.
+        ···· * @throws \App\Failed Thrown when the operation fails.
+        ···· */
+        ····public function find(int $id): void
+        ····{
+        ········throw new Failed();
+        ····}
+        }
+
+    "#]],
+    );
+}
+
+/// And the other way round: a project that leaves its exceptions to the reader is not given them.
+#[test]
+fn a_param_is_documented_without_the_throw_nobody_asked_about() {
+    check(
+        SHORT_OF_BOTH,
+        None,
+        &["doc-missing-tags"],
+        expect![[r#"
+        Fix the 1 problem phrost can fix
+        ---
+        <?php
+        namespace App;
+
+        class Repo
+        {
+        ····/**
+        ···· * Finds one.
+        ···· * @param int $id The id.
+        ···· */
+        ····public function find(int $id): void
+        ····{
+        ········throw new Failed();
+        ····}
+        }
+
+    "#]],
+    );
+}

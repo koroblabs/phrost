@@ -101,7 +101,8 @@ impl AddMissingDocTag {
         // order they have to be written in, and the reason they are collected before any action is
         // offered rather than one per turn of the loop.
         let mut missing: Vec<(&phrost_view::Parameter, String, String)> = Vec::new();
-        for parameter in &declaration.parameters {
+        let writes_tags = sites.writes_for(DOC_MISSING_TAGS);
+        for parameter in declaration.parameters.iter().filter(|_| writes_tags) {
             if documented
                 .iter()
                 .any(|name| *name == parameter.name.as_str())
@@ -133,7 +134,8 @@ impl AddMissingDocTag {
         // is offered where: one missing thing gets the action that names it, two or more get the
         // whole docblock brought up to date.
         let mut returned: Option<(String, String)> = None;
-        if !tags.iter().any(is_return)
+        if writes_tags
+            && !tags.iter().any(is_return)
             && (declaration.returns_a_value || declaration.returns_from_body)
             && let Some(typed) = typed.of(view, declaration)
             // Untyped and not inferred: there is nothing to write that would not be invented.
@@ -154,7 +156,10 @@ impl AddMissingDocTag {
             .filter(|tag| is_throws(tag))
             .filter_map(|tag| tag.ty.clone())
             .collect();
-        let thrown = view.undocumented_throws(declaration, &documented_throws);
+        let thrown = match sites.writes_for(DOC_MISSING_THROWS) {
+            true => view.undocumented_throws(declaration, &documented_throws),
+            false => Vec::new(),
+        };
 
         let total = missing.len() + usize::from(returned.is_some()) + thrown.len();
         if total == 0 {
