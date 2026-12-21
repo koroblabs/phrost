@@ -114,6 +114,32 @@ final class Console
     );
 }
 
+/// A docblock between the marker and what it covers, above a member and above a statement.
+#[test]
+fn a_docblock_between_does_not_part_the_marker_from_its_statement() {
+    check(
+        r#"<?php
+final class Console
+{
+    // phrost: allow no-eval -- the console exists to run what it is given
+    /**
+     * Runs it.
+     */
+    #[\Deprecated]
+    public function run(string $code): mixed
+    {
+        // phrost: allow no-eval -- the same
+        /** @var mixed $result */
+        $result = eval($code);
+        return $result;
+    }
+}
+"#,
+        &[],
+        expect![""],
+    );
+}
+
 /// No reason: the finding stays, and the marker is reported for it.
 #[test]
 fn a_marker_without_a_reason_allows_nothing() {

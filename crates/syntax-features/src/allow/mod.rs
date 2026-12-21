@@ -84,15 +84,21 @@ impl Allowances {
     }
 
     fn of(program: &Program<'_>, text: &str) -> Self {
+        // Every comment stands between a marker and its statement without breaking the two apart
+        // -- a member's docblock most of all, since a member's span starts at its modifiers -- but
+        // only a comment that is not a docblock can be a marker.
         let comments = program
+            .trivia
+            .iter()
+            .filter(|trivia| trivia.kind.is_comment())
+            .map(|trivia| text_range(trivia.span))
+            .collect::<Vec<_>>();
+        let found = program
             .trivia
             .iter()
             .filter(|trivia| trivia.kind.is_comment() && !trivia.kind.is_docblock())
             .map(|trivia| text_range(trivia.span))
-            .collect::<Vec<_>>();
-        let found = comments
-            .iter()
-            .filter_map(|&at| {
+            .filter_map(|at| {
                 Some((
                     at,
                     Said::of(text.get(usize::from(at.start())..usize::from(at.end()))?)?,
