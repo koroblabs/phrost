@@ -20,6 +20,7 @@
 //! different type, described confidently.
 
 mod aliases;
+mod arrow_convertible;
 mod assignment_sites;
 mod binding;
 mod bound_closures;
@@ -68,6 +69,7 @@ mod walk;
 mod tests;
 
 pub use self::{
+    arrow_convertible::{ArrowConvertible, arrow_convertible_at},
     assignment_sites::{
         AssignmentSite, AssignmentTarget, assignment_sites, cloned_property_writes,
         computed_this_writes, this_properties_tested_for_absence,

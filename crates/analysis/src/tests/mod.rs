@@ -213,6 +213,7 @@ mod a_write_that_cannot_be_null;
 mod a_write_the_declaration_refuses;
 mod action_accessors;
 mod action_annotation;
+mod action_arrow;
 mod action_constant;
 mod action_constructor;
 mod action_defaulted;

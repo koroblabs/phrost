@@ -308,6 +308,22 @@ impl World {
         );
     }
 
+    /// Reads every file ending in `suffix` as a template, the text of which is already its PHP --
+    /// for a feature that has to refuse a template, stated without a framework to name one.
+    pub fn set_template_suffix(&mut self, suffix: &str) {
+        self.skeleton
+            .add_template_dialect(phrost_index::TemplateDialect {
+                suffix: suffix.into(),
+                to_php: |text| (text.to_owned(), 0),
+                directory: "".into(),
+                separator: ".".into(),
+                shared: Box::default(),
+                components: Box::default(),
+                calls: Box::default(),
+                problems: |_| Vec::new(),
+            });
+    }
+
     /// What the project's own templates write, as the words the reader compares against.
     ///
     /// Stated rather than walked, for the reason every other fact here is: a fixture has no

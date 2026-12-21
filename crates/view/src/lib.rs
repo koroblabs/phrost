@@ -33,6 +33,7 @@ pub mod annotated_nulls;
 mod annotations;
 mod arguments;
 pub mod array_to_string;
+mod arrow_conversion;
 pub mod assignments;
 mod assumed_non_null;
 mod built_keys;
@@ -167,6 +168,7 @@ pub use self::{
     annotations::DeclaredClass,
     arguments::WrittenBack,
     arguments::{MissingArguments, SentinelArgument, Uninstantiable, UninstantiableClass},
+    arrow_conversion::ArrowConversion,
     assumed_non_null::AssumedNonNull,
     built_keys::BuiltKeyEntry,
     calls::ResolvedCall,

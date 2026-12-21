@@ -24,6 +24,7 @@ mod accessors;
 mod add_method;
 mod add_property;
 mod annotation;
+mod arrow_function;
 mod constant;
 mod constructor;
 mod defaulted;
@@ -233,6 +234,7 @@ trait Offer: Sync {
 const OFFERS: &[&dyn Offer] = &[
     &accessors::GenerateAccessors,
     &annotation::AnnotationAsAttribute,
+    &arrow_function::ConvertToArrowFunction,
     &constant::ExtractConstant,
     &constructor::GenerateConstructor,
     &document::WriteDocblock,
