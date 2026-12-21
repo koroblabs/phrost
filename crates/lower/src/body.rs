@@ -231,27 +231,44 @@ impl<'p> Lowerer<'_, 'p> {
             },
             // `static $x;` and `global $x;` name a variable that is not an expression, so the
             // generic walk below never reached it and the statement bound nothing at all.
+            //
+            // A static is written as an assignment of a value nothing models: the slot keeps what
+            // the previous call left in it, so on entry it holds the initialiser *or anything the
+            // body assigns*, and reading the initialiser alone made `static $done = FALSE;` an
+            // `if ($done)` that is always false. PHPStan reads it as `mixed` for the same reason.
+            // The initialiser is still lowered, inside the opaque value, so what is written in it
+            // keeps its goto and its references.
             Statement::Static(statement) => {
                 let bindings = statement
                     .items
                     .iter()
-                    .map(|item| match item {
-                        StaticItem::Abstract(item) => self.bound_variable(&item.variable),
-                        // Spelled as an assignment on purpose: everything that already reads one
-                        // gives `$x` the initialiser's type with no new arm anywhere.
-                        StaticItem::Concrete(item) => {
-                            let target = self.bound_variable(&item.variable);
-                            let held_back = std::mem::replace(&mut self.values_held_back, true);
-                            let value = self.expression(item.value);
-                            self.values_held_back = held_back;
-                            self.builder.add_expr(ExprData::Assign {
-                                operator: AssignOp::Plain,
-                                target,
-                                value,
-                                doc_type_ref: None,
-                                range: self.within_the_text(item.span()),
-                            })
-                        }
+                    .map(|item| {
+                        let (variable, initialiser, span) = match item {
+                            StaticItem::Abstract(item) => (&item.variable, None, item.span()),
+                            StaticItem::Concrete(item) => {
+                                (&item.variable, Some(item.value), item.span())
+                            }
+                        };
+                        let target = self.bound_variable(variable);
+                        let inner = match initialiser {
+                            Some(value) => {
+                                let held_back = std::mem::replace(&mut self.values_held_back, true);
+                                let value = self.expression(value);
+                                self.values_held_back = held_back;
+                                vec![value]
+                            }
+                            None => Vec::new(),
+                        };
+                        let range = self.within_the_text(span);
+                        let inner = self.builder.alloc_expr_list(&inner);
+                        let value = self.builder.add_expr(ExprData::Unmodelled { inner, range });
+                        self.builder.add_expr(ExprData::Assign {
+                            operator: AssignOp::Plain,
+                            target,
+                            value,
+                            doc_type_ref: None,
+                            range,
+                        })
                     })
                     .collect::<Vec<_>>();
                 StmtData::Bind {

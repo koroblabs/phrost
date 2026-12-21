@@ -499,6 +499,9 @@ impl Scope {
                     ));
                 }
             }
+            if slot.is_empty() && crate::path::is_a_static_slot(hir, expr) {
+                return Some((at, self.static_entry(hir, expr, name)));
+            }
             return Some((at, destructured_value(hir, expr, &slot)?));
         }
         // Nothing assigned the variable itself, so an element write is what created it -- PHP's own
@@ -642,6 +645,139 @@ impl Scope {
     /// a carried write is for, and a name written in a nested closure belongs to that scope. A
     /// write with no variable under it -- a static property -- is not followed, since nothing the
     /// loop reads can name it back.
+    /// What a `static` holds where it is declared: the initialiser on the first call, and on every
+    /// later one whatever the call before assigned -- so the initialiser, or `null` without one,
+    /// beside every value the body writes to the whole name.
+    ///
+    /// That is what keeps the two common shapes right at once. The lazy singleton, `static $v; if
+    /// (!$v) { $v = new Validator(); }`, is `?Validator` on entry and a `Validator` past the guard;
+    /// the run-once flag, `static $done = FALSE; ... $done = TRUE;`, is a `bool` and never the
+    /// `false` the initialiser alone said -- which made its `if ($done)` a condition that cannot
+    /// hold.
+    ///
+    /// A write that reads the name itself -- `$n++`, `$total += ...`, `$all = $all + $more` -- is a
+    /// fixed point rather than a value, so the initialiser stands as its kind for it, the rule the
+    /// loop's carried writes follow. A write into an element makes the slot an array of things this
+    /// does not list. And a write nothing can read makes the whole answer `mixed`, which is what
+    /// PHPStan reads every static as -- as is a scope an `include` or an `extract` can write into.
+    ///
+    /// # A `null` initialiser, or none, beside a body that fills the slot
+    ///
+    /// Is read as "not computed yet" and left out, and that is a decision rather than a proof. On
+    /// the first call the slot really is null, and what keeps a read of it safe is a guard on
+    /// *another* static set in the same block -- ID3's seven lookup tables behind one `empty()`,
+    /// WordPress's texturizer behind one `isset()` -- a correlation between variables nothing here
+    /// can see. Kept, the null was a finding at each of those reads, on code that runs; dropped,
+    /// what the slot holds is still every value the body writes, which is what a reader wants from
+    /// `$validator->` and what keeps `static $v = null; $v ??= curl_version();` the `array|false`
+    /// it is. An initialiser that says something -- `FALSE`, `0`, `[]` -- is a value the slot
+    /// really starts from, and stays.
+    fn static_entry(&self, hir: &FileHir, slot: ExprId, name: &str) -> ValuePath {
+        let mixed = || ValuePath::of(PathRoot::Builtin(BuiltinTy::Mixed));
+        let ExprData::Assign { value, range, .. } = hir.expr(slot) else {
+            return mixed();
+        };
+        if crate::occurrences::hides_variables(hir, self) {
+            return mixed();
+        }
+        let initialiser = match hir.expr(*value) {
+            ExprData::Unmodelled { inner, .. } => hir.expr_list(*inner).first().copied(),
+            _ => None,
+        };
+        let not_computed_yet = initialiser.is_none_or(|initialiser| {
+            matches!(
+                hir.expr(initialiser),
+                ExprData::Literal {
+                    kind: phrost_hir::body::LiteralKind::Null,
+                    ..
+                }
+            )
+        });
+        let initial = match initialiser {
+            Some(initialiser) => match crate::path::path_of(hir, initialiser) {
+                Some(path) => path,
+                None => return mixed(),
+            },
+            None => ValuePath::of(PathRoot::Builtin(BuiltinTy::Null)),
+        };
+
+        let facts = BodyFacts::of(hir);
+        let mut written: Vec<crate::path::OperandSite> = Vec::new();
+        let mut stepped = false;
+        let mut through_elements = false;
+        for site in facts.writes_that_may_root_at(self.body(), Some(name)) {
+            if !site.rooted_at(name) || site.expr == slot {
+                continue;
+            }
+            let whole = match hir.expr(site.expr) {
+                ExprData::Assign { target, .. } | ExprData::CompoundAssign { target, .. } => {
+                    matches!(bound_by(hir, *target), Some(bound @ Bound::Whole(_)) if bound.name().as_str() == name)
+                }
+                _ => false,
+            };
+            if !whole {
+                through_elements = true;
+                continue;
+            }
+            // `$v ??= fetch()` keeps what the slot held unless that was null, and otherwise puts
+            // in what the right-hand side gives -- which is one more value the slot holds.
+            if let ExprData::Assign {
+                operator: phrost_hir::body::AssignOp::Coalesce,
+                value,
+                ..
+            } = hir.expr(site.expr)
+            {
+                let Some(fallback) = crate::path::path_of(hir, *value) else {
+                    return mixed();
+                };
+                written.push(crate::path::OperandSite {
+                    value: fallback,
+                    at: site.range.start(),
+                });
+                continue;
+            }
+            if Self::depends_on_the_loop(hir, facts, self.body(), site.expr, name) {
+                stepped = true;
+                continue;
+            }
+            let Some(value) = destructured_value(hir, site.expr, &[]) else {
+                return mixed();
+            };
+            written.push(crate::path::OperandSite {
+                value,
+                at: site.range.start(),
+            });
+        }
+
+        let filled = !written.is_empty() || through_elements || stepped;
+        let initial = match stepped {
+            true => ValuePath::of(PathRoot::Generalized(Box::new(initial))),
+            false => initial,
+        };
+        let mut operands = Vec::new();
+        if !(not_computed_yet && filled) {
+            operands.push(crate::path::OperandSite {
+                value: initial,
+                at: range.start(),
+            });
+        }
+        operands.extend(written);
+        if through_elements {
+            operands.push(crate::path::OperandSite {
+                value: ValuePath::of(PathRoot::Builtin(BuiltinTy::Array)),
+                at: range.start(),
+            });
+        }
+        match operands.len() {
+            0 => mixed(),
+            1 => operands.pop().map_or_else(mixed, |operand| operand.value),
+            _ => ValuePath::of(PathRoot::EitherOf {
+                operands,
+                unless: crate::path::Unless::Nothing,
+            }),
+        }
+    }
+
     pub(super) fn depends_on_the_loop(
         hir: &FileHir,
         facts: &BodyFacts,

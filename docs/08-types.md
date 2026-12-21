@@ -6298,3 +6298,41 @@ read once (`phrost_body::class_test_call`) for both this and the narrowing above
 Measured on five projects with the check switched on: no finding -- every two-argument `is_a` in
 them tests an object -- and none expected; it is cheap, asked only at the calls it names, and it is
 there for the one that gets written.
+
+## A key written in a branch may not be there, and a static is not its initialiser
+
+**Optional keys.** `$errors = []; if (...) { $errors['items'] = '...'; }` was read as
+`array{items: string}` -- a record claiming a key the path that skipped the branch never wrote. The
+filling layer said so in a comment and erred that way on purpose, because a record could not say
+anything else. `Held::Optional` is that something else: the value of a record field written by a
+write that may not have run, rendered `items?:` as PHPStan writes it. It is read through -- every
+reader answers about the value it wraps, exactly as before -- so the change is in what is _said_,
+not in what is checked: hover, the generated `@return`, and the message of a check that already
+fired (`Cannot return array{name?: string, ...}` on Symfony's JsonStreamer, which was right and is
+now right for the right reason). Whether a read of such a key should say "or nothing" is a check's
+question, and nothing asks it yet.
+
+**Statics.** `static $done = FALSE;` was lowered as the assignment it is spelled as, so `$done` was
+`false` for the whole body and `if ($done)` a condition that could never hold. A static holds what
+the last call left in it. Lowering now writes the item as an assignment of an opaque value (the
+initialiser still inside it, for goto), and `Scope::static_entry` gives the binding what it can
+hold: the initialiser beside every value the body writes to the whole name, the right-hand side of
+each `??=`, an array where the body writes through an element, and `mixed` where a write cannot be
+read or an `include` or `extract` can write into the scope. PHPStan reads every static as `mixed`;
+the join keeps the lazy singleton (`static $v; if (!$v) { $v = new Validator(); }`) a `Validator`
+past the guard, which is goto and completion on one of Drupal's commonest idioms.
+
+One decision, and it is a decision: a `null` initialiser, or none, beside a body that fills the slot
+is left out of the join. On the first call the slot really is null, and what keeps a read safe is a
+guard on _another_ static set in the same block -- ID3's seven lookup tables behind one `empty()`,
+WordPress's texturizer behind one `isset()`. Kept, that null was ten findings on WordPress on code
+that runs; left out, `static $v = null; $v ??= curl_version();` is still the `array|false` it is.
+Measured against the build before: WordPress 8709 -> 8699 (all ten `formatting.php` and
+`deprecated.php` nulls), Symfony +2 (`fopen()` false kept in a static, `createFromRules()` null),
+the reference project, Laravel and BookStack unchanged, `check --jobs 1` 4.35 s against 4.32 s.
+
+Found while measuring, and not fixed here: an element write in a branch does not take the null off
+the path it ran on. `if (!isset($x)) { $x[] = 1; } return $x;` over a `?array` reports a possible
+null, because the write is folded only into a literal binding and the null on the written path
+survives the join. Pre-existing on locals; the static change would have surfaced it eight times on
+the reference project, and the decision above is part of why it does not.

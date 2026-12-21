@@ -1217,6 +1217,17 @@ pub fn local_path(name: &phrost_model::Name) -> ValuePath {
     ValuePath::of(PathRoot::Local(name.clone()))
 }
 
+/// Whether an assignment is a `static $x;` or `static $x = ...;` item, which lowering writes as an
+/// assignment of a value nothing models spanning the whole item -- no real assignment's value can be
+/// as wide as the assignment itself.
+pub(crate) fn is_a_static_slot(hir: &FileHir, assignment: ExprId) -> bool {
+    matches!(
+        hir.expr(assignment),
+        ExprData::Assign { value, range, .. }
+            if matches!(hir.expr(*value), ExprData::Unmodelled { range: inner, .. } if inner == range)
+    )
+}
+
 pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
     let mut steps = Vec::new();
     let mut current = expr;
@@ -1574,6 +1585,13 @@ pub(crate) fn path_of(hir: &FileHir, expr: ExprId) -> Option<ValuePath> {
                 false => ValuePath::of(PathRoot::Stepped(Box::new(path_of(hir, *target)?))),
             },
             // `$a = $b = new Foo()`: the value of the outer assignment is the inner one's.
+            // `static $x;` and `static $x = 0;`, which lowering writes as an assignment of a value
+            // spanning the whole item -- no real assignment's value can be as wide as the
+            // assignment itself. The slot holds whatever the last call left in it, so on entry it
+            // is `mixed`, which is how PHPStan reads it too.
+            ExprData::Assign { .. } if is_a_static_slot(hir, current) => {
+                ValuePath::of(PathRoot::Builtin(phrost_model::BuiltinTy::Mixed))
+            }
             ExprData::Assign { value, .. } => {
                 current = *value;
                 continue;

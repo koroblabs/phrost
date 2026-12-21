@@ -169,12 +169,16 @@ function options(): array {
 }
 "#,
         "options",
+        // The array the element write makes, whose slots are the record layer's to fold in. The
+        // null before anything was computed is left out on purpose: see `static_entry`.
         expect!["(array)"],
     );
 }
 
 #[test]
-fn an_initialised_static_holds_what_it_was_initialised_with() {
+fn an_initialised_static_holds_whatever_a_call_left_in_it() {
+    // The initialiser is what the first call sees, and every later call sees what the one before
+    // assigned. Nothing here assigns it, so the initialiser is all it can hold.
     check(
         r#"
 <?php
@@ -187,6 +191,25 @@ function one(): Item {
 "#,
         "one",
         expect!["new Item"],
+    );
+}
+
+#[test]
+fn a_static_holds_its_initialiser_or_anything_the_body_assigns_it() {
+    // Read as the initialiser alone, `if ($done)` was a condition that could never hold.
+    check(
+        r#"
+<?php
+function once(): void {
+    static $done = FALSE;
+    if ($do$0ne) {
+        return;
+    }
+    $done = TRUE;
+}
+"#,
+        "done",
+        expect!["(false) or (true)"],
     );
 }
 

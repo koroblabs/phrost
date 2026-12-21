@@ -684,12 +684,16 @@ class Repo
             Repo::run
               body @ 5:5-9:6
                 static @ 6:9-6:22
-                  $bare @ 6:16-6:21
+                  assign @ 6:16-6:21
+                    $bare @ 6:16-6:21
+                    =
+                      ?? expression @ 6:16-6:21
                 static @ 7:9-7:28
                   assign @ 7:16-7:27
                     $seeded @ 7:16-7:23
                     =
-                      int @ 7:26-7:27
+                      ?? expression @ 7:16-7:27
+                        int @ 7:26-7:27
                 global @ 8:9-8:32
                   $config @ 8:16-8:23
                   $other @ 8:25-8:31
