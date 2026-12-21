@@ -32,6 +32,7 @@ mod descent;
 mod explained_catch;
 mod message_catalog;
 mod misread_store;
+mod object_parameter;
 mod php_floor;
 mod placeholder;
 mod test_fixture;
@@ -754,6 +755,11 @@ pub fn lint(
             {
                 return None;
             }
+            if code == "sensitive-parameter"
+                && object_parameter::ObjectParameter::is_at(program, span)
+            {
+                return None;
+            }
             Some(LintIssue {
                 range: text_range(span),
                 code: code.to_owned(),
@@ -827,6 +833,10 @@ mod no_literal_password_in_tests_tests;
 #[cfg(test)]
 #[path = "lint/misread_store_tests.rs"]
 mod misread_store_tests;
+
+#[cfg(test)]
+#[path = "lint/sensitive_parameter.rs"]
+mod sensitive_parameter_tests;
 
 #[cfg(test)]
 #[path = "lint/mago_vocabulary.rs"]

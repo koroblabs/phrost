@@ -830,7 +830,12 @@ is in the security category the editor shows unasked, at error level, and is dec
 parameter's name: 450 findings on those four projects, and of fourteen read one was a password --
 the rest `TokenInterface $token`, a lexer's `parseToken(string $token)`, a workflow's
 `int $nbToken`. It is on the default-off list beside `no-assign-in-condition`, so the editor's
-default is what it was and the rule is one name away.
+default is what it was and the rule is one name away. Named on by a real project, 7 of its 49
+findings were Drupal's `Token` service injected as `Token $token`, so a parameter whose type admits
+only objects is no longer reported (`lint/object_parameter.rs`; PHP 8.5's trace prints
+`f(Object(Token), 'hunter2', Array)`): 7 to 0 there, Symfony 253 to 127, WordPress 37 to 27 (all
+`WP_HTML_Token`), BookStack 31 to 25. Given up: an OAuth value object such as
+`OidcAccessToken $accessToken`, which a reporter that serialises a frame's objects would print.
 
 ## mago 1.52.0 is taken: both things the 1.50 note asked for arrived
 

@@ -81,6 +81,11 @@ const NARROWED: &[(&str, &str)] = &[
         "no-empty-catch-clause",
         "A `catch` whose block holds a comment saying why it is empty.",
     ),
+    (
+        "sensitive-parameter",
+        "A parameter whose type admits only objects, such as `Token $token` or `?TokenInterface \
+         $token`: a stack trace prints an object as its class name.",
+    ),
 ];
 
 /// Every rule mago has, sorted by category and then by code.
