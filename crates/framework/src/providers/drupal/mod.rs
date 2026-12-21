@@ -332,6 +332,10 @@ impl FrameworkProvider for Drupal {
     fn built_keys(&self) -> &'static [crate::rule::BuiltKey] {
         forms::BUILT_KEYS
     }
+
+    fn initializing_methods(&self) -> &'static [crate::rule::InitializingMethod] {
+        forms::INITIALIZING_METHODS
+    }
 }
 
 /// One Drupal site, read once.

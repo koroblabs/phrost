@@ -114,6 +114,11 @@ const ALLOWED: &[Allowed] = &[
               exist -- read once, when the root is fixed",
     },
     Allowed {
+        file: "crates/framework/src/providers/doctrine/mod.rs",
+        why: "one probe for the installed ORM, which is what says its mapping attributes mean \
+              anything -- read once, when the root is fixed",
+    },
+    Allowed {
         file: "crates/framework/src/providers/mockery/mod.rs",
         why: "one probe for the installed package, which is what says the interfaces it names exist \
               for anything to be typed as -- read once, when the root is fixed",

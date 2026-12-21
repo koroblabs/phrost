@@ -123,8 +123,10 @@ impl Workspace {
             }
         }
         let mut bundled: Vec<&'static str> = Vec::new();
+        let mut filling: Vec<&'static str> = Vec::new();
         for provider in providers {
             bundled.extend(provider.bundled_stubs());
+            filling.extend(provider.filled_by_attributes());
             self.install(
                 provider,
                 layout.root(),
@@ -197,7 +199,8 @@ impl Workspace {
             .keeping_defaults_of(kept)
             .keeping_lists_of(listing)
             .mixing_in_returns_of(mixing)
-            .keeping_constructions(constructing, constructed);
+            .keeping_constructions(constructing, constructed)
+            .marking_properties_filled_by(filling);
         self.open.set_keyed_attributes(keyed.clone());
         self.skeleton.set_keyed_attributes(keyed);
 

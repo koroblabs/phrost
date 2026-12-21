@@ -11,7 +11,7 @@
 
 use phrost_hir::{
     ExprId, FileHir, TypeRefId,
-    body::{ClassTarget, ExprData},
+    body::{AssignOp, ClassTarget, ExprData, NullTestKind},
 };
 use phrost_model::{Name, TextRange};
 
@@ -95,6 +95,48 @@ pub fn computed_this_writes(hir: &FileHir) -> Vec<TextRange> {
         }
     });
     writes
+}
+
+/// Where the file asks whether `$this->name` holds anything yet: `isset($this->name)`,
+/// `$this->name ?? ...` and `$this->name ??= ...` -- the three PHP lets read an uninitialized
+/// property without an `Error`.
+///
+/// Not `empty()`, which also tolerates one: lowering spells `count($x) === 0` the same way, and
+/// that *reads* the property.
+///
+/// A class that asks that of its own property has said the property may be unset and has written
+/// what to do then -- the lazy getter, `if (!isset($this->x)) { $this->x = load(); } return $this->x;`.
+/// Each with the access's range, so a reader can keep the ones inside one class.
+pub fn this_properties_tested_for_absence(hir: &FileHir) -> Vec<(TextRange, Name)> {
+    let mut tested = Vec::new();
+    let mut take = |hir: &FileHir, expr: ExprId| {
+        if let ExprData::PropertyAccess {
+            receiver,
+            name: Some(name),
+            range,
+            ..
+        } = hir.expr(expr)
+            && value_path_of(hir, *receiver)
+                .is_some_and(|path| matches!(path.root, PathRoot::This) && path.steps.is_empty())
+        {
+            tested.push((*range, name.clone()));
+        }
+    };
+    Scope::visit_every_expression(hir, &mut |hir, expr| match hir.expr(expr) {
+        ExprData::NullTest {
+            value,
+            kind: NullTestKind::Isset,
+            ..
+        } => take(hir, *value),
+        ExprData::Coalesce { left, .. } => take(hir, *left),
+        ExprData::Assign {
+            operator: AssignOp::Coalesce,
+            target,
+            ..
+        } => take(hir, *target),
+        _ => {}
+    });
+    tested
 }
 
 /// Every property a `clone($object, [...])` writes on its copy, as the assignment it is.

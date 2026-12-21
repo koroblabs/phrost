@@ -57,6 +57,10 @@ pub struct KeyedAttributes {
     /// every file, a dependency's included, and only in these methods.
     constructing_in: Vec<Box<str>>,
     constructed: Vec<Box<str>>,
+    /// Attributes, by last segment, that say something outside the class fills the property they
+    /// are on -- an ORM column. A list of its own rather than [`Self::names`], which also gates
+    /// reading docblock annotations by a substring scan: `Id` is in nearly every docblock.
+    filling: Vec<Box<str>>,
 }
 
 impl KeyedAttributes {
@@ -78,6 +82,20 @@ impl KeyedAttributes {
             let argument = argument.as_ref();
             if !argument.is_empty() && !self.entered.iter().any(|held| &**held == argument) {
                 self.entered.push(argument.into());
+            }
+        }
+        self
+    }
+
+    /// The same set, also marking a property that carries one of the attributes named here.
+    pub fn marking_properties_filled_by(
+        mut self,
+        attributes: impl IntoIterator<Item: AsRef<str>>,
+    ) -> Self {
+        for attribute in attributes {
+            let short = last_segment(attribute.as_ref());
+            if !short.is_empty() && !self.filling.iter().any(|held| &**held == short) {
+                self.filling.push(short.into());
             }
         }
         self
@@ -209,6 +227,24 @@ impl KeyedAttributes {
             && lists.iter().any(|list| {
                 list.attributes.iter().any(|attribute| {
                     self.wants(&phrost_syntax::identifier_text(attribute.name.value()))
+                })
+            })
+    }
+
+    /// Whether any attribute in these lists says something outside the class fills the property --
+    /// see [`Self::marking_properties_filled_by`].
+    pub(crate) fn fills(
+        &self,
+        lists: &mago_syntax::cst::Sequence<'_, mago_syntax::cst::AttributeList<'_>>,
+    ) -> bool {
+        !self.filling.is_empty()
+            && lists.iter().any(|list| {
+                list.attributes.iter().any(|attribute| {
+                    let written = phrost_syntax::identifier_text(attribute.name.value());
+                    let written = last_segment(&written);
+                    self.filling
+                        .iter()
+                        .any(|name| name.eq_ignore_ascii_case(written))
                 })
             })
     }

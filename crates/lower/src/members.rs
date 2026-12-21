@@ -450,6 +450,9 @@ impl<'p> Lowerer<'_, 'p> {
             attribute_lists,
             OVERRIDE,
         ));
+        // An attribute that says the framework fills the property from outside the class -- an ORM
+        // column. See `KeyedAttributes::fills`.
+        member_modifiers.set_marked(self.keyed_attributes.fills(attribute_lists));
 
         // `public int $a, $b;` declares two properties. Each becomes its own member so nothing
         // downstream has to know they shared a declaration.

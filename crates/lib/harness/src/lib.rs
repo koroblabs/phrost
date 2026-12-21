@@ -151,6 +151,17 @@ impl World {
         );
     }
 
+    /// Attributes that say something outside the class fills the property they are on, as an ORM
+    /// provider states them.
+    pub fn set_filling_attributes(&mut self, attributes: &[&str]) {
+        let keyed = self
+            .skeleton
+            .keyed_attributes()
+            .clone()
+            .marking_properties_filled_by(attributes.iter().copied());
+        self.skeleton.set_keyed_attributes(keyed);
+    }
+
     pub fn set_keyed_attributes(&mut self, attributes: &[&str], entering: &[&str]) {
         self.skeleton.set_keyed_attributes(
             phrost_index::KeyedAttributes::of(attributes.iter().copied())

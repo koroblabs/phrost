@@ -488,6 +488,13 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Attributes on a property that say the framework fills it from outside the class -- an ORM
+    /// column, written by reflection on every object the ORM loads. Lowering marks a property
+    /// carrying one, and a check asking what initialises the property leaves it alone.
+    fn filled_by_attributes(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Methods this framework calls on a new instance before anything else runs on it -- see
     /// [`crate::rule::InitializingMethod`].
     fn initializing_methods(&self) -> &'static [crate::rule::InitializingMethod] {
@@ -679,6 +686,7 @@ impl FrameworkProject for () {}
 /// [`detect`] instead — a `match` on framework identity in the generic layer is how the previous
 /// attempt ended up with framework branches in three unrelated features.
 static PROVIDERS: &[&dyn FrameworkProvider] = &[
+    &providers::doctrine::Doctrine,
     &providers::drupal::Drupal,
     &providers::laravel::Laravel,
     &providers::mockery::Mockery,
