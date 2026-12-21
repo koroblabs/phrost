@@ -199,6 +199,11 @@ phrost query <project> <file> <line> <col>   # what an editor would show at a po
 phrost perf <project>                        # request latency against the budgets
 ```
 
+In a terminal `phrost check` lists the findings by file, and each place is a link that opens the
+editor there: Zed, VS Code or PhpStorm, by the terminal it runs in or the settings directory the
+project keeps, or whatever `PHROST_EDITOR_URL` says (`zed://file%file%:%line%:%column%`). Piped, it
+prints one finding a line.
+
 `phrost fix` does to a whole project what `source.fixAll` does to one file on save: missing docblock
 tags and `@throws`, misspelt tags, imports with one candidate. It repeats until nothing changes,
 because a `@throws` written on a method is one its callers in other files then owe too.

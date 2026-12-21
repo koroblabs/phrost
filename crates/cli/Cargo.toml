@@ -27,6 +27,7 @@ phrost-stubs.workspace = true
 phrost-syntax-features.workspace = true
 phrost-vfs.workspace = true
 phrost-view.workspace = true
+terminal_size.workspace = true
 tokio.workspace = true
 
 # `override` puts mimalloc v2 under `Heap` and under every C library in the binary (tree-sitter), so

@@ -10,6 +10,9 @@ use std::{collections::BTreeMap, path::PathBuf, time::Instant};
 use phrost_analysis::{Severity, diagnostics_asked_for};
 
 mod baseline;
+mod listing;
+
+use self::listing::{Finding, Level, Listing};
 
 use crate::{
     progress::Progress,
@@ -176,36 +179,37 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
                 found
                     .rules
                     .push((issue.code.clone(), issue.category.as_str()));
-                if !quiet {
-                    found.reported.push(format!(
-                        "{}: {} {}: {}",
-                        visit.position(issue.range.start()),
-                        match issue.severity {
-                            phrost_syntax_features::lint::LintSeverity::Error => "error",
-                            phrost_syntax_features::lint::LintSeverity::Warning => "warning",
-                            phrost_syntax_features::lint::LintSeverity::Hint => "hint",
-                        },
-                        issue.code,
-                        issue.message
-                    ));
-                }
+                let (line, column) = visit.position(issue.range.start());
+                found.findings.push(Finding {
+                    line,
+                    column,
+                    level: match issue.severity {
+                        phrost_syntax_features::lint::LintSeverity::Error => Level::Error,
+                        phrost_syntax_features::lint::LintSeverity::Warning => Level::Warning,
+                        phrost_syntax_features::lint::LintSeverity::Hint => Level::Hint,
+                    },
+                    code: issue.code,
+                    message: issue.message,
+                });
             }
 
             for issue in issues {
                 found.codes.push(issue.code);
-                if !quiet {
-                    found.reported.push(format!(
-                        "{}: {} {}: {}",
-                        visit.position(issue.range.start()),
-                        match issue.severity {
-                            Severity::Error => "error",
-                            Severity::Warning => "warning",
-                            Severity::Note => "note",
-                        },
-                        issue.code,
-                        issue.message
-                    ));
-                }
+                let (line, column) = visit.position(issue.range.start());
+                found.findings.push(Finding {
+                    line,
+                    column,
+                    level: match issue.severity {
+                        Severity::Error => Level::Error,
+                        Severity::Warning => Level::Warning,
+                        Severity::Note => Level::Note,
+                    },
+                    code: issue.code.to_owned(),
+                    message: issue.message,
+                });
+            }
+            if !found.findings.is_empty() {
+                found.path = visit.display().to_owned();
             }
             found
         },
@@ -214,6 +218,8 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
     let elapsed = started.elapsed();
     progress.clear();
 
+    let listing = Listing::on_stdout(&root);
+    let mut everything: Vec<Finding> = Vec::new();
     for found in checked {
         for (rule, category) in found.rules {
             total += 1;
@@ -224,18 +230,59 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
             total += 1;
             *by_code.entry(code).or_default() += 1;
         }
-        for line in found.reported {
-            println!("{line}");
+        if !quiet && !found.findings.is_empty() {
+            match &listing {
+                Some(listing) => {
+                    println!("{}", listing.file(&root, &found.path, &found.findings));
+                }
+                None => {
+                    for finding in &found.findings {
+                        println!("{}", finding.on_one_line(&found.path));
+                    }
+                }
+            }
         }
+        everything.extend(found.findings);
     }
 
-    println!();
+    // The listing leaves a blank line after each file by itself.
+    if listing.is_none() {
+        println!();
+    }
     println!(
         "checked             {} of {available} files in {elapsed:.2?} on {jobs} thread{}",
         files.len(),
         if jobs == 1 { "" } else { "s" }
     );
-    for (code, count) in &by_code {
+    if let Some(listing) = &listing {
+        if !everything.is_empty() {
+            println!("found               {}", listing.totals(&everything));
+        }
+    } else {
+        print_counts(&by_code, &by_rule, &by_category);
+    }
+
+    if ratchet || accept {
+        return compare_to_baseline(&root, files.len(), &by_code, accept);
+    }
+
+    if total == 0 {
+        println!("no problems found");
+        return Ok(());
+    }
+    Err(match total {
+        1 => "1 problem found".to_owned(),
+        _ => format!("{total} problems found"),
+    })
+}
+
+/// How often each check and each syntax rule spoke, for a run whose output something reads.
+fn print_counts(
+    by_code: &BTreeMap<&'static str, usize>,
+    by_rule: &BTreeMap<String, usize>,
+    by_category: &BTreeMap<&'static str, usize>,
+) {
+    for (code, count) in by_code {
         println!("  {code:<24}{count:>8}");
     }
     if !by_rule.is_empty() {
@@ -247,27 +294,19 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
             println!("  {rule:<44}{count:>8}");
         }
         println!();
-        for (category, count) in &by_category {
+        for (category, count) in by_category {
             println!("  {category:<44}{count:>8}");
         }
     }
-
-    if ratchet || accept {
-        return compare_to_baseline(&root, files.len(), &by_code, accept);
-    }
-
-    if total == 0 {
-        println!("no problems found");
-        return Ok(());
-    }
-    Err(format!("{total} problems found"))
 }
 
 /// What one file's check found, handed back from whichever thread checked it.
 #[derive(Default)]
 struct Checked {
-    /// Findings as printed, in the order they were found.
-    reported: Vec<String>,
+    /// As the project's paths are shown. Empty where nothing was found.
+    path: String,
+    /// In the order they were found.
+    findings: Vec<Finding>,
     /// One entry per index-backed finding, by code.
     codes: Vec<&'static str>,
     /// One entry per syntax rule that fired, as `(rule, category)`.

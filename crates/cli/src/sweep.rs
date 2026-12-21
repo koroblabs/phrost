@@ -428,14 +428,16 @@ impl Visit<'_, '_> {
     /// The column in characters, which is what the editor following this format counts and what
     /// the server reports for the same finding -- see
     /// [`character_col`](phrost_model::LineIndex::character_col).
-    pub(crate) fn position(&self, offset: phrost_model::TextSize) -> String {
-        let at = self.lines.line_col(offset);
-        format!(
-            "{}:{}:{}",
-            self.display,
-            at.line + 1,
-            self.lines.character_col(self.text, offset) + 1
+    pub(crate) fn position(&self, offset: phrost_model::TextSize) -> (u32, u32) {
+        (
+            self.lines.line_col(offset).line + 1,
+            self.lines.character_col(self.text, offset) + 1,
         )
+    }
+
+    /// The file's path, as the project's findings name it.
+    pub(crate) fn display(&self) -> &str {
+        self.display
     }
 
     /// The checks the project asked for beyond the ones that state a fact.
