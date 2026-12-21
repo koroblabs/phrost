@@ -149,33 +149,44 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
             // they overlap what the index already says.
             // Not over a template, whose text is markup: what is PHP in it is read through the
             // view, which is where the checks below look.
-            if lints && !visit.view.is_template() {
-                for issue in visit.lint(&categories) {
-                    found
-                        .rules
-                        .push((issue.code.clone(), issue.category.as_str()));
-                    if !quiet {
-                        found.reported.push(format!(
-                            "{}: {} {}: {}",
-                            visit.position(issue.range.start()),
-                            match issue.severity {
-                                phrost_syntax_features::lint::LintSeverity::Error => "error",
-                                phrost_syntax_features::lint::LintSeverity::Warning => "warning",
-                                phrost_syntax_features::lint::LintSeverity::Hint => "hint",
-                            },
-                            issue.code,
-                            issue.message
-                        ));
-                    }
-                }
-            }
-
+            let template = visit.view.is_template();
+            let mut linted = match lints && !template {
+                true => visit.lint(&categories),
+                false => Vec::new(),
+            };
             let mut issues = diagnostics_asked_for(visit.view, visit.asked_for());
             issues.extend(phrost_analysis::template_diagnostics(
                 visit.view,
                 visit.text,
                 visit.asked_for(),
             ));
+            // Every finding of both engines is offered to the file's markers before they report
+            // on themselves -- the order the server keeps, so the two agree about a marker.
+            if !template {
+                let mut allowances = phrost_syntax_features::allow::Allowances::read(visit.text);
+                issues.retain(|issue| !allowances.allows(issue.code, issue.range));
+                linted.retain(|issue| !allowances.allows(&issue.code, issue.range));
+                linted.extend(allowances.findings(visit.asked_for().off));
+            }
+            for issue in linted {
+                found
+                    .rules
+                    .push((issue.code.clone(), issue.category.as_str()));
+                if !quiet {
+                    found.reported.push(format!(
+                        "{}: {} {}: {}",
+                        visit.position(issue.range.start()),
+                        match issue.severity {
+                            phrost_syntax_features::lint::LintSeverity::Error => "error",
+                            phrost_syntax_features::lint::LintSeverity::Warning => "warning",
+                            phrost_syntax_features::lint::LintSeverity::Hint => "hint",
+                        },
+                        issue.code,
+                        issue.message
+                    ));
+                }
+            }
+
             for issue in issues {
                 found.codes.push(issue.code);
                 if !quiet {

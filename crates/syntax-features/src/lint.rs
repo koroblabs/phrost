@@ -450,9 +450,18 @@ fn annotation_text(text: &str, span: Span) -> &str {
 /// (`@mago-expect`, `mago.toml`, "mago" itself), and cross-checked against mago-linter 1.47.4's own
 /// source for the same words. Of 192 rules, exactly one names itself: `no-empty-catch-clause`'s
 /// `help` tells the reader to add a `@mago-expect` comment. phrost's users have never heard of
-/// mago, and phrost reads no suppression comment of mago's. What it does read is the one the rule
-/// asks for: an empty `catch` holding a comment is not reported (see `explained_catch`), so the
-/// advice is to write the reason there, where the next reader of the block looks for it.
+/// mago, so it is not advertised -- though it does work: the linter reads `@mago-expect` and
+/// `@mago-ignore` inside the call phrost makes, with no switch to turn that off, and drops what
+/// they cover before phrost sees it (an unfulfilled one reports under a code no rule has, which the
+/// category table below drops). Not stripped, because psl writes 452 of them against mago itself;
+/// but not trusted either: inside a body one is looser than its line, and an unfulfilled
+/// `@mago-expect lint:no-eval` above `print $code;` swallowed the `eval` on the line after it,
+/// silently. phrost's own word for the same thing is the `allow` marker in `crate::allow`, which
+/// covers one statement, reaches every check and reports itself when stale. What this rule is
+/// pointed at instead is the
+/// one thing it asks for: an empty `catch` holding a comment is not reported (see
+/// `explained_catch`), so the advice is to write the reason there, where the next reader of the
+/// block looks for it.
 ///
 /// A substring table rather than a branch on `code`: the replacement is keyed to mago's own
 /// wording, not to which rule happened to say it, so a future mago version reusing the same phrase

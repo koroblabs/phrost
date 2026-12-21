@@ -286,7 +286,8 @@ fn lsp_diagnostics(
     found: Vec<phrost_analysis::Diagnostic>,
 ) -> Vec<Diagnostic> {
     // Not over a template, whose text is markup: what is PHP in it was read through the view.
-    let linted = match workspace.is_template(workspace.path_of(file)) {
+    let template = workspace.is_template(workspace.path_of(file));
+    let mut linted = match template {
         true => Vec::new(),
         false => phrost_syntax_features::lint::lint(
             text,
@@ -295,9 +296,17 @@ fn lsp_diagnostics(
             workspace.php_floor(),
             workspace.editor_lint(),
         ),
+    };
+    // Offered every finding of both engines before reporting on itself, so a marker that allowed
+    // something under either is not called unused. The same in `check`.
+    let mut found = found;
+    if !template {
+        let mut allowances = phrost_syntax_features::allow::Allowances::read(text);
+        found.retain(|finding| !allowances.allows(finding.code, finding.range));
+        linted.retain(|finding| !allowances.allows(&finding.code, finding.range));
+        linted.extend(allowances.findings(workspace.asked_for().off));
     }
-    .into_iter()
-    .map(|found| Diagnostic {
+    let linted = linted.into_iter().map(|found| Diagnostic {
         range: convert::range_of(text, lines, found.range),
         severity: Some(match found.severity {
             phrost_syntax_features::lint::LintSeverity::Error => DiagnosticSeverity::ERROR,

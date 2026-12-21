@@ -23,6 +23,7 @@
 //! depending on a declaration in another file, and this crate cannot see one. A feature that starts
 //! wanting that answer belongs in `phrost-analysis`, over `phrost-view`.
 
+pub mod allow;
 pub mod folding;
 pub mod format;
 pub mod lint;
