@@ -7,7 +7,8 @@
 //! feature does not work.
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
-use phrost_analysis::{ActionKind, ActionRequest, OtherFiles, code_actions};
+use phrost_analysis::{ActionKind, ActionRequest, Deliberate, OtherFiles, code_actions};
+use phrost_syntax_features::allow::{Allowances, MarkerLine, UNUSED, WITHOUT_REASON};
 
 use crate::{convert, server::Backend};
 
@@ -34,15 +35,23 @@ impl Backend {
         // Another file's text, for an offer whose edit lands there: the editor's buffer where the
         // file is open, the disk where it is not -- the same text its ranges are converted with.
         let read = |other| workspace.text_for_positions(other).map(|(text, _)| text);
+        // Read at most once and only when a whole-file fix asks: this runs on every cursor rest.
+        let marked = std::cell::OnceCell::new();
+        let deliberate = |code: &str, at| {
+            marked
+                .get_or_init(|| Allowances::read(&text))
+                .covers(code, at)
+        };
         let request = ActionRequest {
             view: &view,
             at: selection,
             only: &only,
             asked: workspace.asked_for(),
             other_files: Some(OtherFiles(&read)),
+            deliberate: Some(Deliberate(&deliberate)),
         };
         let uri = params.text_document.uri;
-        let offered = code_actions(&request)
+        let mut offered = code_actions(&request)
             .into_iter()
             .filter_map(|action| {
                 let edits: Vec<TextEdit> = action
@@ -89,9 +98,73 @@ impl Backend {
                 }))
             })
             .collect::<Vec<_>>();
+        // Last, so that repairing a finding is read before excusing it. Not over a template, whose
+        // text is markup and holds no such comment.
+        if (only.is_empty() || only.contains(&ActionKind::QuickFix))
+            && !workspace.is_template(workspace.path_of(file))
+        {
+            offered.extend(marking_as_deliberate(
+                &uri,
+                &text,
+                &lines,
+                &params.context.diagnostics,
+            ));
+        }
 
         Ok(Some(offered))
     }
+}
+
+/// `Allow doc-missing-throws here`, for each finding the client says is under the cursor.
+///
+/// From the client's list and not from the checks run again: this is asked on every cursor rest, and
+/// what a person is excusing is the squiggle they are looking at. The reason is theirs to write --
+/// a marker without one allows nothing and says so, which is what brings them to the line.
+fn marking_as_deliberate(
+    uri: &Uri,
+    text: &str,
+    lines: &phrost_model::LineIndex,
+    findings: &[Diagnostic],
+) -> Vec<CodeActionOrCommand> {
+    let mut marked: Vec<&str> = Vec::new();
+    findings
+        .iter()
+        .filter_map(|finding| {
+            let ours = matches!(finding.source.as_deref(), Some("phrost" | "phrost lint"));
+            let Some(NumberOrString::String(code)) = &finding.code else {
+                return None;
+            };
+            // The marker's own two findings are about the marker, and a file that does not parse
+            // has nothing for one to cover.
+            if !ours
+                || [WITHOUT_REASON, UNUSED, "syntax"].contains(&code.as_str())
+                || marked.contains(&code.as_str())
+            {
+                return None;
+            }
+            marked.push(code);
+            let at = phrost_model::TextRange::new(
+                convert::offset_of(text, lines, finding.range.start),
+                convert::offset_of(text, lines, finding.range.end),
+            );
+            let line = MarkerLine::over(text, code, at)?;
+            let edit = TextEdit {
+                range: convert::range_of(text, lines, phrost_model::TextRange::empty(line.at)),
+                new_text: line.text,
+            };
+            Some(CodeActionOrCommand::CodeAction(CodeAction {
+                title: format!("Allow `{code}` here"),
+                kind: Some(CodeActionKind::QUICKFIX),
+                diagnostics: Some(vec![finding.clone()]),
+                edit: Some(WorkspaceEdit {
+                    changes: Some(std::collections::HashMap::from([(uri.clone(), vec![edit])])),
+                    ..WorkspaceEdit::default()
+                }),
+                is_preferred: Some(false),
+                ..CodeAction::default()
+            }))
+        })
+        .collect()
 }
 
 /// The protocol's kind for one of ours.

@@ -93,6 +93,7 @@ function go(): void
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         crate::code_actions(&request)
             .into_iter()

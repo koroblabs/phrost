@@ -109,6 +109,22 @@ pub struct ActionRequest<'a> {
     /// guessing at what the file holds. The caller decides where the text comes from: an editor's
     /// buffer when the file is open, and the disk when it is not.
     pub other_files: Option<OtherFiles<'a>>,
+    /// Which findings the file marks as deliberate, for the fixes applied with nobody reading them.
+    ///
+    /// The menu ignores it: a person who asks for a fix over a marker has decided again. A save has
+    /// not, and it wrote the `@throws` the line above said was left out on purpose.
+    pub deliberate: Option<Deliberate<'a>>,
+}
+
+/// Whether a finding of this code at this range is marked as deliberate: see
+/// [`ActionRequest::deliberate`].
+#[derive(Clone, Copy)]
+pub struct Deliberate<'a>(pub &'a dyn Fn(&str, TextRange) -> bool);
+
+impl std::fmt::Debug for Deliberate<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Deliberate")
+    }
 }
 
 /// A source of other files' text: see [`ActionRequest::other_files`].

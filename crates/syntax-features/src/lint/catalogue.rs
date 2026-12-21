@@ -23,6 +23,9 @@ pub struct LintRuleEntry {
     pub category: LintCategory,
     /// The first paragraph of mago's description, on one line.
     pub about: String,
+    /// Code the rule reports, and the same code as the rule would have it. mago's own.
+    pub bad_example: &'static str,
+    pub good_example: &'static str,
     /// Whether mago runs the rule unless told not to. A rule mago keeps off runs only when a
     /// project names it in `on`.
     pub on_in_mago: bool,
@@ -159,6 +162,8 @@ pub fn catalogue(frameworks: &[&str]) -> Vec<LintRuleEntry> {
                 code: meta.code,
                 category,
                 about: first_paragraph(meta.description),
+                bad_example: meta.bad_example,
+                good_example: meta.good_example,
                 on_in_mago: on,
                 unasked: on && never.is_none() && unasked.wants(meta.code, category),
                 needs,

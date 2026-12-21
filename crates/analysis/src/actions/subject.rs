@@ -133,6 +133,20 @@ impl<'a, 'v> SubjectSites<'a, 'v> {
         !self.unattended || self.asked().reports(code)
     }
 
+    /// Whether a finding is one this may not repair: marked as deliberate, and applied unread.
+    pub(super) fn leaves_alone(&self, code: &str, at: TextRange) -> bool {
+        self.unattended
+            && self
+                .request
+                .deliberate
+                .is_some_and(|marked| (marked.0)(code, at))
+    }
+
+    /// The markers, for the whole-file fix to hand on.
+    pub(super) fn deliberate(&self) -> Option<super::Deliberate<'v>> {
+        self.request.deliberate
+    }
+
     pub(super) fn view(&self) -> &'v IndexView<'v> {
         self.request.view
     }

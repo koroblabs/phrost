@@ -53,6 +53,7 @@ fn check(fixture: &str, markers: &[&str], expect: Expect) {
                 only: &[],
                 asked: Default::default(),
                 other_files: None,
+                deliberate: None,
             };
             let sites = SubjectSites::of(&request);
             let held = EVERY_SUBJECT

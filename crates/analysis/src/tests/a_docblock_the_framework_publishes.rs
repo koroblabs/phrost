@@ -153,6 +153,7 @@ fn action(
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let offered = code_actions(&request);
         let Some(action) = offered.iter().find(|action| action.title == title) else {

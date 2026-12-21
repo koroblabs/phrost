@@ -36,6 +36,7 @@ fn check(fixture: &str, style: Option<&str>, asked: &[&str], expect: Expect) {
                 off: &[],
             },
             other_files: None,
+            deliberate: None,
         };
         let Some(action) = code_actions(&request).into_iter().next() else {
             return "(nothing to fix)\n".to_owned();

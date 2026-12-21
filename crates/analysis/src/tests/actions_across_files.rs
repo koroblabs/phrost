@@ -25,6 +25,7 @@ pub(super) fn check_across(fixture: &str, marker: &str, titled: &str, expect: Ex
             only: &[crate::ActionKind::QuickFix],
             asked: Default::default(),
             other_files: Some(crate::OtherFiles(&read)),
+            deliberate: None,
         };
         let mut out = String::new();
         for action in crate::code_actions(&request) {

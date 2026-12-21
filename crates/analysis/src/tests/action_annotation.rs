@@ -45,6 +45,7 @@ fn check_with(fixture: &str, state: impl FnOnce(&mut World), expect: Expect) {
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let offered: Vec<_> = code_actions(&request)
             .into_iter()

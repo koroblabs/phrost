@@ -32,8 +32,9 @@ phpantom (93.2 %), Mago (87.1 %), Psalm (81.5 %) and intelephense (76.7 %). Re-r
 - **Navigation:** go to definition, declaration, type definition and implementation; find
   references; document highlight; call and type hierarchy; document and workspace symbols.
 - **Editing:** completion (members, names, array keys, docblock tags) with commit characters;
-  signature help; hover with rendered docblocks; inlay hints; rename, including moving a file and
-  the namespace it declares; code actions (imports, docblock updates, quick fixes, `source.fixAll`).
+  signature help; hover with rendered docblocks, and over a finding what its check is for; inlay
+  hints; rename, including moving a file or a directory and the namespace it declares; code actions
+  (imports, `phrost: allow` markers, docblock updates, quick fixes, `source.fixAll`).
 - **Presentation:** semantic tokens, folding ranges, selection ranges, formatting (PER-CS by
   default, plus PSR-12, Laravel Pint, Tempest, hackfmt and Drupal styles).
 - **Diagnostics as you type, and project-wide in the background:** undefined classes, functions and

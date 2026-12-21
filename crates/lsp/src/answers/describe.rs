@@ -6,10 +6,48 @@ use phrost_analysis::{Describe, MemberKind, MemberRef, completions, describe_com
 use crate::{convert, markdown, server::Backend};
 
 impl Backend {
+    /// What is under the cursor, and under that what the findings there mean.
     pub(crate) async fn answer_hover(&self, params: HoverParams) -> Result<Option<Hover>> {
         self.require_ready().await?;
 
         let position = params.text_document_position_params;
+        let explained = self.explained_at(&position).await;
+        let found = self.symbol_hover(position).await?;
+        let Some((range, meanings)) = explained else {
+            return Ok(found);
+        };
+        let (mut value, range) = match found {
+            Some(Hover {
+                contents: HoverContents::Markup(MarkupContent { value, .. }),
+                range,
+            }) => (format!("{value}\n\n---\n\n"), range),
+            _ => (String::new(), Some(range)),
+        };
+        value.push_str(&meanings);
+        Ok(Some(Hover {
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value,
+            }),
+            range,
+        }))
+    }
+
+    /// The findings on the screen at a position, explained, and where the first of them is.
+    async fn explained_at(&self, position: &TextDocumentPositionParams) -> Option<(Range, String)> {
+        let path = position.text_document.uri.to_file_path()?.to_path_buf();
+        let version = self.workspace.read().await.version_at(&path)?.as_i32();
+        let found = self.published.at(&path, version, position.position);
+        let (range, _) = found.first()?;
+        let meanings = found
+            .iter()
+            .filter_map(|(_, code)| super::explained::explanation(code))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        (!meanings.is_empty()).then_some((*range, meanings))
+    }
+
+    async fn symbol_hover(&self, position: TextDocumentPositionParams) -> Result<Option<Hover>> {
         // A buffer the index holds nothing about, asked first and disjoint from what follows: a
         // path is either one of those or one with a `FileId`, never both.
         if let Some(path) = self.config_of(&position.text_document.uri).await {

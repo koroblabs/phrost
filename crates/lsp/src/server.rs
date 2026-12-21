@@ -599,6 +599,7 @@ impl LanguageServer for Backend {
             return;
         };
         self.workspace_write().await.close_document(&path);
+        self.published.closed(&path);
 
         // What the disk says now, rather than nothing. A client keeps showing the last set it was
         // sent, so a closed buffer used to be told "none" -- and with the whole project reported, a

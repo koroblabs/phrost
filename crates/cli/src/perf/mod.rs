@@ -299,6 +299,7 @@ pub(crate) fn run(
             only: &[],
             asked: workspace.asked_for(),
             other_files: None,
+            deliberate: None,
         };
         let offered = phrost_analysis::code_actions(&request);
         action_samples.record(
@@ -449,6 +450,7 @@ pub(crate) fn run(
                 only: &[],
                 asked: workspace.asked_for(),
                 other_files: None,
+                deliberate: None,
             };
             let offered = phrost_analysis::code_actions(&request);
             cursor_action_samples.record(started.elapsed(), !offered.is_empty(), &location);

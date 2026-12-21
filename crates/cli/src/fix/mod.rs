@@ -15,7 +15,8 @@ use std::{
     sync::Arc,
 };
 
-use phrost_analysis::{AskedFor, FileFixes, check_catalogue, unattended_fixes};
+use phrost_analysis::{AskedFor, Deliberate, FileFixes, check_catalogue, unattended_fixes};
+use phrost_syntax_features::allow::Allowances;
 
 use crate::{
     progress::Progress,
@@ -165,7 +166,9 @@ impl Project {
                         None => visit.asked_for(),
                     };
                     let view = visit.view.afresh();
-                    let fixes = unattended_fixes(&view, asked);
+                    let marked = Allowances::read(visit.text);
+                    let deliberate = |code: &str, at| marked.covers(code, at);
+                    let fixes = unattended_fixes(&view, asked, Some(Deliberate(&deliberate)));
                     if fixes.edits.is_empty() {
                         return None;
                     }

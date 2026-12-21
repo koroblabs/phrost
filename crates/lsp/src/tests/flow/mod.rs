@@ -9,6 +9,7 @@
 mod a_blade_template;
 mod a_configuration_buffer_is_checked;
 mod a_constructor_reached_by_new;
+mod a_finding_explained_in_a_hover;
 mod a_finding_marked_as_deliberate;
 mod a_framework_archive_is_read;
 mod a_handler_named_after_prose;

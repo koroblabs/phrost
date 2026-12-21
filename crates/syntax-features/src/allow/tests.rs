@@ -1,9 +1,9 @@
 //! The marker over real lint findings: what it allows, and what it reports about itself.
 
 use expect_test::{Expect, expect};
-use phrost_model::LineIndex;
+use phrost_model::{LineIndex, TextRange, TextSize};
 
-use super::Allowances;
+use super::{Allowances, MarkerLine};
 use crate::lint::{LintSelection, lint};
 
 /// Every finding left after the markers, then every finding about a marker, as `line:col code`.
@@ -244,4 +244,53 @@ function run(string $code): void
 fn a_file_without_the_words_holds_no_marker() {
     let allowances = Allowances::read("<?php\neval($code);\n");
     assert!(allowances.markers.is_empty());
+}
+
+/// The file with the marker written for a finding at each `^`-marked word, one at a time.
+fn marked(source: &str, word: &str) -> String {
+    let at = source.find(word).expect("the word is in the source");
+    let at = TextSize::try_from(at).expect("a short source");
+    let Some(line) = MarkerLine::over(source, "some-code", TextRange::empty(at)) else {
+        return "(no place)".to_owned();
+    };
+    let mut text = source.to_owned();
+    text.insert_str(usize::from(line.at), &line.text);
+    text
+}
+
+/// A marker is a PHP comment: written into markup it would be printed on the page.
+#[test]
+fn no_marker_is_written_into_markup() {
+    let page =
+        "<ul>\n  <?= $name ?>\n<?php foreach ($rows as $row): ?>\n  <li>\n<?php endforeach ?>\n";
+    expect![["(no place)"]].assert_eq(&marked(page, "$name"));
+    expect![["(no place)"]].assert_eq(&marked(page, "$rows"));
+}
+
+/// The arm of an `if` with no braces has no line above it that is only its own, so the marker goes
+/// above the `if`.
+#[test]
+fn a_statement_sharing_its_line_is_marked_from_the_one_around_it() {
+    // Debug-printed, because the line ends in the space the reason is typed after.
+    expect![[r#"
+        "<?php\nfunction f($a)\n{\n    // phrost: allow some-code -- \n    if ($a) return g($a);\n}\n"
+    "#]].assert_debug_eq(&marked(
+        "<?php\nfunction f($a)\n{\n    if ($a) return g($a);\n}\n",
+        "g($a)",
+    ));
+}
+
+/// What the action writes, once a reason follows it, allows the finding it was written for -- in
+/// the body, on the name and in the docblock.
+#[test]
+fn a_written_marker_covers_the_finding_it_was_written_for() {
+    let source = "<?php\nclass A\n{\n    /**\n     * Docs.\n     */\n    public function named()\n    {\n        inner();\n    }\n}\n";
+    for word in ["Docs", "named", "inner"] {
+        let text = marked(source, word).replace("-- \n", "-- why\n");
+        let at = TextSize::try_from(text.find(word).expect("still there")).expect("short");
+        assert!(
+            Allowances::read(&text).covers("some-code", TextRange::empty(at)),
+            "{word} in\n{text}"
+        );
+    }
 }

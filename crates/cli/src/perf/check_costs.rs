@@ -75,6 +75,7 @@ pub(super) fn hold(workspace: &Workspace, file: FileId, shown_as: &str, seconds:
                     only: &[],
                     asked: workspace.asked_for(),
                     other_files: None,
+                    deliberate: None,
                 };
                 std::hint::black_box(phrost_analysis::code_actions(&request));
             }

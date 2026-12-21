@@ -198,3 +198,28 @@ fn a_code_phrost_does_not_have_is_refused() {
     expect![[r#"no check called "doc-missing-throw" -- `phrost checks` lists them"#]]
         .assert_eq(&fix(fixture.root(), &["doc-missing-throw"], false).unwrap_err());
 }
+
+/// `Store` says its throw is deliberate, so it gets no tag -- and then its callers owe none.
+#[test]
+fn a_finding_marked_as_deliberate_is_not_fixed() {
+    let fixture = MaterializedFixture::parse(&CHAIN.replace(
+        "    /**\n     * Loads one.",
+        "    // phrost: allow doc-missing-throws -- the handler turns it into a 404\n    /**\n     * Loads one.",
+    ));
+    fix(fixture.root(), &["doc-missing-throws"], false).expect("the project is fixed");
+    expect![[r#"
+        Controller.php
+        /**
+        * Shows one.
+        */
+        Service.php
+        /**
+        * Finds one.
+        */
+        Store.php
+        /**
+        * Loads one.
+        */
+    "#]]
+    .assert_eq(&docblocks(fixture.root()));
+}

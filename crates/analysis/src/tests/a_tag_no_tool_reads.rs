@@ -165,6 +165,7 @@ fn the_fix_leaves_one_well_formed_docblock() {
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let action = crate::code_actions(&request)
             .into_iter()

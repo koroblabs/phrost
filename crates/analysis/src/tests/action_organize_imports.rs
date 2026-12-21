@@ -27,6 +27,7 @@ fn check(fixture: &str, expect: Expect) {
             only: &[ActionKind::OrganizeImports],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let Some(action) = code_actions(&request).into_iter().next() else {
             return "- (nothing on offer)\n".to_owned();

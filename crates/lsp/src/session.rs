@@ -23,13 +23,18 @@ use lspkit_runtime::protocol::{
 use lspkit_runtime::reported::Reported;
 use tokio::sync::{Mutex, RwLock, watch};
 
-use crate::workspace::{Workspace, composer::ComposerStamp};
+use crate::{
+    answers::explained::Published,
+    workspace::{Workspace, composer::ComposerStamp},
+};
 
 /// Everything a request and a background indexing pass both reach.
 #[derive(Debug)]
 pub(crate) struct Session {
     pub(crate) client: Client,
     pub(crate) workspace: Arc<RwLock<Workspace>>,
+    /// The findings each open buffer was last sent, which is what a hover explains.
+    pub(crate) published: Arc<Published>,
     /// Whether the client said it can be asked to watch files.
     ///
     /// There is no static capability for `workspace/didChangeWatchedFiles`; a server has to register
@@ -157,6 +162,7 @@ impl Session {
         Self {
             client,
             workspace: Arc::new(RwLock::new(workspace)),
+            published: Arc::default(),
             progress: Progress::new(),
             supports_lens_refresh: AtomicBool::new(false),
             supports_definition_links: AtomicBool::new(false),

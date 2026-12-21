@@ -9,6 +9,7 @@ mod calls;
 mod client_word;
 mod configuration;
 mod describe;
+pub(crate) mod explained;
 mod file_rename;
 mod folding;
 mod formatting;

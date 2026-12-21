@@ -16,7 +16,9 @@ use phrost_model::{FileId, LineIndex};
 use phrost_vfs::{DocumentVersion, SourceText};
 use tokio::sync::RwLock;
 
-use crate::{Workspace, convert, server::Backend, workspace::DocumentUpdate};
+use crate::{
+    Workspace, answers::explained::Published, convert, server::Backend, workspace::DocumentUpdate,
+};
 
 /// When to publish what a change produced.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,6 +92,7 @@ impl Backend {
     fn publish_when_quiet(&self, path: &Path, uri: &Uri, version: i32) {
         let client = self.client.clone();
         let workspace = Arc::clone(&self.workspace);
+        let published = Arc::clone(&self.published);
         // Shared by the three closures, so a keystroke pays for one copy of the path, not three.
         let path: Arc<Path> = Arc::from(path);
         let uri = uri.clone();
@@ -107,6 +110,7 @@ impl Backend {
             },
             move || async move {
                 let found = Self::findings(&workspace, &path).await;
+                published.sent(&path, version, &found);
                 client.publish_diagnostics(uri, found, Some(version)).await;
 
                 // And every other open buffer, because an edit to one changes what the others see:
@@ -119,7 +123,7 @@ impl Backend {
                 // On the same wait as the edit's own publish, so a burst of keystrokes costs one
                 // pass rather than one per character; and after it, so the buffer somebody is
                 // looking at is never behind the ones they are not.
-                Self::publish_others(&client, &workspace, &path, version).await;
+                Self::publish_others(&client, &workspace, &published, &path, version).await;
             },
         );
     }
@@ -137,6 +141,7 @@ impl Backend {
     async fn publish_others(
         client: &lspkit_runtime::protocol::Client,
         workspace: &Arc<RwLock<Workspace>>,
+        published: &Published,
         edited: &Path,
         version: i32,
     ) {
@@ -161,6 +166,7 @@ impl Backend {
                     continue;
                 }
             };
+            published.sent(&path, held.as_i32(), &found);
             client
                 .publish_diagnostics(uri, found, Some(held.as_i32()))
                 .await;
@@ -169,6 +175,7 @@ impl Backend {
 
     pub(crate) async fn publish_diagnostics(&self, path: &Path, uri: &Uri, version: i32) {
         let found = Self::findings(&self.workspace, path).await;
+        self.published.sent(path, version, &found);
         self.client
             .publish_diagnostics(uri.clone(), found, Some(version))
             .await;

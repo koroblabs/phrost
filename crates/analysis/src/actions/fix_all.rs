@@ -16,7 +16,8 @@ use phrost_view::IndexView;
 use crate::AskedFor;
 
 use super::{
-    ActionKind, ActionRequest, ActionSubject, CodeAction, OFFERS, Offer, SubjectSites, TextEdit,
+    ActionKind, ActionRequest, ActionSubject, CodeAction, Deliberate, OFFERS, Offer, SubjectSites,
+    TextEdit,
 };
 
 /// The fixes one file takes with nobody choosing: the edits, and what each of them repaired.
@@ -33,7 +34,13 @@ pub struct FileFixes {
 
 /// Every fix in the file `view` is about that needs nobody to choose, for the findings `asked`
 /// reports.
-pub fn unattended_fixes<'v>(view: &'v IndexView<'v>, asked: AskedFor<'v>) -> FileFixes {
+///
+/// `deliberate` says which of them the file marks as meant, and those are left alone.
+pub fn unattended_fixes<'v>(
+    view: &'v IndexView<'v>,
+    asked: AskedFor<'v>,
+    deliberate: Option<Deliberate<'v>>,
+) -> FileFixes {
     let mut fixed = FileFixes::default();
     let Some(text) = view.current_text() else {
         return fixed;
@@ -50,6 +57,7 @@ pub fn unattended_fixes<'v>(view: &'v IndexView<'v>, asked: AskedFor<'v>) -> Fil
         only: &[ActionKind::QuickFix],
         asked,
         other_files: None,
+        deliberate,
     };
     let everywhere = SubjectSites::unattended(&request);
     let mut fixes = Vec::new();
@@ -101,7 +109,8 @@ impl Offer for FixAll {
     }
 
     fn run(&self, sites: &SubjectSites<'_, '_>, out: &mut Vec<CodeAction>) {
-        let FileFixes { edits, repaired } = unattended_fixes(sites.view(), sites.asked());
+        let FileFixes { edits, repaired } =
+            unattended_fixes(sites.view(), sites.asked(), sites.deliberate());
         if edits.is_empty() {
             return;
         }

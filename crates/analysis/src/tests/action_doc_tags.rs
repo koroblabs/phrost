@@ -33,6 +33,7 @@ fn check(fixture: &str, marker: &str, style: Option<&str>, title: &str, expect: 
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let Some(action) = code_actions(&request)
             .into_iter()
@@ -483,6 +484,7 @@ fn offered(fixture: &str, marker: &str, style: Option<&str>) -> String {
             only: &[crate::ActionKind::QuickFix],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let mut out = String::new();
         for action in code_actions(&request) {

@@ -55,6 +55,7 @@ fn check(only: &[ActionKind], expect: Expect) {
             only,
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let offered = code_actions(&request);
         if offered.is_empty() {

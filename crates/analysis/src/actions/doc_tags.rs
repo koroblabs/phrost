@@ -122,6 +122,9 @@ impl AddMissingDocTag {
             else {
                 continue;
             };
+            if sites.leaves_alone(DOC_MISSING_TAGS, parameter.name_range) {
+                continue;
+            }
             missing.push((
                 parameter,
                 format!("{} ${}", param.ty.as_deref().unwrap_or("mixed"), param.name),
@@ -135,6 +138,7 @@ impl AddMissingDocTag {
         // whole docblock brought up to date.
         let mut returned: Option<(String, String)> = None;
         if writes_tags
+            && !sites.leaves_alone(DOC_MISSING_TAGS, declaration.name_range)
             && !tags.iter().any(is_return)
             && (declaration.returns_a_value || declaration.returns_from_body)
             && let Some(typed) = typed.of(view, declaration)
@@ -156,10 +160,18 @@ impl AddMissingDocTag {
             .filter(|tag| is_throws(tag))
             .filter_map(|tag| tag.ty.clone())
             .collect();
-        let thrown = match sites.writes_for(DOC_MISSING_THROWS) {
+        let mut thrown = match sites.writes_for(DOC_MISSING_THROWS) {
             true => view.undocumented_throws(declaration, &documented_throws),
             false => Vec::new(),
         };
+        // One site the author did not mark is enough to owe the tag.
+        thrown.retain(|entry| {
+            entry.sites.is_empty()
+                || !entry
+                    .sites
+                    .iter()
+                    .all(|site| sites.leaves_alone(DOC_MISSING_THROWS, *site))
+        });
 
         let total = missing.len() + usize::from(returned.is_some()) + thrown.len();
         if total == 0 {

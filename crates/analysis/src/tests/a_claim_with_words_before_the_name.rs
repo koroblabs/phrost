@@ -130,6 +130,7 @@ fn offers(
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let offered = code_actions(&request);
         match offered.iter().any(|action| action.title == title) {

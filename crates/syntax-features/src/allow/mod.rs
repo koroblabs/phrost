@@ -16,7 +16,8 @@
 //!   bargain an empty `catch` makes with `no-empty-catch-clause`.
 //! - **It covers the statement below it** and nothing else: the next statement or class member,
 //!   with only whitespace and comments between. A marker above a method covers the method's body,
-//!   which is what a reader standing at that marker sees as "below".
+//!   which is what a reader standing at that marker sees as "below" -- and the docblock between
+//!   the two, whose findings are about the same declaration.
 //! - **A marker that allows nothing is reported** (`unused-allow`), so one left behind after the
 //!   code it excused was rewritten surfaces instead of waiting for a new finding to swallow. That
 //!   includes a code the project has switched off -- a marker under a rule that no longer runs
@@ -36,7 +37,7 @@
 use mago_allocator::LocalArena;
 use mago_database::file::File;
 use mago_span::HasSpan;
-use mago_syntax::cst::{Node, Program};
+use mago_syntax::cst::{Node, Program, Statement};
 use phrost_model::{TextRange, TextSize};
 use phrost_syntax::text_range;
 use std::borrow::Cow;
@@ -64,7 +65,7 @@ struct Marker {
     /// The codes it names, each with whether a finding was allowed under it.
     codes: Vec<(String, bool)>,
     said_why: bool,
-    /// The statement below, or `None` when nothing follows the marker.
+    /// The statement below and the comments before it, or `None` when nothing follows the marker.
     covers: Option<TextRange>,
 }
 
@@ -157,7 +158,8 @@ impl Allowances {
             }
             from = comment.end();
         }
-        Self::blank(text, from, statement.start()).then_some(statement)
+        Self::blank(text, from, statement.start())
+            .then(|| TextRange::new(at.end(), statement.end()))
     }
 
     fn blank(text: &str, from: TextSize, to: TextSize) -> bool {
@@ -184,6 +186,18 @@ impl Allowances {
             }
         }
         allowed
+    }
+
+    /// Whether a marker allows a finding of `code` at `range`, without counting it as used: for a
+    /// question about a finding rather than the report of one.
+    pub fn covers(&self, code: &str, range: TextRange) -> bool {
+        self.markers.iter().any(|marker| {
+            marker.said_why
+                && marker
+                    .covers
+                    .is_some_and(|covers| covers.contains(range.start()))
+                && marker.codes.iter().any(|(named, _)| named == code)
+        })
     }
 
     /// What is wrong with the markers themselves, once every finding has been offered to
@@ -258,6 +272,104 @@ impl Allowances {
             help: Some(help.to_owned()),
             category: LintCategory::Maintainability,
         }
+    }
+}
+
+/// A marker line to write: where it goes, and the whole line with its indentation and newline.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MarkerLine {
+    pub at: TextSize,
+    pub text: String,
+}
+
+impl MarkerLine {
+    /// The line that would allow the finding of `code` at `range`, its reason left to be written.
+    ///
+    /// Above the innermost statement holding the finding, because a marker covers all of the
+    /// statement below it and a wider one would swallow findings nobody has read. `None` where no
+    /// line of its own can stand above that statement -- one in markup, or a file that does not
+    /// say.
+    pub fn over(text: &str, code: &str, range: TextRange) -> Option<Self> {
+        let arena = LocalArena::new();
+        let file = File::ephemeral(
+            Cow::Borrowed("allowances".as_bytes()),
+            Cow::Owned(text.as_bytes().to_vec()),
+        );
+        let program = mago_syntax::parser::parse_file(&arena, &file);
+
+        let docblocks = program
+            .trivia
+            .iter()
+            .filter(|trivia| trivia.kind.is_docblock())
+            .map(|trivia| text_range(trivia.span))
+            .collect::<Vec<_>>();
+        // A statement as written in the file: from its docblock, where one stands right above it.
+        let documented = |statement: TextRange| {
+            docblocks
+                .iter()
+                .rev()
+                .find(|docblock| docblock.end() <= statement.start())
+                .filter(|docblock| Allowances::blank(text, docblock.end(), statement.start()))
+                .map_or(statement, |docblock| {
+                    TextRange::new(docblock.start(), statement.end())
+                })
+        };
+        let markup = Self::markup(program);
+        let place = Allowances::statements(program)
+            .into_iter()
+            .map(documented)
+            .filter(|statement| statement.contains(range.start()))
+            .filter_map(|statement| {
+                let line = Self::line_of(text, statement.start())?;
+                let outside = |held: &TextRange| !(held.start() <= line && line < held.end());
+                markup
+                    .iter()
+                    .all(outside)
+                    .then_some((statement.len(), line, statement.start()))
+            })
+            // Innermost, by being shortest.
+            .min_by_key(|(length, ..)| *length);
+        let (_, at, first) = place?;
+        let indent = text.get(usize::from(at)..usize::from(first))?;
+        let newline = match text.contains("\r\n") {
+            true => "\r\n",
+            false => "\n",
+        };
+        Some(Self {
+            at,
+            text: format!("{indent}// {MARKER} {code} -- {newline}"),
+        })
+    }
+
+    /// Where the line `offset` stands on starts, when nothing but indentation is before it.
+    fn line_of(text: &str, offset: TextSize) -> Option<TextSize> {
+        let before = text.get(..usize::from(offset))?;
+        let start = before.rfind('\n').map_or(0, |at| at + 1);
+        before[start..]
+            .trim()
+            .is_empty()
+            .then(|| TextSize::try_from(start).expect("an offset before one that fits also fits"))
+    }
+
+    /// Everything a PHP comment cannot be written in: text outside the tags, and the tags.
+    fn markup(program: &Program<'_>) -> Vec<TextRange> {
+        let mut found = Vec::new();
+        let mut pending = vec![Node::Program(program)];
+        while let Some(node) = pending.pop() {
+            if matches!(
+                node,
+                Node::Statement(
+                    Statement::Inline(_)
+                        | Statement::OpeningTag(_)
+                        | Statement::ClosingTag(_)
+                        | Statement::EchoTag(_)
+                )
+            ) {
+                found.push(text_range(node.span()));
+            }
+            node.visit_children(|child| pending.push(child));
+        }
+        found
     }
 }
 

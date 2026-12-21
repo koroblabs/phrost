@@ -26,6 +26,7 @@ fn check(fixture: &str, marker: &str, title: &str, expect: Expect) {
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let Some(action) = code_actions(&request)
             .into_iter()
@@ -62,6 +63,7 @@ fn titles(fixture: &str, marker: &str, expect: Expect) {
             only: &[],
             asked: Default::default(),
             other_files: None,
+            deliberate: None,
         };
         let offered = code_actions(&request);
         if offered.is_empty() {

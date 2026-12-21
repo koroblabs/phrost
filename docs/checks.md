@@ -20,8 +20,8 @@ One finding the project means to keep is marked where it is, with the code and t
 print eval($code);
 ```
 
-The marker covers the statement or class member directly below it, names each code it allows
-(there is no `all`), and works for every code in this file. Two codes report on the markers
+The marker covers the statement or class member directly below it, with its docblock, names each
+code it allows (there is no `all`), and works for every code in this file. Two codes report on the markers
 themselves: `allow-without-reason`, for a marker with nothing after `--`, which allows nothing; and
 `unused-allow`, for a code that allowed nothing in its statement -- the finding it excused is gone,
 or the code is misspelt or switched off. Both can be named in `off`.
