@@ -361,7 +361,7 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | Code | By default | What it reports |
 | --- | --- | --- |
 | `constant-condition` | with its category | Detects `if` statements where the condition is a constant that always evaluates to `true` or `false`. |
-| `inline-variable-return` | with its category | Detects unnecessary variable assignments immediately before returning the variable. |
+| `inline-variable-return` | with its category | Detects unnecessary variable assignments immediately before returning the variable.<br>*phrost leaves out:* An assignment whose docblock types the variable (`/** @var list<Row> $rows */`): a `return` takes no `@var`, so inlining it loses the type. |
 | `no-closing-tag` | with its category | Detects redundant closing tags ( `?>` ) at the end of a file. |
 | `no-duplicate-match-arm` | with its category | Detects `match` arms that produce the same result as an earlier arm. |
 | `no-empty-comment` | with its category | Detects empty comments in the codebase. Empty comments are not useful and should be removed to keep the codebase clean and maintainable. |

@@ -26,6 +26,7 @@ use std::borrow::Cow;
 
 use phrost_syntax::text_range;
 
+mod annotated_return;
 pub mod catalogue;
 mod deprecation_notice;
 mod descent;
@@ -755,6 +756,11 @@ pub fn lint(
             {
                 return None;
             }
+            if code == "inline-variable-return"
+                && annotated_return::AnnotatedReturn::is_at(program, text, span)
+            {
+                return None;
+            }
             if code == "sensitive-parameter"
                 && object_parameter::ObjectParameter::is_at(program, span)
             {
@@ -833,6 +839,10 @@ mod no_literal_password_in_tests_tests;
 #[cfg(test)]
 #[path = "lint/misread_store_tests.rs"]
 mod misread_store_tests;
+
+#[cfg(test)]
+#[path = "lint/inline_variable_return.rs"]
+mod inline_variable_return_tests;
 
 #[cfg(test)]
 #[path = "lint/sensitive_parameter.rs"]

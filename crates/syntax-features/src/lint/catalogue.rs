@@ -82,6 +82,11 @@ const NARROWED: &[(&str, &str)] = &[
         "A `catch` whose block holds a comment saying why it is empty.",
     ),
     (
+        "inline-variable-return",
+        "An assignment whose docblock types the variable (`/** @var list<Row> $rows */`): a \
+         `return` takes no `@var`, so inlining it loses the type.",
+    ),
+    (
         "sensitive-parameter",
         "A parameter whose type admits only objects, such as `Token $token` or `?TokenInterface \
          $token`: a stack trace prints an object as its class name.",
