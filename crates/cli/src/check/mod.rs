@@ -109,6 +109,12 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
             .collect::<Result<Vec<_>, _>>()?,
     };
 
+    // Whether the syntax rules run at all: when a category is asked for, or a rule is named. A
+    // project that names `no-literal-password` under `on` with no category beside it is asking for
+    // that one rule, and the editor reports it -- the checker once went by the categories alone and
+    // was silent there.
+    let lints = !categories.is_empty() || !sweep.workspace().named_lint_rules().1.is_empty();
+
     // Gather, then judge -- the same two passes the server makes, and for the same reason: the
     // exact reachability rule is about a resolved member of a named class, and it can only answer
     // once every file has had its say. Without this the checker answered the coarse rule forever
@@ -143,7 +149,7 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
             // they overlap what the index already says.
             // Not over a template, whose text is markup: what is PHP in it is read through the
             // view, which is where the checks below look.
-            if !categories.is_empty() && !visit.view.is_template() {
+            if lints && !visit.view.is_template() {
                 for issue in visit.lint(&categories) {
                     found
                         .rules
