@@ -246,7 +246,13 @@ impl IndexView<'_> {
         doc: TypeRefId,
         native: TypeRefId,
     ) -> bool {
-        self.null_fits_written(at, hir, native) == Fit::Accepted
+        // `mixed` takes `null`, and is still not a hint that *says* null: it is what an author
+        // writes when PHP has no syntax for the type, or what an interface they implement wrote --
+        // PSR-3's `log(mixed $level, ...)` documented `@param LogLevel|int $level` narrows on
+        // purpose. Lowering keeps the null out of the docblock for the same reason
+        // (`keeping_the_null`); this is the second reader of that rule and has to agree.
+        !matches!(hir.type_ref(native), TypeRefData::Builtin(BuiltinTy::Mixed))
+            && self.null_fits_written(at, hir, native) == Fit::Accepted
             && self.written_refuses_null(at, hir, doc)
             // Not `Accepted`: an element type against a bare `array` is often undecidable, and
             // what is reported -- the missing null -- is certain either way.

@@ -60,3 +60,30 @@ fn a_docblock_leaving_out_the_null_is_reported_when_asked_for() {
         "#]],
     );
 }
+
+/// `mixed` is what an interface writes when PHP has no syntax for the type -- PSR-3's
+/// `log(mixed $level, ...)` -- and the docblock of an implementation narrowing it says which values
+/// it takes, not that it forgot one. The `?string` beside it is the control: still reported.
+#[test]
+fn a_docblock_narrowing_mixed_leaves_out_no_null() {
+    check_asked_for(
+        r#"
+//- /src/app.php
+<?php
+enum Level: int { case Info = 1; }
+
+final class Log
+{
+    /**
+     * @param Level|int $level
+     * @param string $message
+     */
+    public function log(mixed $level, ?string $message): void {}
+}
+"#,
+        &["doc-param-omits-null"],
+        expect![[r#"
+            10:47-10:55 warning [doc-param-omits-null] @param string $message leaves out the null the native ?string takes
+        "#]],
+    );
+}
