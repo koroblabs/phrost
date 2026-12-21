@@ -94,6 +94,7 @@ mod literal_values;
 mod locals;
 mod location;
 mod merged_records;
+pub mod missing_constant;
 pub mod missing_method;
 pub mod missing_property;
 mod named_arguments;

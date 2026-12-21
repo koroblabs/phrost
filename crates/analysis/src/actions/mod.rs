@@ -21,6 +21,7 @@ mod prose;
 mod subject;
 
 mod accessors;
+mod add_constant;
 mod add_method;
 mod add_property;
 mod annotation;
@@ -284,6 +285,7 @@ const OFFERS: &[&dyn Offer] = &[
     &add_method::AddMissingMethod,
     &add_property::AddMissingProperty,
     &missing_arms::AddMissingArms,
+    &add_constant::AddMissingConstant,
     // Last, so the menu reads specific fixes first and the whole file after them.
     &fix_all::FixAll,
 ];

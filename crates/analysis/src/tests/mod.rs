@@ -234,6 +234,7 @@ mod action_switch;
 mod action_unused_import;
 mod actions;
 mod actions_across_files;
+mod adding_a_missing_constant;
 mod adding_a_missing_method;
 mod adding_a_missing_property;
 mod adding_the_missing_match_arms;

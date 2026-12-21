@@ -386,7 +386,7 @@ impl ClassSkeleton {
         self.is_abstract
     }
 
-    pub(crate) fn enum_backing(&self) -> Option<phrost_ty::TypeId> {
+    pub fn enum_backing(&self) -> Option<phrost_ty::TypeId> {
         self.enum_backing
     }
 
