@@ -248,6 +248,26 @@ pub struct BuiltKey {
     pub filed_under: Box<str>,
 }
 
+/// Where a framework keeps the tests of one of its packages.
+///
+/// Drupal's `Drupal\node\` in `node/src` has its unit tests in `node/tests/src/Unit`, under
+/// `Drupal\Tests\node\Unit\`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TestLayout {
+    /// The namespace prefix in front of a package's own segment.
+    pub under: Box<str>,
+    /// The segment written between that prefix and the package for its tests.
+    pub infix: Box<str>,
+    /// The kind of test: a segment of the namespace and a directory under [`Self::tests_dir`].
+    pub suite: Box<str>,
+    /// The directory a package's code is in.
+    pub source_dir: Box<str>,
+    /// The directory its tests are in, beside [`Self::source_dir`].
+    pub tests_dir: Box<str>,
+    /// The class such a test extends.
+    pub base: Box<str>,
+}
+
 /// A call on a test double whose string argument names a method of what the double stands in for.
 ///
 /// PHPUnit configures a mock's subject by name -- `$repo->method('find')`, or

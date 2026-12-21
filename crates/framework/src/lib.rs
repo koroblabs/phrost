@@ -37,7 +37,7 @@ pub use self::{
         MethodsTaggedFrom, MixinReturnedBy, NamedAfterCaller, NamedTemplateArgument, NonNullReturn,
         NullFact, OpenedByCall, PharSource, PlaceEntry, PrefixedMethod, PropertyTable, RenderArray,
         RenderedTemplate, RenderingClass, SharedTemplateData, StandInMethod, StatedKey,
-        StatedProperties, StatedType, TabledAccess, TemplateDialect, TemplateProblems, TwigLoader,
-        UnlistedKey, UserFacingDocblock, WrittenSchema, YamlReference, YamlTarget,
+        StatedProperties, StatedType, TabledAccess, TemplateDialect, TemplateProblems, TestLayout,
+        TwigLoader, UnlistedKey, UserFacingDocblock, WrittenSchema, YamlReference, YamlTarget,
     },
 };

@@ -29,6 +29,16 @@ impl Style {
             false => "    ",
         }
     }
+
+    /// An empty method body with one statement, at one level in.
+    pub(super) fn method(self, header: &str, statement: &str) -> String {
+        let step = self.step();
+        let opens = match self.drupal {
+            true => " {".to_owned(),
+            false => format!("\n{step}{{"),
+        };
+        format!("{step}{header}{opens}\n{step}{step}{statement}\n{step}}}")
+    }
 }
 
 /// One class-like in a file of its own.
@@ -36,7 +46,7 @@ pub(super) struct PhpFile<'a> {
     pub(super) strict_types: bool,
     pub(super) namespace: Option<&'a str>,
     pub(super) imports: &'a [String],
-    /// `interface Foo`.
+    /// `interface Foo`, `final class FooTest extends TestCase`.
     pub(super) header: String,
     /// Each member with its own indentation and no newline after it.
     pub(super) members: &'a [String],

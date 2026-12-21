@@ -131,6 +131,8 @@ pub struct ProjectSkeleton {
     /// `runs_and_catches`. Apart from the list above because the two say different things: one is
     /// about a class being built and this is about its exceptions having no caller to be told to.
     run_supertypes: Vec<Box<str>>,
+    /// Where a framework keeps the tests of one of its packages. Contributed, never cached.
+    test_layouts: Vec<TestLayout>,
     /// Methods a framework calls on a new instance before anything else -- `(class, method)`, see
     /// `initializing_methods`.
     initializing_methods: Vec<(Box<str>, Box<str>)>,
@@ -401,6 +403,7 @@ impl Default for ProjectSkeleton {
             discovered_namespaces: Vec::new(),
             discovered_supertypes: Vec::new(),
             run_supertypes: Vec::new(),
+            test_layouts: Vec::new(),
             initializing_methods: Vec::new(),
             dynamic_supertypes: Vec::new(),
             own_method_prefixes: Vec::new(),
@@ -535,6 +538,7 @@ impl ProjectSkeleton {
             discovered_namespaces: Vec::new(),
             discovered_supertypes: Vec::new(),
             run_supertypes: Vec::new(),
+            test_layouts: Vec::new(),
             initializing_methods: Vec::new(),
             dynamic_supertypes: Vec::new(),
             own_method_prefixes: Vec::new(),
@@ -799,6 +803,7 @@ impl ProjectSkeleton {
             discovered_namespaces: _,
             discovered_supertypes: _,
             run_supertypes: _,
+            test_layouts: _,
             initializing_methods: _,
             dynamic_supertypes: _,
             own_method_prefixes: _,
@@ -1132,10 +1137,24 @@ impl ProjectSkeleton {
     /// Drops what the providers contributed, for a re-read of the project's configuration.
     pub fn forget_run_supertypes(&mut self) {
         self.run_supertypes.clear();
+        self.test_layouts.clear();
         self.initializing_methods.clear();
         self.dynamic_supertypes.clear();
         self.stand_in_methods.clear();
         self.built_keys.clear();
+    }
+
+    pub fn add_test_layouts(&mut self, layouts: impl IntoIterator<Item = TestLayout>) {
+        self.test_layouts.extend(layouts);
+    }
+
+    pub fn test_layouts(&self) -> &[TestLayout] {
+        &self.test_layouts
+    }
+
+    /// The autoload rules: a namespace prefix and the directory standing for it.
+    pub fn namespace_rules(&self) -> &[(Box<str>, std::path::PathBuf)] {
+        &self.namespace_rules
     }
 
     /// Whether an indexed file stands at `path`.

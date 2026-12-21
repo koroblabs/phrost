@@ -81,7 +81,7 @@ pub use self::{
     },
     skeleton::{
         BuiltKey, ClassSkeleton, FileSkeleton, ProjectSkeleton, PropertyShape, SkeletonMemory,
-        StandInMethod, TemplateDialect, TemplateRow, TemplateToPhp,
+        StandInMethod, TemplateDialect, TemplateRow, TemplateToPhp, TestLayout,
     },
     state::IndexState,
     stated::{

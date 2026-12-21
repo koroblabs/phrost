@@ -288,6 +288,18 @@ impl World {
             });
     }
 
+    /// Where a framework keeps a package's tests.
+    pub fn set_test_layout(&mut self, under: &str, base: &str) {
+        self.skeleton.add_test_layouts([phrost_index::TestLayout {
+            under: under.into(),
+            infix: "Tests".into(),
+            suite: "Unit".into(),
+            source_dir: "src".into(),
+            tests_dir: "tests/src".into(),
+            base: base.into(),
+        }]);
+    }
+
     /// The oldest PHP the project runs on, as composer's `require.php` would say.
     pub fn set_php_floor(&mut self, floor: phrost_model::PhpVersion) {
         self.skeleton.set_php_floor(Some(floor));

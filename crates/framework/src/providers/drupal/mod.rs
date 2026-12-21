@@ -214,6 +214,17 @@ impl FrameworkProvider for Drupal {
         hooks::DISPATCHED_NAMES
     }
 
+    fn test_layouts(&self) -> &'static [crate::rule::TestLayout] {
+        &[crate::rule::TestLayout {
+            under: "Drupal\\",
+            infix: "Tests",
+            suite: "Unit",
+            source_dir: "src",
+            tests_dir: "tests/src",
+            base: "Drupal\\Tests\\UnitTestCase",
+        }]
+    }
+
     /// Two-space indent, single quotes, no trailing close tag. Drupal's own standard, which the
     /// formatter ships as a preset -- so this is one name rather than thirty settings.
     fn format_style(&self) -> Option<&'static str> {

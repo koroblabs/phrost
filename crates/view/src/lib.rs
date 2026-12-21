@@ -51,6 +51,7 @@ mod completion;
 mod configuration;
 mod constant_references;
 mod container_reach;
+pub mod create_test;
 mod cursor;
 mod declared_input_uses;
 mod declared_inputs;

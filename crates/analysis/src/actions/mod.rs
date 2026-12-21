@@ -27,6 +27,7 @@ mod annotation;
 mod arrow_function;
 mod constant;
 mod constructor;
+mod create_test;
 mod defaulted;
 mod doc_tags;
 mod extract;
@@ -251,6 +252,7 @@ const OFFERS: &[&dyn Offer] = &[
     &extract::ExtractVariable,
     &extract_method::ExtractMethod,
     &extract_interface::ExtractInterface,
+    &create_test::CreateTest,
     &implement::ImplementRequired,
     &import::ImportClass,
     &inline::InlineVariable,

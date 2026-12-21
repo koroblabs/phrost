@@ -1782,3 +1782,21 @@ pub struct ContainerReach {
     /// What to hand the class instead, for the message: "the service it asks for".
     pub instead: &'static str,
 }
+
+/// Where a framework keeps the tests of one of its packages, when composer's rules cannot say: a
+/// package with no tests yet has no rule for them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TestLayout {
+    /// The namespace prefix in front of a package's own segment, with its trailing separator.
+    pub under: &'static str,
+    /// The segment written between that prefix and the package for its tests.
+    pub infix: &'static str,
+    /// The kind of test: a segment of the namespace and a directory under [`Self::tests_dir`].
+    pub suite: &'static str,
+    /// The directory a package's code is in.
+    pub source_dir: &'static str,
+    /// The directory its tests are in, beside [`Self::source_dir`].
+    pub tests_dir: &'static str,
+    /// The class such a test extends.
+    pub base: &'static str,
+}

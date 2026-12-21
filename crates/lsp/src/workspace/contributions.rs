@@ -108,6 +108,17 @@ impl Workspace {
             .map(|name| (*name).into())
             .collect();
         self.skeleton.add_run_supertypes(run);
+        self.skeleton
+            .add_test_layouts(provider.test_layouts().iter().map(|layout| {
+                phrost_index::TestLayout {
+                    under: layout.under.into(),
+                    infix: layout.infix.into(),
+                    suite: layout.suite.into(),
+                    source_dir: layout.source_dir.into(),
+                    tests_dir: layout.tests_dir.into(),
+                    base: layout.base.into(),
+                }
+            }));
         // And a method it calls before any other, which constructs what it writes.
         self.skeleton.add_initializing_methods(
             provider

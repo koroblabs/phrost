@@ -449,6 +449,12 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Where the tests of one of this framework's packages go, and what they extend. See
+    /// [`TestLayout`](crate::rule::TestLayout).
+    fn test_layouts(&self) -> &'static [crate::rule::TestLayout] {
+        &[]
+    }
+
     /// Supertypes whose subclasses answer names no declaration holds.
     ///
     /// A third thing a provider can say with a base class, and the third list on one hierarchy
