@@ -199,7 +199,7 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | `no-error-control-operator` | on | Detects the use of the error control operator `@`.<br>*phrost leaves out:* `@trigger_error(..., E_USER_DEPRECATED)`, the way a library is asked to raise a deprecation. |
 | `no-eval` | on | Detects unsafe uses of the `eval` construct. The `eval` construct executes arbitrary code, which can be a major security risk if not used carefully. |
 | `no-ffi` | on | Detects unsafe use of the PHP FFI (Foreign Function Interface) extension. |
-| `no-global` | on | Detects the use of the `global` keyword and the `$GLOBALS` variable. |
+| `no-global` | on | Detects the use of the `global` keyword and the `$GLOBALS` variable.<br>*phrost leaves out:* A global the framework sets on every request and reads the same way, such as Drupal's `$base_url`, read with `global` or `$GLOBALS['base_url']`. |
 | `no-request-all` | on, in Laravel projects | Detects the use of `$request->all()` or `Request::all()` in Laravel applications. |
 | `no-request-variable` | on | Detects the use of the `$_REQUEST` variable, which is considered unsafe. |
 | `no-service-state-mutation` | off; name in `on`, in Symfony projects | Detects mutations to `$this->property` inside service methods. |

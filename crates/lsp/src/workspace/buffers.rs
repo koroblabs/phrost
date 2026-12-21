@@ -366,6 +366,7 @@ impl Workspace {
         self.skeleton.adopt(ProjectSkeleton::new());
         self.autoload = AutoloadMap::default();
         self.frameworks.clear();
+        self.framework_globals.clear();
         self.configured_frameworks.clear();
         self.contributed_extensions.clear();
         self.contributed_config_extensions.clear();

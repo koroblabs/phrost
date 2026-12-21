@@ -91,6 +91,11 @@ const NARROWED: &[(&str, &str)] = &[
         "A parameter whose type admits only objects, such as `Token $token` or `?TokenInterface \
          $token`: a stack trace prints an object as its class name.",
     ),
+    (
+        "no-global",
+        "A global the framework sets on every request and reads the same way, such as Drupal's \
+         `$base_url`, read with `global` or `$GLOBALS['base_url']`.",
+    ),
 ];
 
 /// Every rule mago has, sorted by category and then by code.

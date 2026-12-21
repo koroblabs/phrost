@@ -31,6 +31,7 @@ pub mod catalogue;
 mod deprecation_notice;
 mod descent;
 mod explained_catch;
+mod framework_global;
 mod message_catalog;
 mod misread_store;
 mod object_parameter;
@@ -201,6 +202,9 @@ pub struct LintSelection<'a> {
     pub off: &'a [String],
     /// Always reported, whatever the category says.
     pub on: &'a [String],
+    /// Globals a framework in force sets on every request, without the `$`, which `no-global`
+    /// does not report reading -- see `framework_global`.
+    pub framework_globals: &'a [&'a str],
 }
 
 /// Rules whose category says fact and whose content says preference.
@@ -775,6 +779,15 @@ pub fn lint(
             {
                 return None;
             }
+            if code == "no-global"
+                && framework_global::FrameworkGlobal::is_at(
+                    program,
+                    span,
+                    selection.framework_globals,
+                )
+            {
+                return None;
+            }
             Some(LintIssue {
                 range: text_range(span),
                 code: code.to_owned(),
@@ -856,6 +869,10 @@ mod inline_variable_return_tests;
 #[cfg(test)]
 #[path = "lint/sensitive_parameter.rs"]
 mod sensitive_parameter_tests;
+
+#[cfg(test)]
+#[path = "lint/no_global.rs"]
+mod no_global_tests;
 
 #[cfg(test)]
 #[path = "lint/mago_vocabulary.rs"]
@@ -1025,6 +1042,7 @@ final class Service
                     categories: &[LintCategory::Clarity],
                     off: &[],
                     on: &[],
+                    framework_globals: &[],
                 }
             )
             .is_empty(),
@@ -1038,6 +1056,7 @@ final class Service
                     categories: &[LintCategory::Clarity],
                     off: &[],
                     on: &on,
+                    framework_globals: &[],
                 }
             )
             .contains(&"missing-docs".to_owned()),
@@ -1060,6 +1079,7 @@ final class Service
                     categories: &[LintCategory::Safety],
                     off: &off,
                     on: &[],
+                    framework_globals: &[],
                 }
             )
             .is_empty(),
@@ -1075,6 +1095,7 @@ final class Service
                     categories: &[],
                     off: &[],
                     on: &on,
+                    framework_globals: &[],
                 }
             ),
             ["no-eval"],
@@ -1091,6 +1112,7 @@ final class Service
                     categories: &[LintCategory::Safety],
                     off: &off,
                     on: &on,
+                    framework_globals: &[],
                 }
             )
             .is_empty()

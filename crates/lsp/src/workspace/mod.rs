@@ -70,6 +70,8 @@ pub struct Workspace {
     is_an_application: bool,
     /// Ids of the frameworks detected in this project, for logging.
     frameworks: Vec<&'static str>,
+    /// Globals the frameworks in force set on every request, which `no-global` does not report.
+    framework_globals: Vec<&'static str>,
     /// The house style to reprint a file in, when a framework named one.
     ///
     /// Held rather than asked for per request, because it is decided once by which frameworks the

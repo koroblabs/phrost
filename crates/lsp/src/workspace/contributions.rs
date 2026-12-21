@@ -37,6 +37,7 @@ impl Workspace {
         excluded: &mut Vec<PathBuf>,
     ) {
         self.frameworks.push(provider.id());
+        self.framework_globals.extend(provider.request_globals());
         // One reading of the project for every question below that is answered from its files.
         let project = provider.project(root);
         for rule in project.autoload_rules() {

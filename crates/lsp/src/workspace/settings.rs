@@ -68,7 +68,13 @@ impl Workspace {
             categories: &self.lint.categories,
             off: &self.lint.off,
             on: &self.lint.on,
+            framework_globals: &self.framework_globals,
         }
+    }
+
+    /// Globals the frameworks in force set on every request, for a lint run outside the editor.
+    pub fn framework_globals(&self) -> &[&'static str] {
+        &self.framework_globals
     }
 
     /// The checks a project asked for beyond the ones that always run.

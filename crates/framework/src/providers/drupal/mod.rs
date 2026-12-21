@@ -340,6 +340,20 @@ impl FrameworkProvider for Drupal {
     fn std_class_items(&self) -> &'static [crate::rule::StdClassItem] {
         services::STD_CLASS_ITEMS
     }
+
+    /// What `DrupalKernel::initializeRequestGlobals()` sets on every request, and what core reads
+    /// with `global $base_url;` in 31 files -- the syslog logger filling a record's host,
+    /// `MailFormatHelper::htmlToText` turning a relative link absolute. A service replacing one of
+    /// those reads the same global, and a test of one sets it first, as core's own tests do.
+    fn request_globals(&self) -> &'static [&'static str] {
+        &[
+            "base_url",
+            "base_path",
+            "base_root",
+            "base_secure_url",
+            "base_insecure_url",
+        ]
+    }
 }
 
 /// One Drupal site, read once.

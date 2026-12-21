@@ -75,6 +75,8 @@ pub(crate) struct Visit<'v, 'a> {
     pub(crate) php_floor: Option<phrost_model::PhpVersion>,
     /// Which rules the project switched off or on by name, whatever the categories are.
     pub(crate) named: (&'v [String], &'v [String]),
+    /// Globals the frameworks set on every request, which `no-global` leaves alone.
+    pub(crate) framework_globals: &'v [&'static str],
 }
 
 impl Sweep {
@@ -252,6 +254,7 @@ impl Sweep {
                     frameworks: self.workspace.frameworks(),
                     php_floor: self.workspace.php_floor(),
                     named: self.workspace.named_lint_rules(),
+                    framework_globals: self.workspace.framework_globals(),
                 });
             }
 
@@ -352,6 +355,7 @@ impl Sweep {
                                         frameworks: workspace.frameworks(),
                                         php_floor: workspace.php_floor(),
                                         named: workspace.named_lint_rules(),
+                                        framework_globals: workspace.framework_globals(),
                                     })
                                 },
                             );
@@ -432,6 +436,7 @@ impl Visit<'_, '_> {
                 categories,
                 off: self.named.0,
                 on: self.named.1,
+                framework_globals: self.framework_globals,
             },
         )
     }

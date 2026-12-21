@@ -507,6 +507,13 @@ pub trait FrameworkProvider: Sync {
         &[]
     }
 
+    /// Globals the framework itself sets on every request and reads with `global` or `$GLOBALS`,
+    /// without the `$`. A project reading one reads it the way the framework does, which is the one
+    /// way there is: `no-global` stays quiet about these names and keeps reporting every other.
+    fn request_globals(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Calls whose string argument names a key a sibling method writes into an array it builds.
     ///
     /// See [`crate::rule::BuiltKey`].
