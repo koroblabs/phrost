@@ -24,8 +24,6 @@ pub struct UnhandledCases {
     pub whole: TextRange,
     /// Each arm, in source order.
     pub arms: Vec<TextRange>,
-    /// The `match`es and closures written inside the arms.
-    pub nested: Vec<TextRange>,
     /// The first arm condition that names [`Self::enumeration`], whose spelling of it a new arm
     /// repeats. `None` when no arm names the enum.
     pub spelled: Option<TextRange>,
@@ -43,6 +41,24 @@ impl IndexView<'_> {
             .into_iter()
             .filter_map(|site| self.unhandled(hir, &site))
             .collect()
+    }
+
+    /// The same for the one `match` `at` is in, and not through a `match` or a closure written
+    /// inside one of its arms: only that one's subject is resolved.
+    pub fn unhandled_cases_at(&self, at: TextRange) -> Option<UnhandledCases> {
+        let hir = self.current()?.hir();
+        let site = phrost_body::match_sites(hir)
+            .into_iter()
+            .filter(|site| site.whole.contains_range(at))
+            .min_by_key(|site| site.whole.len())?;
+        let through_another = site
+            .nested
+            .iter()
+            .any(|inner| inner.contains_inclusive(at.start()));
+        match through_another {
+            true => None,
+            false => self.unhandled(hir, &site),
+        }
     }
 
     fn unhandled(
@@ -98,7 +114,6 @@ impl IndexView<'_> {
             range: site.range,
             whole: site.whole,
             arms: site.arms.iter().map(|arm| arm.range).collect(),
-            nested: site.nested.clone(),
             spelled,
             enumeration: header.fqn,
             missing,

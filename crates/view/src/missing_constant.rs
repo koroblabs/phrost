@@ -37,7 +37,8 @@ pub struct MissingConstant {
 /// Which of the two is missing.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum MissingDeclaration {
-    /// Private when the access is the class's own, public otherwise.
+    /// Private when the access is the class's own, protected when a subclass answers it, public
+    /// otherwise.
     Constant { visibility: Visibility },
     Case {
         /// `None` for a pure enum.
@@ -103,9 +104,16 @@ impl IndexView<'_> {
             let own = self
                 .enclosing_class(access.range.start())
                 .is_some_and(|own| own.as_str().eq_ignore_ascii_case(class.as_str()));
-            let visibility = match own {
-                true => Visibility::Private,
-                false => Visibility::Public,
+            // `static::X` is looked up on the class that was called, and a private constant of this
+            // one is an error there: `Undefined constant B::X`.
+            let late = !declared.is_final()
+                && self
+                    .text_in(access.receiver_range)
+                    .is_some_and(|written| written.eq_ignore_ascii_case("static"));
+            let visibility = match (own, late) {
+                (true, true) => Visibility::Protected,
+                (true, false) => Visibility::Private,
+                (false, _) => Visibility::Public,
             };
             (
                 MissingDeclaration::Constant { visibility },

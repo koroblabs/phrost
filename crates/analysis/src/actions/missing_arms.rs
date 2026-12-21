@@ -28,22 +28,7 @@ impl Offer for AddMissingArms {
     }
 
     fn run(&self, sites: &SubjectSites<'_, '_>, out: &mut Vec<CodeAction>) {
-        let view = sites.view();
-        let at = sites.at();
-        // The innermost reported `match` the range is in, and not through a `match` or a closure
-        // written inside one of its arms.
-        let Some(found) = view
-            .unhandled_cases()
-            .into_iter()
-            .filter(|found| found.whole.start() <= at.start() && at.end() <= found.whole.end())
-            .min_by_key(|found| found.whole.len())
-            .filter(|found| {
-                !found
-                    .nested
-                    .iter()
-                    .any(|inner| inner.contains_inclusive(at.start()))
-            })
-        else {
+        let Some(found) = sites.view().unhandled_cases_at(sites.at()) else {
             return;
         };
         let Some(edits) = Self::written(sites, &found) else {

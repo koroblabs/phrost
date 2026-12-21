@@ -325,3 +325,31 @@ function unit(): string
         "#]],
     );
 }
+
+/// A private one would be missing for every subclass, whose own constant `static::` reads.
+#[test]
+fn a_constant_the_called_class_answers_is_protected() {
+    check(
+        r#"
+//- /src/Parcel.php
+<?php
+namespace App;
+
+class Parcel
+{
+    public function weigh(): string
+    {
+        return static::UN@here@IT;
+    }
+}
+"#,
+        expect![[r#"
+            - Add constant UNIT to Parcel
+                in src/Parcel.php:
+                | {
+                | ····protected const UNIT = '';
+                |
+                | ····public function weigh(): string
+        "#]],
+    );
+}

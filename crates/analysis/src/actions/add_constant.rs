@@ -14,7 +14,7 @@ use phrost_model::{TextRange, TextSize, Visibility};
 use phrost_view::missing_constant::{CaseBacking, MissingConstant, MissingDeclaration};
 
 use super::{
-    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, SubjectSites, TextEdit,
+    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, OtherFile, SubjectSites, TextEdit,
     add_method::AddMissingMethod,
 };
 use crate::diagnostics::member::UNDEFINED_CONSTANT;
@@ -70,7 +70,7 @@ impl Offer for AddMissingConstant {
                 elsewhere: match here {
                     true => Vec::new(),
                     false => vec![FileEdits {
-                        file: missing.file,
+                        file: OtherFile::Indexed(missing.file),
                         edits: vec![edit],
                     }],
                 },
