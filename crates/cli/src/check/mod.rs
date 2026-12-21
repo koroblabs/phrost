@@ -75,11 +75,14 @@ pub(crate) fn run(options: Options<'_>) -> Result<(), String> {
     })?;
     progress.clear();
     println!(
-        "indexed             {} files, {} start",
+        "indexed             {} files, {}",
         sweep.indexed(),
-        match start {
-            Start::Cold => "cold",
-            Start::Warm => "warm",
+        match (start, sweep.reused().total()) {
+            (Start::Cold, _) => "cold start".to_owned(),
+            // A stored index this build cannot read takes as long as none, and only this says so.
+            (Start::Warm, 0) =>
+                "nothing stored by this build yet: the next --warm reuses this run".to_owned(),
+            (Start::Warm, reused) => format!("warm start, {reused} reused"),
         }
     );
 

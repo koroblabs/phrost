@@ -146,6 +146,12 @@ impl Sweep {
         workspace.install_template_words(&found.templates);
         workspace.mark_ready();
         let indexing = index_started.elapsed();
+        // Written as the server writes it, before anything is opened. Without this a warm run was a
+        // cold one for good wherever no server of this very build had been: every rebuild refuses
+        // what the last one stored. A cold run stays out of it, being the one that is measured.
+        if start == Start::Warm && reused.total() < workspace.indexed_file_count() {
+            workspace.store_cache();
+        }
         // As the server does after its bootstrap, so a memory figure read after this describes the
         // server and not the allocator's cache of what bootstrap freed.
         let released = lspkit_heap::release_freed();

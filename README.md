@@ -192,7 +192,7 @@ The same settings can come from the client's `initializationOptions`.
 
 ```sh
 phrost serve                                 # the language server, over stdio
-phrost check <project> [--ratchet]           # every diagnostic over a project, as CI would
+phrost check <project> [--ratchet] [--warm]  # every diagnostic over a project, as CI would
 phrost fix <project> [--only <codes>]        # every fix that needs no choosing, over a project
 phrost index <project> [--warm] [--memory]   # what gets indexed, and what it costs
 phrost coverage <project>                    # how much of the project's code resolves
@@ -204,6 +204,9 @@ In a terminal `phrost check` lists the findings by file, and each place is a lin
 editor there: Zed, VS Code or PhpStorm, by the terminal it runs in or the settings directory the
 project keeps, or whatever `PHROST_EDITOR_URL` says (`zed://file%file%:%line%:%column%`). Piped, it
 prints one finding a line.
+
+`--warm` reuses the index the last `--warm` run or the editor stored and reads only the files that
+changed since. The first run after phrost itself is updated indexes everything and stores it.
 
 `phrost fix` does to a whole project what `source.fixAll` does to one file on save: missing docblock
 tags and `@throws`, misspelt tags, imports with one candidate. It repeats until nothing changes,

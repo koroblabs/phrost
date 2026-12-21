@@ -51,9 +51,8 @@ enum Command {
         memory: bool,
         /// Index from what a previous run stored, the way a restarted server does.
         ///
-        /// Off by default, because a cold start is the figure this command exists to report. Only a
-        /// server writes a stored index, so a warm run on a project no server has opened reuses
-        /// nothing and is a cold start wearing a different label -- which the report says.
+        /// Off by default, because a cold start is the figure this command exists to report. The
+        /// first warm run after a new build has nothing to reuse and stores what it indexed.
         #[arg(long)]
         warm: bool,
     },
@@ -67,10 +66,10 @@ enum Command {
         /// Print only the totals.
         #[arg(long)]
         quiet: bool,
-        /// Index from what a previous run stored, the way a restarted server does.
+        /// Reuse the index a previous `--warm` run or the editor stored, and store it for the next.
         ///
-        /// For finding a stored row that disagrees with a fresh one -- the shape of "it was wrong
-        /// until I typed something", which a cold sweep cannot see.
+        /// Only the files that changed since are read again. The first run after phrost itself is
+        /// updated indexes everything, because another build's index is never trusted.
         #[arg(long)]
         warm: bool,
         /// Run these syntax-level lint categories instead of the ones the project asked for.
