@@ -60,6 +60,7 @@ impl Offer for OrganizeImports {
             kind: ActionKind::OrganizeImports,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

@@ -61,6 +61,7 @@ impl Offer for InheritDocblock {
             kind: ActionKind::QuickFix,
             fixes: Some(DOC_MISSING_TAGS),
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

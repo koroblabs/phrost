@@ -57,7 +57,7 @@ impl IndexView<'_> {
     /// Whether a `use` line in the namespace at `offset` binds `local` in the table `kind` names.
     ///
     /// By the line and not by what it resolves to: the name is taken as soon as it is written.
-    fn binds_by_import(&self, offset: TextSize, local: &str, kind: ImportKind) -> bool {
+    pub(crate) fn binds_by_import(&self, offset: TextSize, local: &str, kind: ImportKind) -> bool {
         let Some(open) = self.current() else {
             return false;
         };

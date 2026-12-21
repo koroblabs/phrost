@@ -49,6 +49,7 @@ impl Offer for ExtractMethod {
             kind: ActionKind::Refactor,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

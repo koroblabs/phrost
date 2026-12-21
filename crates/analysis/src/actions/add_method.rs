@@ -76,6 +76,7 @@ impl Offer for AddMissingMethod {
                         edits: vec![edit],
                     }],
                 },
+                creates: None,
             });
         }
     }

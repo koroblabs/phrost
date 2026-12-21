@@ -84,6 +84,7 @@ impl Offer for WidenParamTag {
                         edits: vec![edit],
                     }],
                 },
+                creates: None,
             });
         }
     }

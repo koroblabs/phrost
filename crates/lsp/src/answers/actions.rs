@@ -7,8 +7,9 @@
 //! feature does not work.
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
-use phrost_analysis::{ActionKind, ActionRequest, Deliberate, OtherFiles, code_actions};
+use phrost_analysis::{ActionKind, ActionRequest, Deliberate, NewFile, OtherFiles, code_actions};
 use phrost_syntax_features::allow::{Allowances, MarkerLine, UNUSED, WITHOUT_REASON};
+use std::sync::atomic::Ordering;
 
 use crate::{convert, server::Backend};
 
@@ -51,8 +52,10 @@ impl Backend {
             deliberate: Some(Deliberate(&deliberate)),
         };
         let uri = params.text_document.uri;
+        let creates_files = self.supports_file_creation.load(Ordering::Relaxed);
         let mut offered = code_actions(&request)
             .into_iter()
+            .filter(|action| creates_files || action.creates.is_none())
             .filter_map(|action| {
                 let edits: Vec<TextEdit> = action
                     .edits
@@ -81,6 +84,13 @@ impl Backend {
                         .collect();
                     changes.insert(other_uri, converted);
                 }
+                let edit = match action.creates {
+                    Some(created) => creating(created, changes)?,
+                    None => WorkspaceEdit {
+                        changes: Some(changes),
+                        ..WorkspaceEdit::default()
+                    },
+                };
                 Some(CodeActionOrCommand::CodeAction(CodeAction {
                     title: action.title,
                     kind: Some(lsp_kind(action.kind)),
@@ -89,10 +99,7 @@ impl Backend {
                     // current -- and a client that sent none still gets the menu. The code the
                     // action repairs travels on the action itself instead.
                     diagnostics: None,
-                    edit: Some(WorkspaceEdit {
-                        changes: Some(changes),
-                        ..WorkspaceEdit::default()
-                    }),
+                    edit: Some(edit),
                     is_preferred: Some(action.preferred),
                     ..CodeAction::default()
                 }))
@@ -113,6 +120,45 @@ impl Backend {
 
         Ok(Some(offered))
     }
+}
+
+/// The one edit that creates a file, fills it and changes what else the action changes.
+///
+/// `changes` cannot name an operation on a file, so everything goes through `documentChanges`, in
+/// the order it has to happen in. Refused by the client if the file is there after all.
+fn creating(
+    created: NewFile,
+    changes: std::collections::HashMap<Uri, Vec<TextEdit>>,
+) -> Option<WorkspaceEdit> {
+    let uri = Uri::from_file_path(&created.path)?;
+    let edited = |uri: Uri, edits: Vec<TextEdit>| {
+        DocumentChangeOperation::Edit(TextDocumentEdit {
+            text_document: OptionalVersionedTextDocumentIdentifier { uri, version: None },
+            edits: edits.into_iter().map(OneOf::Left).collect(),
+        })
+    };
+    let mut operations = vec![
+        DocumentChangeOperation::Op(ResourceOp::Create(CreateFile {
+            uri: uri.clone(),
+            options: Some(CreateFileOptions {
+                overwrite: Some(false),
+                ignore_if_exists: Some(false),
+            }),
+            annotation_id: None,
+        })),
+        edited(
+            uri,
+            vec![TextEdit {
+                range: Range::default(),
+                new_text: created.text,
+            }],
+        ),
+    ];
+    operations.extend(changes.into_iter().map(|(uri, edits)| edited(uri, edits)));
+    Some(WorkspaceEdit {
+        document_changes: Some(DocumentChanges::Operations(operations)),
+        ..WorkspaceEdit::default()
+    })
 }
 
 /// `Allow doc-missing-throws here`, for each finding the client says is under the cursor.

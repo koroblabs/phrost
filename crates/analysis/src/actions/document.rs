@@ -56,6 +56,7 @@ impl Offer for WriteDocblock {
             kind: ActionKind::QuickFix,
             fixes: Some(DOC_MISSING_TAGS),
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

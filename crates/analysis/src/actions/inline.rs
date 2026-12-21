@@ -48,6 +48,7 @@ impl Offer for InlineVariable {
             kind: ActionKind::Refactor,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

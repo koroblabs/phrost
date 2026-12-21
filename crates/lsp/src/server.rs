@@ -126,6 +126,22 @@ impl LanguageServer for Backend {
             Ordering::Relaxed,
         );
 
+        let edits = params
+            .capabilities
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.workspace_edit.as_ref());
+        self.supports_file_creation.store(
+            edits.is_some_and(|edits| {
+                edits.document_changes == Some(true)
+                    && edits
+                        .resource_operations
+                        .as_ref()
+                        .is_some_and(|kinds| kinds.contains(&ResourceOperationKind::Create))
+            }),
+            Ordering::Relaxed,
+        );
+
         // Type hierarchy has no static server capability -- the specification gives it none, and a
         // client issues the requests only if the server *registers* for them. So the client's own
         // support is recorded here and the registration happens at `initialized`.

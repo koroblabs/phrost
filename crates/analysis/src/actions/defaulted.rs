@@ -70,6 +70,7 @@ impl DefaultTheRead {
                 kind: ActionKind::QuickFix,
                 fixes: Some(POSSIBLY_NULL_SUBSCRIPT),
                 elsewhere: Vec::new(),
+                creates: None,
             });
         }
     }
@@ -109,6 +110,7 @@ impl DefaultTheRead {
                 kind: ActionKind::QuickFix,
                 fixes: Some(code),
                 elsewhere: Vec::new(),
+                creates: None,
             });
         }
     }

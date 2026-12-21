@@ -71,6 +71,9 @@ pub(crate) struct Session {
     ///
     /// Asked rather than assumed: a client that does not gets the two characters put in its buffer.
     pub(crate) supports_snippets: AtomicBool,
+    /// Whether the client applies an edit that creates a file. An action that writes one is not
+    /// offered without it.
+    pub(crate) supports_file_creation: AtomicBool,
     /// The semantic token types the client said it understands, as it named them.
     ///
     /// Written once, at `initialize`, and read on every colouring request. `None` when the client
@@ -173,6 +176,7 @@ impl Session {
             reconfigured_for: std::sync::Mutex::new(None),
             supports_type_hierarchy: AtomicBool::new(false),
             supports_snippets: AtomicBool::new(false),
+            supports_file_creation: AtomicBool::new(false),
             understood_tokens: std::sync::OnceLock::new(),
             indexed: AtomicBool::new(false),
             poisoned: Arc::new(AtomicBool::new(false)),

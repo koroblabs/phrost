@@ -49,6 +49,7 @@ impl Offer for ExtractVariable {
             kind: ActionKind::Refactor,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

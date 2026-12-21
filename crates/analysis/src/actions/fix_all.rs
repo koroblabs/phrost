@@ -127,6 +127,7 @@ impl Offer for FixAll {
             kind: ActionKind::FixAll,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

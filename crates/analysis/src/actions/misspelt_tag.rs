@@ -58,6 +58,7 @@ impl Offer for RenameMisspeltTag {
                 kind: ActionKind::QuickFix,
                 fixes: Some(DOC_MISSPELT_TAG),
                 elsewhere: Vec::new(),
+                creates: None,
             });
         }
     }

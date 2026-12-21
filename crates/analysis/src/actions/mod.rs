@@ -30,6 +30,7 @@ mod constructor;
 mod defaulted;
 mod doc_tags;
 mod extract;
+mod extract_interface;
 mod extract_method;
 mod fix_all;
 mod implement;
@@ -39,6 +40,7 @@ mod inline;
 mod misspelt_tag;
 mod named_label;
 mod namespaced;
+mod new_file;
 mod nullsafe;
 mod organize_imports;
 mod promote;
@@ -51,6 +53,7 @@ mod widen_param_tag;
 pub use self::{
     document::DocStyle,
     fix_all::{FileFixes, unattended_fixes},
+    new_file::NewFile,
 };
 
 use phrost_model::{TextRange, TextSize};
@@ -173,6 +176,9 @@ pub struct CodeAction {
     /// Empty for nearly every offer. Kept apart from `edits` so that whatever reads those -- the
     /// whole-file fix, a test applying them to the buffer -- never applies one to the wrong text.
     pub elsewhere: Vec<FileEdits>,
+    /// A file written as part of the same change. An offer with one is shown only to a client
+    /// that can create files.
+    pub creates: Option<NewFile>,
 }
 
 /// The edits one action makes in one other file.
@@ -244,6 +250,7 @@ const OFFERS: &[&dyn Offer] = &[
     &named_label::CorrectNamedLabel,
     &extract::ExtractVariable,
     &extract_method::ExtractMethod,
+    &extract_interface::ExtractInterface,
     &implement::ImplementRequired,
     &import::ImportClass,
     &inline::InlineVariable,

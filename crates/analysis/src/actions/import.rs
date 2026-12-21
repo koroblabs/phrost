@@ -87,6 +87,7 @@ impl Offer for ImportClass {
                     kind: ActionKind::QuickFix,
                     fixes: Some(UNDEFINED_TYPE),
                     elsewhere: Vec::new(),
+                    creates: None,
                 });
             }
 

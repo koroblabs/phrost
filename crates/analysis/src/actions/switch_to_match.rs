@@ -28,6 +28,7 @@ impl Offer for ConvertToMatch {
             kind: ActionKind::Refactor,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

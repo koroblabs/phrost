@@ -28,6 +28,7 @@ impl Offer for ConvertToArrowFunction {
             kind: ActionKind::Refactor,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

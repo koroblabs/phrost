@@ -1,0 +1,67 @@
+//! The file an action creates, and how a PHP one is laid out.
+
+use std::path::PathBuf;
+
+/// A file an action writes. It does not exist: the client is told to refuse if it does.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NewFile {
+    pub path: PathBuf,
+    pub text: String,
+}
+
+/// The layout a new file takes, from the project's house style.
+#[derive(Clone, Copy)]
+pub(super) struct Style {
+    drupal: bool,
+}
+
+impl Style {
+    pub(super) fn named(house: Option<&str>) -> Self {
+        Self {
+            drupal: house == Some("drupal"),
+        }
+    }
+
+    /// One level of indentation.
+    pub(super) fn step(self) -> &'static str {
+        match self.drupal {
+            true => "  ",
+            false => "    ",
+        }
+    }
+}
+
+/// One class-like in a file of its own.
+pub(super) struct PhpFile<'a> {
+    pub(super) strict_types: bool,
+    pub(super) namespace: Option<&'a str>,
+    pub(super) imports: &'a [String],
+    /// `interface Foo`.
+    pub(super) header: String,
+    /// Each member with its own indentation and no newline after it.
+    pub(super) members: &'a [String],
+}
+
+impl PhpFile<'_> {
+    pub(super) fn written(&self, style: Style) -> String {
+        let mut sections = vec!["<?php".to_owned()];
+        if self.strict_types {
+            sections.push("declare(strict_types=1);".to_owned());
+        }
+        if let Some(namespace) = self.namespace {
+            sections.push(format!("namespace {namespace};"));
+        }
+        if !self.imports.is_empty() {
+            sections.push(self.imports.join("\n"));
+        }
+        let members = self.members.join("\n\n");
+        let body = match (style.drupal, members.is_empty()) {
+            (false, true) => "\n{\n}".to_owned(),
+            (false, false) => format!("\n{{\n{members}\n}}"),
+            (true, true) => " {\n\n}".to_owned(),
+            (true, false) => format!(" {{\n\n{members}\n\n}}"),
+        };
+        sections.push(format!("{}{body}", self.header));
+        format!("{}\n", sections.join("\n\n"))
+    }
+}

@@ -477,8 +477,8 @@ impl ProjectSkeleton {
         self.root = Some(root.into());
     }
 
-    /// The project root, for writing it to a cache.
-    pub(crate) fn root(&self) -> Option<&PathBuf> {
+    /// The project root, which stored paths are relative to.
+    pub fn root(&self) -> Option<&PathBuf> {
         self.root.as_ref()
     }
 
@@ -1136,6 +1136,18 @@ impl ProjectSkeleton {
         self.dynamic_supertypes.clear();
         self.stand_in_methods.clear();
         self.built_keys.clear();
+    }
+
+    /// Whether an indexed file stands at `path`.
+    pub fn holds_path(&self, path: &std::path::Path) -> bool {
+        let wanted = self
+            .root
+            .as_ref()
+            .and_then(|root| path.strip_prefix(root).ok())
+            .unwrap_or(path);
+        self.files
+            .values()
+            .any(|file| std::path::Path::new(self.display_path(file)) == wanted)
     }
 
     /// Methods a framework calls on every instance of a class before anything else runs on it.

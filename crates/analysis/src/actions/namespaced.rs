@@ -50,6 +50,7 @@ impl Offer for FixNamespace {
             kind: ActionKind::QuickFix,
             fixes: Some(PSR4_MISMATCH),
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

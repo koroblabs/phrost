@@ -91,6 +91,7 @@ impl RefineReturn {
             kind: ActionKind::Refactor,
             fixes: None,
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

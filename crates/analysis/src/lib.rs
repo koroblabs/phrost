@@ -43,7 +43,7 @@ pub use phrost_view::{MemberKind, OccurrenceKind};
 
 pub use self::{
     actions::{
-        ActionKind, ActionRequest, CodeAction, Deliberate, DocStyle, FileEdits, FileFixes,
+        ActionKind, ActionRequest, CodeAction, Deliberate, DocStyle, FileEdits, FileFixes, NewFile,
         OtherFiles, TextEdit, code_actions, unattended_fixes,
     },
     calls::{

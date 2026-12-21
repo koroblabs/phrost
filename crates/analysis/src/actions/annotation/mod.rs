@@ -83,6 +83,7 @@ impl Offer for AnnotationAsAttribute {
                 kind: ActionKind::Refactor,
                 fixes: None,
                 elsewhere: Vec::new(),
+                creates: None,
             });
         }
     }

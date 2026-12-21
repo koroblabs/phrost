@@ -68,6 +68,7 @@ mod documented_by;
 mod documented_keys;
 mod early_reads;
 mod extract;
+pub mod extract_interface;
 mod filtered_elements;
 mod flow;
 mod function_references;

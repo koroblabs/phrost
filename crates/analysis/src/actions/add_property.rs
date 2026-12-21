@@ -68,6 +68,7 @@ impl Offer for AddMissingProperty {
                         edits: vec![edit],
                     }],
                 },
+                creates: None,
             });
         }
     }

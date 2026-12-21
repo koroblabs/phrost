@@ -102,6 +102,7 @@ impl Offer for ImplementRequired {
             kind: ActionKind::QuickFix,
             fixes: Some(UNIMPLEMENTED_METHOD),
             elsewhere: Vec::new(),
+            creates: None,
         });
     }
 }

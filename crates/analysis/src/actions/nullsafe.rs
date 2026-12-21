@@ -63,6 +63,7 @@ impl Offer for NullsafeCall {
                 // has nothing for `?->` to help with and was skipped above.
                 fixes: Some(POSSIBLY_NULL_RECEIVER),
                 elsewhere: Vec::new(),
+                creates: None,
             });
         }
     }
