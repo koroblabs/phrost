@@ -2,8 +2,8 @@
 //!
 //! Every `message` and `help` a real project's `--lint all` produced was grepped for mago's name
 //! and its suppression comment; the only hit was `no-empty-catch-clause`'s `help`, which told the
-//! reader to add a `@mago-expect` comment. phrost's users have never heard of mago, and the way to
-//! silence a rule in phrost is naming it in `phrost.toml`, not a comment mago's own linter reads.
+//! reader to add a `@mago-expect` comment. phrost's users have never heard of mago, and the comment
+//! phrost reads instead is a plain one inside the block, saying why it is empty.
 
 use expect_test::expect;
 
@@ -42,7 +42,7 @@ fn render(issues: &[LintIssue]) -> String {
 }
 
 /// `no-empty-catch-clause` on an empty `catch` block. mago's own `help` names `@mago-expect`; a
-/// phrost user is told to name the rule in `phrost.toml` instead, which is the mechanism that
+/// phrost user is told to say why in a comment inside the block, which is the mechanism that
 /// actually exists on this side of the wrapper.
 #[test]
 fn an_empty_catch_clause_is_told_the_phrost_way_to_silence_it() {
@@ -62,7 +62,7 @@ final class Runner
 
     expect![[r#"
         no-empty-catch-clause: Do not use empty `catch` blocks.
-          help: Either log the exception, re-throw it, or handle it. If ignoring it is intentional, turn the rule off for the project instead of the finding: add its code to `phrost.toml`'s `[lint]` table, under `off`.
+          help: Either log the exception, re-throw it, or handle it. If ignoring it is intentional, say why in a comment inside the block.
     "#]]
     .assert_eq(&render(&only_rule(source, "no-empty-catch-clause")));
 }

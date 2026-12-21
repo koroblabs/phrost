@@ -28,11 +28,13 @@ use phrost_syntax::text_range;
 
 mod deprecation_notice;
 mod descent;
+mod explained_catch;
 mod message_catalog;
 mod php_floor;
 mod placeholder;
 
 use deprecation_notice::DeprecationNotice;
+use explained_catch::ExplainedCatch;
 use message_catalog::MessageCatalog;
 use php_floor::PhpFloor;
 
@@ -430,8 +432,9 @@ fn annotation_text(text: &str, span: Span) -> &str {
 /// (`@mago-expect`, `mago.toml`, "mago" itself), and cross-checked against mago-linter 1.47.4's own
 /// source for the same words. Of 192 rules, exactly one names itself: `no-empty-catch-clause`'s
 /// `help` tells the reader to add a `@mago-expect` comment. phrost's users have never heard of
-/// mago, and the way to silence a rule in *phrost* is naming its `code` in `phrost.toml`'s `[lint]`
-/// table (see [`phrost_project::config::LintConfig`]), not a comment mago's own linter reads.
+/// mago, and phrost reads no suppression comment of mago's. What it does read is the one the rule
+/// asks for: an empty `catch` holding a comment is not reported (see `explained_catch`), so the
+/// advice is to write the reason there, where the next reader of the block looks for it.
 ///
 /// A substring table rather than a branch on `code`: the replacement is keyed to mago's own
 /// wording, not to which rule happened to say it, so a future mago version reusing the same phrase
@@ -440,8 +443,7 @@ fn annotation_text(text: &str, span: Span) -> &str {
 /// loud, not a silent leak.
 const MAGO_SUPPRESSION_ADVICE: &[(&str, &str)] = &[(
     "If ignoring it is intentional, add a `@mago-expect` comment explaining why.",
-    "If ignoring it is intentional, turn the rule off for the project instead of the finding: add \
-     its code to `phrost.toml`'s `[lint]` table, under `off`.",
+    "If ignoring it is intentional, say why in a comment inside the block.",
 )];
 
 /// A sentence of mago's that is untrue of the code it is said about.
@@ -717,6 +719,9 @@ pub fn lint(
             {
                 return None;
             }
+            if code == "no-empty-catch-clause" && ExplainedCatch::is_explained_at(program, span) {
+                return None;
+            }
             Some(LintIssue {
                 range: text_range(span),
                 code: code.to_owned(),
@@ -798,6 +803,10 @@ mod no_missing_format_argument_tests;
 #[cfg(test)]
 #[path = "lint/no_error_control_operator.rs"]
 mod no_error_control_operator_tests;
+
+#[cfg(test)]
+#[path = "lint/no_empty_catch_clause.rs"]
+mod no_empty_catch_clause_tests;
 
 #[cfg(test)]
 #[path = "lint/version_gated_rules.rs"]
