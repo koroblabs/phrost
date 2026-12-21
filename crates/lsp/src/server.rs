@@ -346,7 +346,9 @@ impl LanguageServer for Backend {
                     // The characters that finish an access operator or a namespace segment. A
                     // client asks on its own as letters are typed; these are the ones it would
                     // otherwise treat as word boundaries and stay silent for.
-                    trigger_characters: Some(vec![">".to_owned(), ":".to_owned(), "\\".to_owned()]),
+                    // `*` for the docblock of `/**` alone: a request it triggers elsewhere is
+                    // answered with nothing.
+                    trigger_characters: Some([">", ":", "\\", "*"].map(str::to_owned).to_vec()),
                     // The list is sent without declarations and the client asks for the one it is
                     // showing. Two hundred declarations built per keystroke, of which a person reads
                     // one, is the whole reason this exists.

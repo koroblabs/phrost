@@ -13,7 +13,7 @@
 //! plain layout is written, because it is the one a Drupal file would also accept without the
 //! standard's own checks running.
 
-use phrost_view::{Documentable, DocumentedParam};
+use phrost_view::{Documentable, DocumentedParam, IndexView};
 
 use super::{ActionKind, ActionSubject, CodeAction, Offer, SubjectSites, TextEdit};
 use crate::diagnostics::docblocks::DOC_MISSING_TAGS;
@@ -82,6 +82,20 @@ impl DocStyle {
             _ => Self::Plain,
         }
     }
+}
+
+/// The docblock [`WriteDocblock`] would write above `found`, from `/**` to `*/` with nothing after,
+/// and the offset in it where the summary ends.
+pub(crate) fn docblock_for(view: &IndexView<'_>, found: &Documentable) -> (String, usize) {
+    let published = view.user_facing_docblock(found.name.as_str());
+    let mut block = written(found, DocStyle::named(view.house_style()), published);
+    block.truncate(block.trim_end().len());
+    // The second line break: the first follows `/**`, the next ends the summary.
+    let summary_end = block
+        .match_indices('\n')
+        .nth(1)
+        .map_or(block.len(), |(at, _)| at);
+    (block, summary_end)
 }
 
 /// The text of the docblock, indented to match what it describes.
@@ -279,7 +293,7 @@ fn top_level_fields(body: &str) -> Vec<&str> {
 /// the only one. Two offers cannot both be preferred, and a keystroke that picks between them picks
 /// at random.
 fn inherits_a_docblock(
-    view: &phrost_view::IndexView<'_>,
+    view: &IndexView<'_>,
     at: phrost_model::TextRange,
     found: &phrost_view::Documentable,
 ) -> bool {

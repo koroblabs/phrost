@@ -54,6 +54,7 @@ mod switch_to_match;
 mod unused_import;
 mod widen_param_tag;
 
+pub(crate) use self::document::docblock_for;
 pub use self::{
     document::DocStyle,
     fix_all::{FileFixes, unattended_fixes},

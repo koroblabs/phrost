@@ -52,7 +52,7 @@ pub use self::{
     },
     completion::{
         Call, CallShape, CompletionItem, CompletionList, Describe, Described, MemberRef,
-        completions, describe_completion,
+        completions, describe_completion, docblock_completion,
     },
     diagnostics::{
         AskedFor, CheckCost, CheckEntry, Diagnostic, Reads, Severity, catalogue as check_catalogue,

@@ -161,6 +161,27 @@ impl IndexView<'_> {
         })
     }
 
+    /// The method or function whose docblock is the comment at `comment`, described as if it had
+    /// none -- what a just-typed, still empty `/** */` is about to document.
+    pub fn documentable_below(&self, comment: TextRange) -> Option<Documentable> {
+        let hir = self.current()?.hir();
+        let typed = |docblock: Option<phrost_hir::DocblockId>| {
+            docblock.is_some_and(|id| hir.docblock(id).range == comment)
+        };
+        let name = hir
+            .classes()
+            .flat_map(|(_, class)| hir.member_list(class.members).iter())
+            .map(|&id| hir.member(id))
+            .find(|member| typed(member.docblock))
+            .map(|member| member.name_range)
+            .or_else(|| {
+                hir.functions()
+                    .find(|(_, function)| typed(function.docblock))
+                    .map(|(_, function)| function.name_range)
+            })?;
+        self.documentable_at(name.start())
+    }
+
     /// Whether a class of the project below `owner`, at any depth, declares its own `name`.
     ///
     /// A level at a time through [`Self::implementers_of_any`], which is one pass over the class
@@ -374,7 +395,7 @@ impl IndexView<'_> {
     }
 
     /// The whitespace at the start of the line `offset` is on.
-    pub(crate) fn indentation_at(&self, offset: TextSize) -> String {
+    pub fn indentation_at(&self, offset: TextSize) -> String {
         let Some(open) = self.current() else {
             return String::new();
         };

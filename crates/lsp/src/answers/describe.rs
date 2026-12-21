@@ -1,7 +1,9 @@
 //! Describing what is under the cursor, and offering what can be written at it.
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
-use phrost_analysis::{Describe, MemberKind, MemberRef, completions, describe_completion, hover};
+use phrost_analysis::{
+    Describe, MemberKind, MemberRef, completions, describe_completion, docblock_completion, hover,
+};
 
 use crate::{convert, markdown, server::Backend};
 
@@ -92,9 +94,18 @@ impl Backend {
     ) -> Result<Option<CompletionResponse>> {
         self.require_ready().await?;
 
+        // A `*` is a trigger for the docblock of `/**` and for nothing else: a list sent for one
+        // typed in a multiplication or a comment line would open over the code being written.
+        let starred = params
+            .context
+            .and_then(|context| context.trigger_character)
+            .is_some_and(|typed| typed == "*");
         let position = params.text_document_position;
         // A configuration buffer, asked first and disjoint from what follows.
         if let Some(path) = self.config_of(&position.text_document.uri).await {
+            if starred {
+                return Ok(None);
+            }
             return Ok(self.complete_in_config(&path, position.position).await);
         }
         let Some((_, file)) = self.file_of(&position.text_document.uri).await else {
@@ -108,6 +119,9 @@ impl Backend {
         let offset = convert::offset_of(&text, &index, position.position);
         // What a template written in a `<<<TWIG` heredoc can read where the cursor is.
         let view = workspace.view(file);
+        if starred && docblock_completion(&view, offset).is_none() {
+            return Ok(None);
+        }
         if view.embedded_twig_at(offset).is_some() {
             let Some((replaced, items)) =
                 view.embedded_twig_completions(offset, super::configuration::CONFIGURED_KEYS)
@@ -195,6 +209,9 @@ impl Backend {
                         kept,
                     );
                     CompletionItem {
+                        // Text of several lines is written with its own indentation, which a client
+                        // left to adjust it would indent a second time.
+                        insert_text_mode: new_text.contains('\n').then_some(InsertTextMode::AS_IS),
                         kind: Some(completion_kind(item.kind)),
                         // What makes a client draw the row struck through. The list has to carry
                         // it: a tag that arrived with `completionItem/resolve` arrives after the

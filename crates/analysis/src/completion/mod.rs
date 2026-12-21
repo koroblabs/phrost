@@ -8,6 +8,7 @@
 mod arguments;
 mod chain;
 mod doc_tags;
+mod docblock;
 mod keys;
 mod keywords;
 mod members;
@@ -16,6 +17,8 @@ mod overrides;
 mod postfix;
 mod type_names;
 mod variables;
+
+pub use docblock::docblock_completion;
 
 use phrost_model::{SymbolKind, TextRange, TextSize};
 
@@ -324,6 +327,11 @@ pub fn completions(view: &IndexView<'_>, offset: TextSize) -> CompletionList {
     // word `php`, and the answer was two hundred `PHP_*` constants over the tag being written.
     if !regions::writing_php(text, offset) {
         return opening_tag(text, offset);
+    }
+
+    // A `/**` just typed above a declaration, ahead of the comment rules that offer prose nothing.
+    if let Some(list) = docblock_completion(view, offset) {
+        return list;
     }
 
     // Read with the comments before the cursor blanked, which is what the scanner's parentheses

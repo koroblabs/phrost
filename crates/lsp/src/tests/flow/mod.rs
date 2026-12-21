@@ -9,6 +9,7 @@
 mod a_blade_template;
 mod a_configuration_buffer_is_checked;
 mod a_constructor_reached_by_new;
+mod a_docblock_offered_as_it_is_opened;
 mod a_file_creating_action;
 mod a_finding_explained_in_a_hover;
 mod a_finding_marked_as_deliberate;

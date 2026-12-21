@@ -293,6 +293,7 @@ mod completion;
 mod completion_after_a_closure_holding_a_comment;
 mod completion_after_a_function_its_contract_names;
 mod completion_after_a_value_and_a_dot;
+mod completion_of_a_docblock;
 mod completion_of_a_macro;
 mod completion_on_a_class_named_by_a_value;
 mod completion_on_a_value_being_replaced;
