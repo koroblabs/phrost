@@ -1901,3 +1901,23 @@ file is now watched by a `RelativePattern` rooted at the project where the clien
 and by its absolute path where it cannot; never by `**/phrost.toml`, since a nested one is read by
 nothing. The general form: **a glob is the client's to interpret**, so a registration test that
 checks the string the server sent checks nothing about whether a client will match it.
+
+## A renamed directory found two things a renamed file had been getting wrong
+
+`willRenameFiles` was registered for `**/*.php` files, so a directory dragged somewhere else moved
+nothing. Answering for one is every file below it, planned together: a class that lands beside its
+neighbour needs no `use`, and two classes imported into one file are one edit, because two inserts
+at one offset are the client's to order.
+
+Moving a 251-file directory of the reference project and running `check` over the result is what
+found the rest, and both were as wrong for a single file. The declaration was looked up among
+symbols of kind _class_, so an interface, a trait and an enum stayed where they were -- 23
+`psr4-mismatch` and some 120 `undefined-type`. And no configuration file was read at all. Then,
+within that, a service registered under its own class name: the key was a site of the class and
+`'@App\Till'`, which asks for it, was a catalog key and nothing else, so a rename moved one and not
+the other -- in `textDocument/rename` as well, which had shipped that way. A key written with a
+namespace separator is the class now. After: 3 323 edits in 665 files in 1.7 s, and not one finding
+more than before the move. What still names the old place is prose: `@package` lines and a sentence.
+
+A grouped `use App\Pay\{Coin, Till};` is not rewritten. None of the reference project's files writes
+one.

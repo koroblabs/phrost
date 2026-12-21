@@ -291,6 +291,20 @@ impl Workspace {
         files
     }
 
+    /// Every PHP file the project owns below a directory, open or not, in path order.
+    pub fn own_files_under(&self, directory: &Path) -> Vec<PathBuf> {
+        let mut files = self
+            .vfs
+            .files()
+            .filter(|&file| self.vfs.origin(file) == SourceOrigin::User)
+            .map(|file| self.vfs.path(file))
+            .filter(|path| path.starts_with(directory))
+            .map(Path::to_path_buf)
+            .collect::<Vec<_>>();
+        files.sort();
+        files
+    }
+
     /// The namespace the autoloader expects a file at `path` to declare, if any.
     ///
     /// The first of what the rules allow, which is the most specific -- see

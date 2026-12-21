@@ -301,3 +301,234 @@ async fn a_neighbour_declared_in_the_moved_file_needs_no_import() {
     "#]]
     .assert_debug_eq(&render_edits(&edit));
 }
+
+/// A directory of three classes that lean on each other, one of them a level further down, with a
+/// neighbour left behind and a caller outside.
+const DIRECTORY: &str = r#"
+//- /composer.json
+{"autoload": {"psr-4": {"App\\": "src/"}}}
+//- /src/Billing/Invoice.php
+<?php
+namespace App\Billing;
+
+use App\Billing\Parts\Line;
+use App\Clock;
+
+class Invoice
+{
+    public function lines(Clock $clock, Total $total): Line { return new Line(); }
+}
+//- /src/Billing/Total.php
+<?php
+namespace App\Billing;
+
+class Total
+{
+    public function of(Invoice $invoice): \App\Billing\Total { return $this; }
+}
+//- /src/Billing/Parts/Line.php
+<?php
+namespace App\Billing\Parts;
+
+class Line
+{
+}
+//- /src/Clock.php
+<?php
+namespace App;
+
+class Clock
+{
+}
+//- /src/Shop.php
+<?php
+namespace App;
+
+use App\Billing\Invoice;
+use App\Billing\Total;
+
+class Shop
+{
+    public function sell(Invoice $invoice, Total $total): void {}
+}
+"#;
+
+/// Every namespace line and every import, and no `use` between the classes that moved together:
+/// they share a namespace on both sides of the move.
+#[tokio::test]
+async fn a_renamed_directory_moves_every_class_below_it() {
+    let mut server = Fixture::new(DIRECTORY);
+    server.initialize(false, false).await;
+    server.initialized().await;
+
+    let edit = server
+        .request(
+            "workspace/willRenameFiles",
+            json!({ "files": [{
+                "oldUri": server.uri("src/Billing"),
+                "newUri": server.uri("src/Accounts/Ledger"),
+            }]}),
+        )
+        .await;
+
+    expect![[r#"
+        [
+            "Invoice.php 1:10-1:21 -> App\\Accounts\\Ledger",
+            "Invoice.php 3:4-3:26 -> App\\Accounts\\Ledger\\Parts\\Line",
+            "Line.php 1:10-1:27 -> App\\Accounts\\Ledger\\Parts",
+            "Shop.php 3:4-3:23 -> App\\Accounts\\Ledger\\Invoice",
+            "Shop.php 4:4-4:21 -> App\\Accounts\\Ledger\\Total",
+            "Total.php 1:10-1:21 -> App\\Accounts\\Ledger",
+            "Total.php 5:42-5:60 -> \\App\\Accounts\\Ledger\\Total",
+        ]
+    "#]]
+    .assert_debug_eq(&render_edits(&edit));
+}
+
+/// Two classes leave a namespace a third one used them from bare. Both imports are one edit: the
+/// two would land at one offset, and which goes first would be the client's choice.
+#[tokio::test]
+async fn two_classes_moved_out_are_imported_in_one_edit() {
+    let mut server = Fixture::new(
+        r#"
+//- /composer.json
+{"autoload": {"psr-4": {"App\\": "src/"}}}
+//- /src/One.php
+<?php
+namespace App;
+
+class One
+{
+    public function two(Two $two, Stays $stays): void {}
+}
+//- /src/Two.php
+<?php
+namespace App;
+
+class Two
+{
+}
+//- /src/Stays.php
+<?php
+namespace App;
+
+class Stays
+{
+    public function both(One $one, Two $two): void {}
+}
+"#,
+    );
+    server.initialize(false, false).await;
+    server.initialized().await;
+
+    let edit = server
+        .request(
+            "workspace/willRenameFiles",
+            json!({ "files": [
+                { "oldUri": server.uri("src/One.php"), "newUri": server.uri("src/Sub/One.php") },
+                { "oldUri": server.uri("src/Two.php"), "newUri": server.uri("src/Sub/Two.php") },
+            ]}),
+        )
+        .await;
+
+    expect![[r#"
+        [
+            "One.php 1:10-1:13 -> App\\Sub",
+            "One.php 1:14-1:14 -> \nuse App\\Stays;",
+            "Stays.php 1:14-1:14 -> \nuse App\\Sub\\One;\nuse App\\Sub\\Two;",
+            "Two.php 1:10-1:13 -> App\\Sub",
+        ]
+    "#]]
+    .assert_debug_eq(&render_edits(&edit));
+}
+
+/// An interface and an enum are found by their path the way a class is, and a service file names
+/// the class where no PHP does.
+#[tokio::test]
+async fn an_interface_an_enum_and_a_service_file_follow_the_move() {
+    let mut server = Fixture::new(
+        r#"
+//- /composer.json
+{}
+//- /web/core/lib/Drupal.php
+<?php
+class Drupal {}
+//- /web/modules/custom/shop/shop.info.yml
+name: Shop
+//- /web/modules/custom/shop/shop.services.yml
+services:
+  shop.till:
+    class: Drupal\shop\Pay\Till
+  Drupal\shop\Pay\Till:
+    arguments: ['@shop.till']
+  shop.counter:
+    class: \Drupal\shop\Counter
+    arguments: ['@Drupal\shop\Pay\Till', '@?Drupal\shop\Pay\Till']
+    alias: Drupal\shop\Pay\Till
+//- /web/modules/custom/shop/src/Pay/Till.php
+<?php
+namespace Drupal\shop\Pay;
+
+class Till implements TillInterface
+{
+}
+//- /web/modules/custom/shop/src/Pay/TillInterface.php
+<?php
+namespace Drupal\shop\Pay;
+
+interface TillInterface
+{
+}
+//- /web/modules/custom/shop/src/Pay/Coin.php
+<?php
+namespace Drupal\shop\Pay;
+
+enum Coin
+{
+    case Penny;
+}
+//- /web/modules/custom/shop/src/Counter.php
+<?php
+namespace Drupal\shop;
+
+use Drupal\shop\Pay\Coin;
+use Drupal\shop\Pay\TillInterface;
+
+class Counter
+{
+    public function open(TillInterface $till, Coin $coin): void
+    {
+        \Drupal::service('Drupal\shop\Pay\Till');
+    }
+}
+"#,
+    );
+    server.initialize(false, false).await;
+    server.initialized().await;
+
+    let edit = server
+        .request(
+            "workspace/willRenameFiles",
+            json!({ "files": [{
+                "oldUri": server.uri("web/modules/custom/shop/src/Pay"),
+                "newUri": server.uri("web/modules/custom/shop/src/Cash"),
+            }]}),
+        )
+        .await;
+
+    expect![[r#"
+        [
+            "Coin.php 1:10-1:25 -> Drupal\\shop\\Cash",
+            "Counter.php 10:26-10:46 -> Drupal\\shop\\Cash\\Till",
+            "Counter.php 3:4-3:24 -> Drupal\\shop\\Cash\\Coin",
+            "Counter.php 4:4-4:33 -> Drupal\\shop\\Cash\\TillInterface",
+            "Till.php 1:10-1:25 -> Drupal\\shop\\Cash",
+            "TillInterface.php 1:10-1:25 -> Drupal\\shop\\Cash",
+            "shop.services.yml 2:11-2:31 -> Drupal\\shop\\Cash\\Till",
+            "shop.services.yml 3:2-3:22 -> Drupal\\shop\\Cash\\Till",
+            "shop.services.yml 7:18-7:38 -> Drupal\\shop\\Cash\\Till",
+            "shop.services.yml 7:44-7:64 -> Drupal\\shop\\Cash\\Till",
+        ]
+    "#]]
+    .assert_debug_eq(&render_edits(&edit));
+}

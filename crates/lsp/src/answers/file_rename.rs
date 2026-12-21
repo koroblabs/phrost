@@ -1,4 +1,4 @@
-//! Moving a file, and taking the class it declares with it.
+//! Moving a file or a directory of them, and taking the classes they declare along.
 //!
 //! PSR-4 makes a class's fully-qualified name a function of where its file is: the directory
 //! decides the namespace and the basename decides the class. So renaming the file is a rename of
@@ -15,7 +15,10 @@
 //! namespace it is leaving. Measured on a three-file project: without the two lines this writes,
 //! the move it had just offered produced **four** `undefined-type` errors.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
 use phrost_model::{FileId, TextSize};
@@ -35,82 +38,124 @@ impl Backend {
         }
 
         let mut edits: HashMap<Uri, Vec<TextEdit>> = HashMap::new();
-        for rename in &params.files {
-            self.plan_rename(&rename.old_uri, &rename.new_uri, &mut edits)
-                .await;
+        let moves = self.moves_of(&params.files).await;
+        let mut wanted = Vec::new();
+        for one in &moves.files {
+            wanted.extend(self.plan_rename(one, &moves, &mut edits).await);
+        }
+        {
+            // Together and last: two moved classes imported into one file land at one offset, and
+            // two edits at one place are the client's to order.
+            let workspace = self.workspace.read().await;
+            let mut positions = Positions::over(&workspace);
+            add_imports(&workspace, &mut positions, wanted, &mut edits);
         }
         if edits.is_empty() {
             return Ok(None);
         }
         Ok(Some(WorkspaceEdit {
-            changes: Some(edits),
+            changes: Some(super::rename::one_edit_per_place(edits)),
             document_changes: None,
             change_annotations: None,
         }))
     }
 
-    /// The edits one moved file asks for, appended to what the others asked for.
+    /// Every file that moves and whose path says what it declares, with both of its names.
     ///
-    /// Silent about every reason to do nothing, and there are many honest ones: a file outside
-    /// every source root, one that declares no class of its own name, one whose move changes
-    /// neither half of the name. A rename that cannot be derived is not an error to report.
-    async fn plan_rename(&self, old: &str, new: &str, edits: &mut HashMap<Uri, Vec<TextEdit>>) {
-        let (Some(old_uri), Some(new_uri)) = (parsed(old), parsed(new)) else {
-            return;
-        };
-        let (Some(old_path), Some(new_path)) = (old_uri.to_file_path(), new_uri.to_file_path())
-        else {
-            return;
-        };
-        let (Some(old_name), Some(new_name)) = (class_name_of(&old_path), class_name_of(&new_path))
-        else {
-            return;
-        };
-
+    /// A directory is every file below it: a client renaming one sends the directory and nothing
+    /// else, so each file's new path is worked out here.
+    ///
+    /// Silent about every reason to leave a file out, and there are many honest ones: a file outside
+    /// every source root, one the project does not own, one whose move changes neither half of the
+    /// name. A rename that cannot be derived is not an error to report.
+    async fn moves_of(&self, renamed: &[FileRename]) -> Moves {
         let workspace = self.workspace.read().await;
-        let Some(moved) = workspace.file_id(&old_path) else {
-            return;
-        };
-        if !workspace.is_own_code(moved) {
-            return;
+        let mut moves = Moves::default();
+        for rename in renamed {
+            let (Some(old), Some(new)) = (path_of(&rename.old_uri), path_of(&rename.new_uri))
+            else {
+                continue;
+            };
+            if workspace.file_id(&old).is_some() {
+                moves.files.extend(Move::of(&workspace, &old, &new));
+                continue;
+            }
+            for file in workspace.own_files_under(&old) {
+                if let Ok(below) = file.strip_prefix(&old) {
+                    moves
+                        .files
+                        .extend(Move::of(&workspace, &file, &new.join(below)));
+                }
+            }
         }
-        // The first is the most specific rule, which is the namespace the file is expected to
-        // declare -- see `permitted_namespaces` for why there can be more than one.
-        let (Some(old_namespace), Some(new_namespace)) = (
-            workspace.permitted_namespace(&old_path),
-            workspace.permitted_namespace(&new_path),
-        ) else {
-            return;
-        };
-        if old_namespace == new_namespace && old_name == new_name {
-            return;
+        for one in &moves.files {
+            let declared = workspace.analysed(one.file, |view| {
+                view.declared_classes()
+                    .into_iter()
+                    .map(|declared| declared.fqn.as_str().to_owned())
+                    .collect::<Vec<_>>()
+            });
+            for fqn in declared.unwrap_or_default() {
+                moves.classes.insert(fqn, one.new_namespace.clone());
+            }
+            moves.namespaces.insert(one.file, one.new_namespace.clone());
         }
+        moves
+    }
+
+    /// The edits one moved file asks for, appended to what the others asked for, and the `use`
+    /// lines it makes necessary.
+    ///
+    /// Silent as well about a file that declares no class of its own name.
+    async fn plan_rename(
+        &self,
+        one: &Move,
+        moves: &Moves,
+        edits: &mut HashMap<Uri, Vec<TextEdit>>,
+    ) -> Vec<Wanted> {
+        let Move {
+            file: moved,
+            old_name,
+            new_name,
+            old_namespace,
+            new_namespace,
+        } = one;
+        let moved = *moved;
+        let workspace = self.workspace.read().await;
 
         // The declaration this file is named after, and where the file says which namespace it is
         // in. Both come from the tree: the class is found by name among what the file declares, so
         // a file holding several classes contributes only the one PSR-4 can reach.
         let Some(Some((declaration, namespace))) = workspace.analysed(moved, |view| {
-            let declaration = phrost_analysis::document_symbols(view)
+            // Whatever kind it is: an interface, a trait and an enum are found by their path the
+            // same way a class is.
+            let declaration = view
+                .declared_classes()
                 .into_iter()
-                .find(|entry| {
-                    entry.label == old_name && matches!(entry.kind, phrost_model::SymbolKind::Class)
+                .find(|declared| {
+                    declared
+                        .fqn
+                        .as_str()
+                        .rsplit('\\')
+                        .next()
+                        .is_some_and(|name| name == old_name)
                 })
-                .map(|entry| entry.selection_range);
+                .map(|declared| declared.name_range);
             Some((declaration?, view.declared_namespace()))
         }) else {
-            return;
+            return Vec::new();
         };
         let target = workspace.analysed(moved, |view| {
             phrost_analysis::rename_target(view, declaration.start())
                 .map(|target| (target.sweep_query(view), target))
         });
         let Some(Some((needles, target))) = target else {
-            return;
+            return Vec::new();
         };
         drop(workspace);
 
         if needles.is_empty() {
-            return;
+            return Vec::new();
         }
         let found = super::sweep_references(&self.workspace, &target, &needles).await;
 
@@ -185,23 +230,90 @@ impl Backend {
             }
         }
 
+        // The same class named outside PHP -- a service's `class:`, a route's controller, the id of
+        // an autowired service -- where nothing would report it missing until the container is built.
+        for (path, range) in super::config_sites_for(&workspace, &target) {
+            let Some(text) = positions
+                .written_in(&path, range)
+                .and_then(|written| moved_name(written, &old_fqn, &new_fqn))
+            else {
+                continue;
+            };
+            if let Some(at) = positions.locate_path(&path, range) {
+                edits.entry(at.uri).or_default().push(TextEdit {
+                    range: at.range,
+                    new_text: text,
+                });
+            }
+        }
+
         // Everything above rewrites names somebody already wrote. What is left is the ones they
         // did not: a class reached by sharing a namespace is written bare and imported nowhere,
         // and moving one of the two out is what turns a rename into a bug somebody else finds.
-        if old_namespace != new_namespace {
-            let mut wanted: Vec<Wanted> = bare
-                .into_iter()
-                .filter(|(file, _)| *file != moved)
-                .map(|(file, at)| Wanted {
-                    file,
-                    at,
-                    write: new_fqn.clone(),
-                    instead: old_fqn.clone(),
-                })
-                .collect();
-            wanted.extend(orphans_of(&workspace, moved, &old_namespace, &old_fqn));
-            add_imports(&workspace, &mut positions, wanted, edits);
+        if old_namespace == new_namespace {
+            return Vec::new();
         }
+        let mut wanted: Vec<Wanted> = bare
+            .into_iter()
+            .filter(|(file, _)| *file != moved)
+            // A file that lands beside the class still shares its namespace.
+            .filter(|(file, _)| moves.namespaces.get(file) != Some(new_namespace))
+            .map(|(file, at)| Wanted {
+                file,
+                at,
+                write: new_fqn.clone(),
+                instead: old_fqn.clone(),
+            })
+            .collect();
+        wanted.extend(orphans_of(&workspace, one, moves));
+        wanted
+    }
+}
+
+/// What one request moves, read before anything is planned: whether a name still resolves after the
+/// move depends on where everything else lands.
+#[derive(Default)]
+struct Moves {
+    files: Vec<Move>,
+    /// The namespace each moved file ends up in.
+    namespaces: HashMap<FileId, String>,
+    /// The same for every class a moved file declares, by the name it has now.
+    ///
+    /// Every one of them, not only the one the file is named after. A PHP file may declare several
+    /// -- a test file with its fixtures is the ordinary case -- and all of them move with it, so a
+    /// bare name reaching one needs no import. Written against the file's own class alone, this
+    /// offered `use Illuminate\Tests\Queue\BaseNotification;` for a class declared 190 lines further
+    /// down the same file, and PHP refuses it: `Cannot use ... as BaseNotification because the name
+    /// is already in use`. The file stops loading, which is the worst thing a move can do and the one
+    /// thing `php -l` sees.
+    classes: HashMap<String, String>,
+}
+
+/// One file's move, as the change it makes to the class the file is named after.
+struct Move {
+    file: FileId,
+    old_name: String,
+    new_name: String,
+    old_namespace: String,
+    new_namespace: String,
+}
+
+impl Move {
+    fn of(workspace: &crate::workspace::Workspace, old: &Path, new: &Path) -> Option<Self> {
+        let file = workspace.file_id(old)?;
+        if !workspace.is_own_code(file) {
+            return None;
+        }
+        // The first is the most specific rule, which is the namespace the file is expected to
+        // declare -- see `permitted_namespaces` for why there can be more than one.
+        let one = Self {
+            file,
+            old_name: class_name_of(old)?,
+            new_name: class_name_of(new)?,
+            old_namespace: workspace.permitted_namespace(old)?,
+            new_namespace: workspace.permitted_namespace(new)?,
+        };
+        (one.old_namespace != one.new_namespace || one.old_name != one.new_name).then_some(one)
     }
 }
 
@@ -211,27 +323,10 @@ impl Backend {
 /// neighbours as it uses, and every one of those written bare stops resolving the moment the file
 /// leaves. Read from what the file writes rather than from a sweep, because the question is about
 /// this file's names and not about any one class's uses.
-fn orphans_of(
-    workspace: &crate::workspace::Workspace,
-    moved: FileId,
-    old_namespace: &str,
-    old_fqn: &str,
-) -> Vec<Wanted> {
+fn orphans_of(workspace: &crate::workspace::Workspace, one: &Move, moves: &Moves) -> Vec<Wanted> {
+    let old_namespace = &one.old_namespace;
     workspace
-        .analysed(moved, |view| {
-            // Every class the moved file declares, not only the one it is named after. A PHP file
-            // may declare several -- a test file with its fixtures is the ordinary case -- and all
-            // of them move with it, so a bare name reaching one needs no import. Written against
-            // `old_fqn` alone, this offered `use Illuminate\Tests\Queue\BaseNotification;` for a
-            // class declared 190 lines further down the same file, and PHP refuses it: `Cannot use
-            // ... as BaseNotification because the name is already in use`. The file stops loading,
-            // which is the worst thing a move can do and the one thing `php -l` sees.
-            let travelling = view
-                .declared_classes()
-                .into_iter()
-                .map(|declared| declared.fqn.as_str().to_owned())
-                .collect::<std::collections::HashSet<_>>();
-
+        .analysed(one.file, |view| {
             view.name_references()
                 .into_iter()
                 .filter(|name| !name.path.as_str().contains('\\'))
@@ -241,13 +336,20 @@ fn orphans_of(
                     // here. One reached through a `use` line keeps working, because the line moves
                     // with the file; one reached anywhere else never depended on this.
                     let neighbour = format!("{old_namespace}\\{}", name.path.as_str());
-                    (resolved == neighbour && resolved != old_fqn && !travelling.contains(resolved))
-                        .then(|| Wanted {
-                            file: moved,
-                            at: name.range.start(),
-                            instead: neighbour.clone(),
-                            write: neighbour,
-                        })
+                    if resolved != neighbour {
+                        return None;
+                    }
+                    // A neighbour that moves too is this file's neighbour still, or somewhere else
+                    // again -- and then the plan for *its* file asks for the import.
+                    if moves.classes.contains_key(resolved) {
+                        return None;
+                    }
+                    Some(Wanted {
+                        file: one.file,
+                        at: name.range.start(),
+                        instead: neighbour.clone(),
+                        write: neighbour,
+                    })
                 })
                 .collect()
         })
@@ -319,15 +421,26 @@ fn add_imports(
     }
 }
 
+/// `written`, a class name in a configuration file, naming the class's new place -- with the
+/// leading separator it had. `None` for text that is not this class's name written out.
+fn moved_name(written: &str, old_fqn: &str, new_fqn: &str) -> Option<String> {
+    let name = written.trim_start_matches('\\');
+    let leading = &written[..written.len() - name.len()];
+    name.eq_ignore_ascii_case(old_fqn)
+        .then(|| format!("{leading}{new_fqn}"))
+}
+
 /// The class a PSR-4 file is named after: its basename, when it is PHP.
-fn class_name_of(path: &std::path::Path) -> Option<String> {
+fn class_name_of(path: &Path) -> Option<String> {
     match path.extension()?.to_str()? {
         "php" => Some(path.file_stem()?.to_str()?.to_owned()),
         _ => None,
     }
 }
 
-/// A URI the client sent as a string, which is how the file-operation requests carry them.
-fn parsed(uri: &str) -> Option<Uri> {
-    uri.parse().ok()
+/// The path of a URI the client sent as a string, which is how the file-operation requests carry
+/// them.
+fn path_of(uri: &str) -> Option<PathBuf> {
+    let uri: Uri = uri.parse().ok()?;
+    Some(uri.to_file_path()?.to_path_buf())
 }

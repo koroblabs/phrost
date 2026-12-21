@@ -124,6 +124,10 @@ impl IndexView<'_> {
                 // is a question for the reader rather than for a scanner.
                 let (class, method) = match found.target {
                     ConfigTarget::Class => (written, None),
+                    // `'@App\Till'`: a service registered under its own class name, so the key is
+                    // the class. Left out, a rename moved the `App\Till:` it is declared as and not
+                    // the arguments asking for it, and the container no longer built.
+                    ConfigTarget::CatalogKey(_) if written.contains('\\') => (written, None),
                     ConfigTarget::Callable => match written.split_once("::") {
                         Some((class, method)) => (class, Some(method)),
                         None => (written, None),

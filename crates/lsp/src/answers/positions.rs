@@ -81,6 +81,20 @@ impl<'a> Positions<'a> {
         range: TextRange,
     ) -> Option<Location> {
         let uri = Uri::from_file_path(path)?;
+        let (text, lines) = self.text_at(path)?;
+        Some(Location {
+            uri,
+            range: convert::range_of(text, lines, range),
+        })
+    }
+
+    /// What is written at a range of a file the index does not hold.
+    pub(crate) fn written_in(&mut self, path: &std::path::Path, range: TextRange) -> Option<&str> {
+        let (text, _) = self.text_at(path)?;
+        text.get(usize::from(range.start())..usize::from(range.end()))
+    }
+
+    fn text_at(&mut self, path: &std::path::Path) -> Option<(&str, &LineIndex)> {
         if !self.read_paths.contains_key(path) {
             // The editor's copy first, for the reason every other reader here prefers it: a file
             // being edited is what the person asking is looking at.
@@ -92,10 +106,7 @@ impl<'a> Positions<'a> {
             self.read_paths.insert(path.to_path_buf(), (text, lines));
         }
         let (text, lines) = self.read_paths.get(path)?;
-        Some(Location {
-            uri,
-            range: convert::range_of(text, lines, range),
-        })
+        Some((text, lines))
     }
 
     /// The URI of a file, for grouping edits by document.

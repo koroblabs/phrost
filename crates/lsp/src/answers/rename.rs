@@ -253,7 +253,9 @@ impl Backend {
 /// Overlap and not only equality, because the reason two edits meet is that one range is derived
 /// from another and nothing guarantees they agree on where it ends. The first is kept, which is
 /// the leftmost: the ranges are sorted, so a wider one starting earlier wins over what it covers.
-fn one_edit_per_place(edits: HashMap<Uri, Vec<TextEdit>>) -> HashMap<Uri, Vec<TextEdit>> {
+pub(super) fn one_edit_per_place(
+    edits: HashMap<Uri, Vec<TextEdit>>,
+) -> HashMap<Uri, Vec<TextEdit>> {
     edits
         .into_iter()
         .map(|(uri, mut here)| {

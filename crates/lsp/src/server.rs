@@ -232,21 +232,29 @@ impl LanguageServer for Backend {
                     resolve_provider: Some(true),
                 }),
                 // PSR-4 makes a class's name a function of its file's path, so a client that is
-                // about to move one asks here what else has to change. Only PHP, and only
+                // about to move one asks here what else has to change. PHP and directories, and only
                 // `willRename`: the edits belong in the same undo step as the move, and there is
                 // nothing left to say once it has happened.
                 workspace: Some(WorkspaceServerCapabilities {
                     workspace_folders: None,
                     file_operations: Some(WorkspaceFileOperationsServerCapabilities {
                         will_rename: Some(FileOperationRegistrationOptions {
-                            filters: vec![FileOperationFilter {
+                            // A directory by any name: renaming one moves every class below it, and
+                            // the client says only that the directory moved.
+                            filters: [
+                                ("**/*.php", FileOperationPatternKind::File),
+                                ("**/*", FileOperationPatternKind::Folder),
+                            ]
+                            .into_iter()
+                            .map(|(glob, matches)| FileOperationFilter {
                                 scheme: Some("file".to_owned()),
                                 pattern: FileOperationPattern {
-                                    glob: "**/*.php".to_owned(),
-                                    matches: Some(FileOperationPatternKind::File),
+                                    glob: glob.to_owned(),
+                                    matches: Some(matches),
                                     options: None,
                                 },
-                            }],
+                            })
+                            .collect(),
                         }),
                         ..WorkspaceFileOperationsServerCapabilities::default()
                     }),
