@@ -13,17 +13,19 @@ impl Workspace {
         self.stubs.len()
     }
 
+    /// Every framework id phrost can detect or a project can name, whether or not it is in force.
+    ///
+    /// Here because this is the one module that asks the framework seam anything; the reference of
+    /// lint rules needs it to say which integrations a rule can ever run under.
+    pub fn known_frameworks() -> Vec<&'static str> {
+        phrost_framework::known_ids()
+    }
+
     /// Ids of the frameworks in force, for the startup log.
     pub fn frameworks(&self) -> &[&'static str] {
         &self.frameworks
     }
 
-    /// The same, said the way a log should say it: which are on, and which the project asked for.
-    ///
-    /// Worth distinguishing because the two failures look identical from outside. A framework that
-    /// was *not* detected explains a project whose services and hooks resolve to nothing; a
-    /// framework that was only detected because the configuration named it explains one where a
-    /// contract fires somewhere it should not. Neither is visible if the log says only the ids.
     /// How many paths the project and its frameworks take out of the walk, for the startup log.
     pub fn excluded_count(&self) -> usize {
         self.path_rules.excluded().len()
@@ -34,6 +36,12 @@ impl Workspace {
         self.path_rules.included().len()
     }
 
+    /// The same, said the way a log should say it: which are on, and which the project asked for.
+    ///
+    /// Worth distinguishing because the two failures look identical from outside. A framework that
+    /// was *not* detected explains a project whose services and hooks resolve to nothing; a
+    /// framework that was only detected because the configuration named it explains one where a
+    /// contract fires somewhere it should not. Neither is visible if the log says only the ids.
     pub fn framework_summary(&self) -> String {
         if self.frameworks.is_empty() {
             return "none detected".to_owned();
@@ -54,7 +62,6 @@ impl Workspace {
         self.layout.as_ref()
     }
 
-    /// The house style a formatting request reprints in.
     /// The rules a reader is shown without asking for them.
     pub fn editor_lint(&self) -> phrost_syntax_features::lint::LintSelection<'_> {
         phrost_syntax_features::lint::LintSelection {
@@ -64,7 +71,7 @@ impl Workspace {
         }
     }
 
-    /// The checks a project asked for beyond the ones that state a fact.
+    /// The checks a project asked for beyond the ones that always run.
     ///
     /// The same list the syntax rules read, because a person naming a rule in `phrost.toml` does not
     /// care which engine implements it.
@@ -75,12 +82,9 @@ impl Workspace {
         }
     }
 
-    /// The rules the project named, either way.
-    ///
-    /// For a caller that chooses the categories itself -- the checker takes them on the command line
-    /// -- and must still honour what the project said: a rule switched off is off however the
-    /// categories were chosen, or the checker reports what the editor does not.
-    /// The lint categories in force: what `phrost.toml` asked for, or the two that state a fact.
+    /// The lint categories in force: what `phrost.toml` asked for, or
+    /// [`LintCategory::UNASKED`](phrost_syntax_features::lint::LintCategory::UNASKED) where it
+    /// names none.
     ///
     /// Read by the checker as well as by the editor. A command line that started from an empty list
     /// instead reported nothing from the syntax rules while the editor underlined their findings in
@@ -91,6 +95,11 @@ impl Workspace {
         &self.lint.categories
     }
 
+    /// The rules the project named, either way.
+    ///
+    /// For a caller that chooses the categories itself -- the checker takes them on the command line
+    /// -- and must still honour what the project said: a rule switched off is off however the
+    /// categories were chosen, or the checker reports what the editor does not.
     pub fn named_lint_rules(&self) -> (&[String], &[String]) {
         (&self.lint.off, &self.lint.on)
     }
@@ -103,6 +112,7 @@ impl Workspace {
         &self.config_errors
     }
 
+    /// The house style a formatting request reprints in.
     pub fn format_style(&self) -> FormatStyle {
         self.format_style
     }

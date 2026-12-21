@@ -64,7 +64,8 @@ impl Check for PossiblyNonObjectReceiver {
 
     fn about(&self) -> &'static str {
         "A method call or property read on a value that may be a scalar as well as an object, \
-        such as `DateTime|int`, which fails on the runs where it is not an object."
+        such as `DateTime|int`, which on the runs where it is not an object is an `Error` for a \
+        call and a warning for a read."
     }
 }
 
@@ -107,6 +108,6 @@ impl Check for NonObjectReceiver {
 
     fn about(&self) -> &'static str {
         "A method call or property read on a value that can only be a scalar, such as \
-        `$name->format()` on a string, which PHP stops on."
+        `$name->format()` on a string: an `Error` for a call, a warning and null for a read."
     }
 }

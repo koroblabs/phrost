@@ -137,7 +137,7 @@ impl Check for SentinelArgument {
     }
 
     fn about(&self) -> &'static str {
-        "An argument that is or may be null or false where the parameter takes neither."
+        "An argument that is or may be null or false where the parameter does not take that value."
     }
 }
 

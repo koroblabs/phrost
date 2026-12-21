@@ -34,7 +34,7 @@ Reported in every project unless a code is named in `off`.
 | `incompatible-reference` | A `&` argument naming a property that cannot hold what the callee may write back into it, such as a null into an `array` property. |
 | `missing-argument` | A call that passes fewer arguments than the callee requires, which raises `ArgumentCountError`. |
 | `undefined-function` | A call to a function that nothing in the project, its dependencies or the bundled stubs declares. |
-| `null-argument`<br>`possibly-null-argument`<br>`false-argument`<br>`possibly-false-argument` | An argument that is or may be null or false where the parameter takes neither. |
+| `null-argument`<br>`possibly-null-argument`<br>`false-argument`<br>`possibly-false-argument` | An argument that is or may be null or false where the parameter does not take that value. |
 | `uninstantiable-class` | A `new` on an abstract class, an interface or a trait, which PHP will not instantiate. |
 | `incompatible-assignment` | A write into a typed property, or an annotated local, of a value its declared type cannot take, such as a string into an `int` property. |
 | `false-assignment`<br>`possibly-false-assignment` | A write into a typed property of a value that is or may be `false` where the property does not take one. |
@@ -54,15 +54,15 @@ Reported in every project unless a code is named in `off`.
 | `unknown-named-parameter`<br>`named-parameter-twice` | A named argument that matches no parameter of the function called, or that overwrites an argument already passed. |
 | `undefined-type`<br>`doc-undefined-type` | A class, interface or enum name in code or in a docblock type that nothing declares. |
 | `null-receiver`<br>`possibly-null-receiver`<br>`possibly-false-receiver` | A method, property or constant reached through a value that is, or may be, null or false, as in `$app->getId()` where `$app` is a `?Application`. |
-| `bad-override` | A method that cannot override the one above it: the parent is final, staticness or visibility changed, parameters dropped, or a new required one added. |
-| `nothing-to-override` | A `#[Override]` on a method or constant that nothing above the class declares, so there is nothing for it to override. |
+| `bad-override` | A method that cannot override the one above it: the parent is final, staticness changed, visibility narrowed, parameters dropped, or a new required one added. |
+| `nothing-to-override` | A `#[Override]` on a method, property or constant that nothing above the class declares, or on a constructor, which PHP never counts as overriding. |
 | `widened-doc-property` | A property whose docblock type admits more than the parent's documents, so code written against the parent can read a value it never expected. |
 | `missing-placeholder`<br>`unused-placeholder` | A format string and its replacement map that disagree: `@name` has no value and prints as written, or a value is supplied that no placeholder uses. |
 | `psr4-mismatch` | A class whose namespace or name does not match its file path, so the autoloader will never find it. |
-| `non-object-receiver` | A method call or property read on a value that can only be a scalar, such as `$name->format()` on a string, which PHP stops on. |
+| `non-object-receiver` | A method call or property read on a value that can only be a scalar, such as `$name->format()` on a string: an `Error` for a call, a warning and null for a read. |
 | `incompatible-return` | A returned value whose type the function's declared return type does not admit, such as `return 'x'` from a function declared `: int`. |
 | `missing-return` | A function with a declared return type that can fall off its end and return nothing. |
-| `null-return`<br>`possibly-null-return`<br>`possibly-false-return` | A return that is, or may be, null or false from a function whose declared type admits neither. |
+| `null-return`<br>`possibly-null-return`<br>`possibly-false-return` | A return that is, or may be, null or false from a function whose declared type does not admit that value. |
 | `misspelt-key` | A literal key read from an array shape that does not declare it but declares one a single edit away, so it is probably a typo. |
 | `impossible-key` | A literal key the container's declared keys exclude, such as `$map[0]` on an `array<string, int>`. |
 | `non-array-subscript` | An element read from a value that holds none, such as `$n['key']` where `$n` is an int, which PHP warns about and evaluates as null. |
@@ -106,7 +106,7 @@ Reported only once the code is named in `on`: a house standard, or a precision a
 | `member-on-object` | A member reached on a value declared `object`, which names no class, so nothing can say whether the member exists. |
 | `member-on-part-of-union` | A method or property used on a `User\|Guest` value where one class of the union does not declare it, which fails on the runs that hand it that class. |
 | `narrowed-doc-property` | A property whose docblock type admits less than the parent's, so a write through the parent may store something the subclass does not admit. |
-| `possibly-non-object-receiver` | A method call or property read on a value that may be a scalar as well as an object, such as `DateTime\|int`, which fails on the runs where it is not an object. |
+| `possibly-non-object-receiver` | A method call or property read on a value that may be a scalar as well as an object, such as `DateTime\|int`, which on the runs where it is not an object is an `Error` for a call and a warning for a read. |
 | `possibly-absent-key` | A key read from an array whose declared type says it may be absent, such as an `array{}` arm or a `key?:` field, which reads as null. |
 | `unused-member` | A private method, property or constant that the class declaring it never uses. |
 | `unused-declaration` | A class or public method or constant whose name no other file in the project writes, so nothing appears to reach it. |
@@ -125,6 +125,7 @@ Read from a template as written, rather than from the PHP its dialect makes of i
 | --- | --- |
 | `unbalanced-directive` | A Blade block directive such as `@if` or `@foreach` that is opened and never closed, or closed without being opened. |
 | `undefined-attribute` | A Twig attribute such as `{{ invoice.totl }}` that no property or getter on the object's class answers. |
+| `unknown-catalog-key` | A template, filter or function a Twig template names that nothing registers, or one that looks like a misspelling of a name that is registered. |
 
 ### Configuration files
 
@@ -141,8 +142,10 @@ where the rule reports code that is right.
 
 - **on** -- reported in a project with no `phrost.toml`.
 - **with its category** -- reported once its category is in `categories`, or its code in `on`.
-- **in Laravel projects**, **in WordPress projects**, ... -- only where phrost finds that
-  framework or library.
+- **in Laravel projects**, **in PHPUnit projects**, ... -- only where phrost finds that framework.
+- **on PHP 8.2+** -- only where the project's oldest PHP, from composer's `require.php`, is that
+  version or newer, since the rule advises something the version added.
+- **never** -- the rule needs an integration phrost has no framework detection for.
 - **held back** -- its category says fact and its content says preference, so phrost keeps it off
   until its code is named in `on`.
 - **off** -- mago itself keeps it off; it runs only when its code is named in `on`.
@@ -162,7 +165,7 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | `no-assign-in-condition` | held back; name in `on` | Detects assignments in conditions which can lead to unexpected behavior and make the code harder to read and understand. |
 | `no-dead-store` | off; name in `on` | Flags assignments to a variable whose value is overwritten by a later assignment without being read in between. The earlier assignment is dead; its value never reaches anything observable. |
 | `no-empty-catch-clause` | with its category | Warns when a `catch` clause is empty.<br>*phrost leaves out:* A `catch` whose block holds a comment saying why it is empty. |
-| `no-legacy-constructor` | with its category | Detects class-named methods that are no longer invoked as constructors in PHP 8 and later. |
+| `no-legacy-constructor` | with its category, on PHP 8.0+ | Detects class-named methods that are no longer invoked as constructors in PHP 8 and later. |
 | `no-missing-format-argument` | with its category | Detects `sprintf`-style format calls where the number of placeholders in the format string exceeds the number of provided values. |
 | `no-only` | with its category, in Pest projects | Detects usage of `->only()` in Pest tests which should not be committed. |
 | `no-redundant-variable` | off; name in `on` | Flags variables that are written or declared but whose value is never read. |
@@ -184,9 +187,9 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | `no-eval` | on | Detects unsafe uses of the `eval` construct. The `eval` construct executes arbitrary code, which can be a major security risk if not used carefully. |
 | `no-ffi` | on | Detects unsafe use of the PHP FFI (Foreign Function Interface) extension. |
 | `no-global` | on | Detects the use of the `global` keyword and the `$GLOBALS` variable. |
-| `no-request-all` | on in Laravel projects | Detects the use of `$request->all()` or `Request::all()` in Laravel applications. |
+| `no-request-all` | on, in Laravel projects | Detects the use of `$request->all()` or `Request::all()` in Laravel applications. |
 | `no-request-variable` | on | Detects the use of the `$_REQUEST` variable, which is considered unsafe. |
-| `no-service-state-mutation` | off; name in `on` | Detects mutations to `$this->property` inside service methods. |
+| `no-service-state-mutation` | off; name in `on`, in Symfony projects | Detects mutations to `$this->property` inside service methods. |
 | `no-shell-execute-string` | on | Detects the use of shell execute strings (`...`) in PHP code. |
 | `no-unsafe-finally` | on | Detects control flow statements in `finally` blocks. |
 
@@ -196,19 +199,19 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | --- | --- | --- |
 | `disallowed-functions` | on | Flags calls to functions that are disallowed via rule configuration. |
 | `disallowed-type-instantiation` | off; name in `on` | Flags direct instantiation of specific types that are disallowed via rule configuration. |
-| `no-db-schema-change` | on in WordPress projects | This rule flags any attempt to alter the database schema (using `CREATE`, `ALTER`, or `DROP`) within a `$wpdb` call. Schema modifications must only occur within a plugin activation hook to prevent catastrophic performance issues and data corruption. |
+| `no-db-schema-change` | never: needs WordPress, which phrost does not detect | This rule flags any attempt to alter the database schema (using `CREATE`, `ALTER`, or `DROP`) within a `$wpdb` call. Schema modifications must only occur within a plugin activation hook to prevent catastrophic performance issues and data corruption. |
 | `no-debug-symbols` | on | Flags calls to debug functions like `var_dump`, `print_r`, `dd`, etc. |
 | `no-insecure-comparison` | on | Detects insecure comparison of passwords or tokens using `==`, `!=`, `===`, or `!==`.<br>*phrost leaves out:* A comparison against a string written in the source, and one of a `foreach` variable against another bare local. |
-| `no-literal-password` | on | Detects the use of literal values for passwords or sensitive data. Storing passwords or sensitive information as literals in code is a security risk and should be avoided. Use environment variables or secure configuration management instead.<br>*phrost leaves out:* A value that cannot be a credential: a message, a type name, a route, a placeholder, an entity tag or a password hash. |
-| `no-roles-as-capabilities` | on in WordPress projects | This rule flags the use of user roles (e.g., `'administrator'`) in functions that expect a granular capability (e.g., `'edit_posts'`). Checking against specific capabilities is a core security principle in WordPress. |
+| `no-literal-password` | on | Detects the use of literal values for passwords or sensitive data. Storing passwords or sensitive information as literals in code is a security risk and should be avoided. Use environment variables or secure configuration management instead.<br>*phrost leaves out:* A value that cannot be a credential: three characters or fewer, one holding a space, a path or route, a word in a non-Latin script, validation rules such as `'required\|string'`, the key's own name, a type or cast name such as `'hashed'`, a placeholder, an entity tag, a password hash, or a message in a file of messages. |
+| `no-roles-as-capabilities` | never: needs WordPress, which phrost does not detect | This rule flags the use of user roles (e.g., `'administrator'`) in functions that expect a granular capability (e.g., `'edit_posts'`). Checking against specific capabilities is a core security principle in WordPress. |
 | `no-short-opening-tag` | on | Disallows the use of short opening tags (`<?`). |
-| `no-unescaped-output` | on in WordPress projects | This rule ensures that any variable or function call that is output directly to the page is properly escaped. All data must be escaped before printing to prevent Cross-Site Scripting (XSS) vulnerabilities. |
-| `nonce-verification` | off; name in `on` | Detects access to `$_POST`, `$_GET`, `$_REQUEST`, or `$_FILES` superglobals inside a function or method that does not call a WordPress nonce verification function (`wp_verify_nonce`, `check_admin_referer`, or `check_ajax_referer`). |
-| `prepared-sql` | off; name in `on` | Detects `$wpdb` query method calls where the SQL string contains variables not passed through `$wpdb->prepare()`. |
+| `no-unescaped-output` | never: needs WordPress, which phrost does not detect | This rule ensures that any variable or function call that is output directly to the page is properly escaped. All data must be escaped before printing to prevent Cross-Site Scripting (XSS) vulnerabilities. |
+| `nonce-verification` | never: needs WordPress, which phrost does not detect | Detects access to `$_POST`, `$_GET`, `$_REQUEST`, or `$_FILES` superglobals inside a function or method that does not call a WordPress nonce verification function (`wp_verify_nonce`, `check_admin_referer`, or `check_ajax_referer`). |
+| `prepared-sql` | never: needs WordPress, which phrost does not detect | Detects `$wpdb` query method calls where the SQL string contains variables not passed through `$wpdb->prepare()`. |
 | `require-preg-quote-delimiter` | on | This rule requires that when using `preg_quote()`, the second `$delimiter` argument is always provided. If the string being quoted contains the same character used for your regex delimiter (e.g., `/`), failing to provide the second argument will prevent that character from being escaped, which can break the regular expression. |
-| `sensitive-parameter` | held back; name in `on` | Requires that parameters that are likely to contain sensitive information (e.g., passwords) are marked with the `#[SensitiveParameter]` attribute to prevent accidental logging or exposure. |
+| `sensitive-parameter` | held back; name in `on`, on PHP 8.2+ | Requires that parameters that are likely to contain sensitive information (e.g., passwords) are marked with the `#[SensitiveParameter]` attribute to prevent accidental logging or exposure. |
 | `tainted-data-to-sink` | on | Detects user (tainted) data being passed directly to sink functions or constructs (such as `echo`, `print`, or user-defined "log" functions). If these functions emit or store data without sanitization, it could lead to Cross-Site Scripting (XSS) or other injection attacks. |
-| `validated-sanitized-input` | off; name in `on` | Detects use of superglobal variables (`$_GET`, `$_POST`, `$_REQUEST`, `$_COOKIE`, `$_SERVER`) that are not properly sanitized before use. |
+| `validated-sanitized-input` | never: needs WordPress, which phrost does not detect | Detects use of superglobal variables (`$_GET`, `$_POST`, `$_REQUEST`, `$_COOKIE`, `$_SERVER`) that are not properly sanitized before use. |
 
 ### deprecation (7)
 
@@ -227,11 +230,11 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | Code | By default | What it reports |
 | --- | --- | --- |
 | `combine-consecutive-issets` | with its category | Suggests combining consecutive calls to `isset()` when they are joined by a logical AND. |
-| `final-controller` | with its category, in Symfony or Laravel or Tempest or Spiral or CakePHP or Yii projects | Enforces that controller classes are declared as `final`. |
+| `final-controller` | with its category, in Symfony or Laravel projects | Enforces that controller classes are declared as `final`. |
 | `loop-does-not-iterate` | with its category | Detects loops (for, foreach, while, do-while) that unconditionally break or return before executing even a single iteration. Such loops are misleading or redundant since they give the impression of iteration but never actually do so. |
 | `middleware-in-routes` | with its category, in Laravel projects | This rule warns against applying middlewares in controllers. |
 | `no-array-accumulation-in-loop` | off; name in `on` | Detects O(n²) array accumulation patterns inside loops. |
-| `no-direct-db-query` | with its category, in WordPress projects | This rule flags all direct method calls on the global `$wpdb` object. Direct database queries bypass the WordPress object cache, which can lead to poor performance. Using high-level functions like `get_posts()` is safer and more efficient. |
+| `no-direct-db-query` | never: needs WordPress, which phrost does not detect | This rule flags all direct method calls on the global `$wpdb` object. Direct database queries bypass the WordPress object cache, which can lead to poor performance. Using high-level functions like `get_posts()` is safer and more efficient. |
 | `no-implicit-model-query` | with its category, in Laravel projects | Detects query-builder methods (`where`, `orderBy`, `with`, ...) called statically on an Eloquent model. Such calls are forwarded to a new query through `__callStatic`. Starting the chain with an explicit `query()` makes the query obvious and improves IDE support. |
 | `no-ini-set` | with its category | Enforces that ini_set is not used. |
 | `no-inline` | off; name in `on` | Disallows inline content (text outside of PHP tags) in source files. |
@@ -240,49 +243,49 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | `no-side-effects-with-declarations` | off; name in `on` | Enforces that a PHP file either declares symbols (classes, functions, constants, interfaces, traits, enums) or causes side-effects, but not both. |
 | `no-sprintf-concat` | with its category | Disallows string concatenation with the result of an `sprintf` call. |
 | `prefer-anonymous-migration` | with its category, in Laravel projects | Prefer using anonymous classes for Laravel migrations instead of named classes. Anonymous classes are more concise and reduce namespace pollution, making them the recommended approach for migrations. |
-| `prefer-array-spread` | off; name in `on` | Detects calls to `array_merge()` and suggests using the array spread operator (`...`) in an array literal instead. |
+| `prefer-array-spread` | off; name in `on`, on PHP 8.1+ | Detects calls to `array_merge()` and suggests using the array spread operator (`...`) in an array literal instead. |
 | `prefer-array-validation-rules` | with its category, in Laravel projects | Detects `\|`-delimited validation rule strings in a `rules()` method. Expressing the rules as an array keeps a consistent structure and avoids ambiguity when a rule value itself contains a `\|`, such as a `regex` pattern. |
-| `prefer-arrow-function` | with its category | Promotes the use of arrow functions (`fn() => ...`) over traditional closures (`function() { ... }`). |
+| `prefer-arrow-function` | with its category, on PHP 7.4+ | Promotes the use of arrow functions (`fn() => ...`) over traditional closures (`function() { ... }`). |
 | `prefer-casts-method` | with its category, in Laravel projects | Detects the `$casts` property on an Eloquent model. Laravel 11 introduced the `casts()` method as the modern way to declare attribute casts, allowing the cast values to be expressed with code (such as enum or class references) rather than a static array. |
-| `prefer-datetimeimmutable-create-from-timestamp` | off; name in `on` | Suggests `DateTimeImmutable::createFromTimestamp()` when a Unix timestamp is converted to a string and parsed by the `DateTimeImmutable` constructor. |
+| `prefer-datetimeimmutable-create-from-timestamp` | off; name in `on`, on PHP 8.4+ | Suggests `DateTimeImmutable::createFromTimestamp()` when a Unix timestamp is converted to a string and parsed by the `DateTimeImmutable` constructor. |
 | `prefer-dedicated-status-assertion` | with its category, in Laravel projects | Detects calls to `assertStatus()` with a status code that has a dedicated assertion method, such as `assertOk()` for `200` or `assertNotFound()` for `404`. The dedicated methods read better and state the expected outcome directly. |
 | `prefer-early-continue` | with its category | Suggests using early continue pattern when a loop body contains only a single if statement. |
 | `prefer-early-return` | off; name in `on` | Suggests using early return pattern when a function body contains only a single if statement. |
 | `prefer-explode-over-preg-split` | off; name in `on` | Detects calls to `preg_split()` whose pattern has no regex meta-characters and no modifiers, which means the split could be done with `explode()` and no regex engine at all. |
 | `prefer-fake-helper` | with its category, in Laravel projects | Detects use of the `$this->faker` property inside a Laravel model factory. The global `fake()` helper is the modern equivalent and does not depend on the property being set. |
-| `prefer-first-class-callable` | with its category | Promotes the use of first-class callable syntax (`...`) for creating closures. |
+| `prefer-first-class-callable` | with its category, on PHP 8.1+ | Promotes the use of first-class callable syntax (`...`) for creating closures. |
 | `prefer-interface` | with its category, in Symfony projects | Detects when an implementation class is used instead of the interface. |
-| `prefer-null-coalescing-assignment` | with its category | Suggests the null coalescing assignment operator (`??=`) when the right operand of `??` assigns to the same variable or property as its left operand. |
-| `prefer-pre-increment` | off; name in `on` | Enforces the use of pre-increment (`++$i`) and pre-decrement (`--$i`) over post-increment (`$i++`) and post-decrement (`$i--`). |
+| `prefer-null-coalescing-assignment` | with its category, on PHP 7.4+ | Suggests the null coalescing assignment operator (`??=`) when the right operand of `??` assigns to the same variable or property as its left operand. |
+| `prefer-pre-increment` | off; name in `on`, in Symfony projects | Enforces the use of pre-increment (`++$i`) and pre-decrement (`--$i`) over post-increment (`$i++`) and post-decrement (`$i--`). |
 | `prefer-self` | off; name in `on` | Suggests using `self` when a class refers to itself by name. |
 | `prefer-self-return-type` | off; name in `on` | Suggests using `self` when a method's return type refers to its own enclosing class by name. |
 | `prefer-static-closure` | with its category | Suggests adding the `static` keyword to closures and arrow functions that don't use `$this`. |
-| `prefer-test-attribute` | off; name in `on` | Suggests using PHPUnit's `#[Test]` attribute instead of the `test` method name prefix. |
+| `prefer-test-attribute` | off; name in `on`, in PHPUnit projects | Suggests using PHPUnit's `#[Test]` attribute instead of the `test` method name prefix. |
 | `prefer-view-array` | with its category, in Laravel projects | Prefer passing data to views using the array parameter in the `view()` function, rather than chaining the `with()` method.` |
 | `prefer-while-loop` | with its category | Suggests using a `while` loop instead of a `for` loop when the `for` loop does not have any initializations or increments. This can make the code more readable and concise. |
-| `psl-array-functions` | with its category, in Psl projects | This rule enforces the usage of Psl array functions over their PHP counterparts. Psl array functions are preferred because they are type-safe and provide more consistent behavior. |
-| `psl-data-structures` | with its category, in Psl projects | This rule enforces the usage of Psl data structures over their SPL counterparts. |
-| `psl-datetime` | with its category, in Psl projects | This rule enforces the usage of Psl DateTime classes and functions over their PHP counterparts. |
-| `psl-math-functions` | with its category, in Psl projects | This rule enforces the usage of Psl math functions over their PHP counterparts. Psl math functions are preferred because they are type-safe and provide more consistent behavior. |
-| `psl-output` | with its category, in Psl projects | This rule enforces the usage of Psl output functions over their PHP counterparts. Psl output functions are preferred because they are type-safe and provide more consistent behavior. |
-| `psl-randomness-functions` | with its category, in Psl projects | This rule enforces the usage of Psl randomness functions over their PHP counterparts. |
-| `psl-regex-functions` | with its category, in Psl projects | This rule enforces the usage of Psl regex functions over their PHP counterparts. |
-| `psl-sleep-functions` | with its category, in Psl projects | This rule enforces the usage of Psl sleep functions over their PHP counterparts. |
-| `psl-string-functions` | with its category, in Psl projects | This rule enforces the usage of Psl string functions over their PHP counterparts. |
+| `psl-array-functions` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl array functions over their PHP counterparts. Psl array functions are preferred because they are type-safe and provide more consistent behavior. |
+| `psl-data-structures` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl data structures over their SPL counterparts. |
+| `psl-datetime` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl DateTime classes and functions over their PHP counterparts. |
+| `psl-math-functions` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl math functions over their PHP counterparts. Psl math functions are preferred because they are type-safe and provide more consistent behavior. |
+| `psl-output` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl output functions over their PHP counterparts. Psl output functions are preferred because they are type-safe and provide more consistent behavior. |
+| `psl-randomness-functions` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl randomness functions over their PHP counterparts. |
+| `psl-regex-functions` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl regex functions over their PHP counterparts. |
+| `psl-sleep-functions` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl sleep functions over their PHP counterparts. |
+| `psl-string-functions` | never: needs Psl, which phrost does not detect | This rule enforces the usage of Psl string functions over their PHP counterparts. |
 | `require-namespace` | off; name in `on` | Detects files that contain definitions (classes, interfaces, enums, traits, functions, or constants) but do not declare a namespace. Using namespaces helps avoid naming conflicts and improves code organization. |
 | `single-class-per-file` | with its category | Ensures that each file contains at most one class-like definition (class, interface, enum, or trait). |
 | `sorted-integer-keys` | off; name in `on` | Detects array literals with integer keys that are not in ascending order. |
 | `use-compound-assignment` | with its category | Enforces the use of compound assignment operators (e.g., `+=`, `.=`) over their more verbose equivalents (`$var = $var + ...`). |
-| `use-wp-functions` | with its category, in WordPress projects | This rule encourages using WordPress's wrapper functions instead of native PHP functions for common tasks like HTTP requests, filesystem operations, and data handling. The WordPress APIs provide a consistent, secure, and reliable abstraction that works across different hosting environments. |
+| `use-wp-functions` | never: needs WordPress, which phrost does not detect | This rule encourages using WordPress's wrapper functions instead of native PHP functions for common tasks like HTTP requests, filesystem operations, and data handling. The WordPress APIs provide a consistent, secure, and reliable abstraction that works across different hosting environments. |
 | `yoda-conditions` | off; name in `on` | This rule controls the use of "Yoda" conditions for comparisons, where the constant, literal, or function call appears on the left side and the variable on the right. |
 
 ### clarity (22)
 
 | Code | By default | What it reports |
 | --- | --- | --- |
-| `explicit-octal` | with its category | Detects implicit octal numeral notation and suggests replacing it with explicit octal numeral notation. |
-| `instanceof-stringable` | with its category | Detects the legacy pattern `is_object($x) && method_exists($x, '__toString')` and suggests replacing it with `$x instanceof Stringable` for improved readability and performance. |
-| `literal-named-argument` | with its category | Enforces that literal values used as arguments in function or method calls are passed as **named arguments**. |
+| `explicit-octal` | with its category, on PHP 8.1+ | Detects implicit octal numeral notation and suggests replacing it with explicit octal numeral notation. |
+| `instanceof-stringable` | with its category, on PHP 8.0+ | Detects the legacy pattern `is_object($x) && method_exists($x, '__toString')` and suggests replacing it with `$x instanceof Stringable` for improved readability and performance. |
+| `literal-named-argument` | with its category, on PHP 8.0+ | Enforces that literal values used as arguments in function or method calls are passed as **named arguments**. |
 | `missing-docs` | off; name in `on` | Detects declarations that are missing a docblock. |
 | `no-empty` | with its category | Detects the use of the `empty()` construct. |
 | `no-hash-emoji` | with its category | Discourages usage of the `#️⃣` emoji in place of the ASCII `#`. |
@@ -293,9 +296,9 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | `no-short-bool-cast` | off; name in `on` | Detects the use of double negation `!!$expr` as a shorthand for `(bool) $expr`. |
 | `no-shorthand-ternary` | with its category | Detects the use of the shorthand ternary and elvis operators. |
 | `no-variable-variable` | with its category | Discourages usage of PHP's variable variables feature. |
-| `readable-literal` | with its category | Enforces using underscore separators in numeric literals for improved readability. |
-| `str-contains` | with its category | Detects `strpos($a, $b) !== false` and `strpos($a, $b) === false` comparisons and suggests replacing them with `str_contains($a, $b)` or `!str_contains($a, $b)` for improved readability and intent clarity. |
-| `str-starts-with` | with its category | Detects `strpos($a, $b) === 0` comparisons and suggests replacing them with `str_starts_with($a, $b)` for improved readability and intent clarity. |
+| `readable-literal` | with its category, on PHP 7.4+ | Enforces using underscore separators in numeric literals for improved readability. |
+| `str-contains` | with its category, on PHP 8.0+ | Detects `strpos($a, $b) !== false` and `strpos($a, $b) === false` comparisons and suggests replacing them with `str_contains($a, $b)` or `!str_contains($a, $b)` for improved readability and intent clarity. |
+| `str-starts-with` | with its category, on PHP 8.0+ | Detects `strpos($a, $b) === 0` comparisons and suggests replacing them with `str_starts_with($a, $b)` for improved readability and intent clarity. |
 | `tagged-fixme` | with its category | Detects FIXME comments that are not tagged with a user or issue reference. Untagged FIXME comments are not actionable and can be easily missed by the team. Tagging the FIXME comment with a user or issue reference ensures that the issue is tracked and resolved. |
 | `tagged-todo` | with its category | Detects TODO comments that are not tagged with a user or issue reference. Untagged TODOs can be difficult to track and may be forgotten. Tagging TODOs with a user or issue reference makes it easier to track progress and ensures that tasks are not forgotten. |
 | `use-dedicated-expectation` | with its category, in Pest projects | Use dedicated matchers instead of function calls in Pest tests. |

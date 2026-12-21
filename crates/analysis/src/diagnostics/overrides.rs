@@ -63,8 +63,8 @@ impl Check for NothingToOverride {
     }
 
     fn about(&self) -> &'static str {
-        "A `#[Override]` on a method or constant that nothing above the class declares, so there \
-        is nothing for it to override."
+        "A `#[Override]` on a method, property or constant that nothing above the class declares, \
+        or on a constructor, which PHP never counts as overriding."
     }
 }
 
@@ -93,8 +93,8 @@ impl Check for BadOverride {
     }
 
     fn about(&self) -> &'static str {
-        "A method that cannot override the one above it: the parent is final, staticness or \
-        visibility changed, parameters dropped, or a new required one added."
+        "A method that cannot override the one above it: the parent is final, staticness changed, \
+        visibility narrowed, parameters dropped, or a new required one added."
     }
 }
 

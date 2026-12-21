@@ -142,7 +142,7 @@ impl Check for NullableReturn {
     }
 
     fn about(&self) -> &'static str {
-        "A return that is, or may be, null or false from a function whose declared type admits \
-        neither."
+        "A return that is, or may be, null or false from a function whose declared type does not \
+        admit that value."
     }
 }

@@ -459,6 +459,7 @@ pub fn catalogue() -> Vec<CheckEntry> {
         .chain([
             template::ENTRY,
             twig_attributes::ENTRY,
+            catalog::TWIG_ENTRY,
             catalog::CONFIG_ENTRY,
         ])
         .collect()

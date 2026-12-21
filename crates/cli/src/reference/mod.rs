@@ -31,7 +31,9 @@ impl Reference {
         Self::checks(&mut out, &check_catalogue());
         Self::rules(
             &mut out,
-            &phrost_syntax_features::lint::catalogue::catalogue(),
+            &phrost_syntax_features::lint::catalogue::catalogue(
+                &phrost_lsp::Workspace::known_frameworks(),
+            ),
         );
         out
     }
@@ -123,23 +125,25 @@ impl Reference {
 
     /// What a project with no `phrost.toml` gets, and what it takes to change that.
     fn default_of(rule: &LintRuleEntry) -> String {
-        let with = |needs: &[String]| match needs {
-            [] => String::new(),
-            names => format!(" in {} projects", names.join(" or ")),
+        if let Some(needs) = &rule.never {
+            return format!("never: needs {needs}, which phrost does not detect");
+        }
+        let mut said = if rule.unasked {
+            "on".to_owned()
+        } else if !rule.on_in_mago {
+            "off; name in `on`".to_owned()
+        } else if rule.held_back {
+            "held back; name in `on`".to_owned()
+        } else {
+            "with its category".to_owned()
         };
-        if rule.unasked {
-            return format!("on{}", with(&rule.needs));
+        if !rule.needs.is_empty() {
+            let _ = write!(said, ", in {} projects", rule.needs.join(" or "));
         }
-        if !rule.on_in_mago {
-            return "off; name in `on`".to_owned();
+        if let Some(php) = &rule.php {
+            let _ = write!(said, ", on PHP {php}+");
         }
-        if rule.held_back {
-            return "held back; name in `on`".to_owned();
-        }
-        format!(
-            "with its category{}",
-            with(&rule.needs).replacen(" in", ", in", 1)
-        )
+        said
     }
 
     /// Text that sits in one table cell.
@@ -184,8 +188,10 @@ where the rule reports code that is right.
 
 - **on** -- reported in a project with no `phrost.toml`.
 - **with its category** -- reported once its category is in `categories`, or its code in `on`.
-- **in Laravel projects**, **in WordPress projects**, ... -- only where phrost finds that
-  framework or library.
+- **in Laravel projects**, **in PHPUnit projects**, ... -- only where phrost finds that framework.
+- **on PHP 8.2+** -- only where the project's oldest PHP, from composer's `require.php`, is that
+  version or newer, since the rule advises something the version added.
+- **never** -- the rule needs an integration phrost has no framework detection for.
 - **held back** -- its category says fact and its content says preference, so phrost keeps it off
   until its code is named in `on`.
 - **off** -- mago itself keeps it off; it runs only when its code is named in `on`.

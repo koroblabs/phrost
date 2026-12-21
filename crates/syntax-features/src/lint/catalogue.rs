@@ -7,8 +7,12 @@
 
 use mago_allocator::LocalArena;
 use mago_linter::{
-    Linter, integration::IntegrationSet, requirements::RuleRequirements, settings::Settings,
+    Linter,
+    integration::{Integration, IntegrationSet},
+    requirements::RuleRequirements,
+    settings::Settings,
 };
+use mago_php_version::PHPVersion;
 
 use super::{LintCategory, LintSelection, PREFERENCE_IN_A_FACTUAL_CATEGORY, php_floor::PhpFloor};
 
@@ -22,9 +26,15 @@ pub struct LintRuleEntry {
     /// Whether mago runs the rule unless told not to. A rule mago keeps off runs only when a
     /// project names it in `on`.
     pub on_in_mago: bool,
-    /// The integrations the rule needs, any one of them, by mago's name for each. phrost turns an
-    /// integration on for the framework it finds in the project.
+    /// The integrations the rule needs, any one of them, by mago's name for each -- only those
+    /// phrost can turn on, which it does for a framework it finds in the project.
     pub needs: Vec<String>,
+    /// The integrations the rule needs when phrost turns none of them on, so that nothing, naming
+    /// it in `on` included, makes it run.
+    pub never: Option<String>,
+    /// The oldest PHP a project has to say it runs on for the rule to speak, as `8.2`: a rule
+    /// advising something a version added is held to the project's floor (see `PhpFloor`).
+    pub php: Option<String>,
     /// Whether a project with no `phrost.toml` sees it, given the integrations it needs.
     pub unasked: bool,
     /// Whether phrost keeps it off by default even though its category runs: see
@@ -39,8 +49,10 @@ pub struct LintRuleEntry {
 const NARROWED: &[(&str, &str)] = &[
     (
         "no-literal-password",
-        "A value that cannot be a credential: a message, a type name, a route, a placeholder, an \
-         entity tag or a password hash.",
+        "A value that cannot be a credential: three characters or fewer, one holding a space, a \
+         path or route, a word in a non-Latin script, validation rules such as \
+         `'required|string'`, the key's own name, a type or cast name such as `'hashed'`, a \
+         placeholder, an entity tag, a password hash, or a message in a file of messages.",
     ),
     (
         "no-insecure-comparison",
@@ -59,7 +71,14 @@ const NARROWED: &[(&str, &str)] = &[
 ];
 
 /// Every rule mago has, sorted by category and then by code.
-pub fn catalogue() -> Vec<LintRuleEntry> {
+///
+/// `frameworks` are the ids phrost's framework providers answer to, which are what `lint` is handed
+/// as integrations: a rule needing an integration none of them names never runs.
+pub fn catalogue(frameworks: &[&str]) -> Vec<LintRuleEntry> {
+    let reachable = frameworks
+        .iter()
+        .filter_map(|id| id.parse::<Integration>().ok())
+        .collect::<Vec<_>>();
     let arena = LocalArena::new();
     let settings = |integrations: IntegrationSet| Settings {
         php_version: PhpFloor::NEWEST,
@@ -86,16 +105,37 @@ pub fn catalogue() -> Vec<LintRuleEntry> {
         .map(|rule| {
             let meta = rule.meta();
             let category = LintCategory::of(meta.category);
-            let mut needs = Vec::new();
-            integrations_named(meta.requirements, &mut needs);
+            let mut named = Vec::new();
+            integrations_named(meta.requirements, &mut named);
+            let needs = named
+                .iter()
+                .filter(|integration| reachable.contains(integration))
+                .map(|integration| format!("{integration:?}"))
+                .collect::<Vec<_>>();
+            let never = (!named.is_empty() && needs.is_empty()).then(|| {
+                named
+                    .iter()
+                    .map(|integration| format!("{integration:?}"))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            });
+            let php = (category != LintCategory::Deprecation)
+                .then(|| meta.requirements.php_version_ranges())
+                .and_then(|ranges| ranges.iter().find_map(|range| range.min))
+                // 7.0 is the oldest version any of mago's rules is gated on, and a project whose
+                // floor is older still is rare enough that saying so on every such rule is noise.
+                .filter(|min| *min > PHPVersion::PHP70)
+                .map(|min| format!("{}.{}", min.major(), min.minor()));
             let on = on_in_mago.contains(meta.code);
             LintRuleEntry {
                 code: meta.code,
                 category,
                 about: first_paragraph(meta.description),
                 on_in_mago: on,
-                unasked: on && unasked.wants(meta.code, category),
+                unasked: on && never.is_none() && unasked.wants(meta.code, category),
                 needs,
+                never,
+                php,
                 held_back: PREFERENCE_IN_A_FACTUAL_CATEGORY.contains(&meta.code),
                 narrowed: NARROWED
                     .iter()
@@ -130,9 +170,9 @@ fn first_paragraph(description: &str) -> String {
 
 /// Every integration a rule's requirements name, wherever in them. No rule mago has asks for two
 /// at once, so "any of these" is how the reference reads them.
-fn integrations_named(requirements: RuleRequirements, out: &mut Vec<String>) {
+fn integrations_named(requirements: RuleRequirements, out: &mut Vec<Integration>) {
     match requirements {
-        RuleRequirements::Integration(integration) => out.push(format!("{integration:?}")),
+        RuleRequirements::Integration(integration) => out.push(integration),
         RuleRequirements::Any(all) | RuleRequirements::All(all) => {
             for requirement in all {
                 integrations_named(*requirement, out);

@@ -60,6 +60,17 @@ impl Check for UnknownCatalogKey {
     }
 }
 
+/// The same judgement over a Twig template's own text: the templates it includes or extends, and
+/// the filters and functions it calls. Through [`config_diagnostics`](super::config_diagnostics),
+/// which hands a `.twig` file to the view's Twig reader.
+pub(super) const TWIG_ENTRY: CheckEntry = CheckEntry {
+    codes: &[UNKNOWN_CATALOG_KEY],
+    about: "A template, filter or function a Twig template names that nothing registers, or one \
+            that looks like a misspelling of a name that is registered.",
+    asked_for: None,
+    reads: Reads::Templates,
+};
+
 /// The same judgement over a framework's configuration files, which reach it through
 /// [`config_diagnostics`](super::config_diagnostics) rather than as a [`Check`].
 pub(super) const CONFIG_ENTRY: CheckEntry = CheckEntry {

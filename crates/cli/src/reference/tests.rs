@@ -51,7 +51,7 @@ fn every_code_belongs_to_one_check() {
 /// A code a lint rule and a check both answer to would be switched for both by one line.
 #[test]
 fn no_check_shares_a_code_with_a_lint_rule() {
-    let rules = phrost_syntax_features::lint::catalogue::catalogue();
+    let rules = phrost_syntax_features::lint::catalogue::catalogue(&[]);
     let clashes = check_catalogue()
         .iter()
         .flat_map(|check| check.codes.iter())
