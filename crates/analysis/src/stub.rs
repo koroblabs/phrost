@@ -18,15 +18,15 @@ pub(crate) struct Layout {
     /// cursor, so only the lines under it need this.
     indent: String,
     /// One step further in.
-    step: &'static str,
+    step: String,
 }
 
 impl Layout {
     /// Read off the line the cursor is on.
     ///
-    /// The step is inferred from that line rather than configured: a file indented with tabs gets a
-    /// tab and everything else gets PSR-12's four spaces. Nothing in the index says what a project
-    /// indents with, and the line the person is typing on is the closest thing to an answer.
+    /// The step is what that line is further in than the one its block opens on, which is the file's
+    /// own: two spaces in a Drupal module. At the outermost level nothing says, and PSR-12's four
+    /// spaces it is.
     pub(crate) fn at(text: &str, offset: TextSize) -> Self {
         let at = usize::from(offset).min(text.len());
         let line = text[..at].rfind('\n').map_or(0, |end| end + 1);
@@ -34,10 +34,14 @@ impl Layout {
             .chars()
             .take_while(|ch| *ch == ' ' || *ch == '\t')
             .collect::<String>();
-        let step = match indent.contains('\t') {
-            true => "\t",
-            false => "    ",
-        };
+        let step = text[..line]
+            .lines()
+            .rev()
+            .filter(|above| !above.trim().is_empty())
+            .map(|above| &above[..above.len() - above.trim_start().len()])
+            .find(|above| above.len() < indent.len())
+            .and_then(|above| indent.strip_prefix(above))
+            .map_or_else(|| Self::usual_step(&indent), str::to_owned);
         Self { indent, step }
     }
 
@@ -48,11 +52,23 @@ impl Layout {
     pub(crate) fn inside(indent: &str) -> Self {
         Self {
             indent: indent.to_owned(),
-            step: match indent.contains('\t') {
-                true => "\t",
-                false => "    ",
-            },
+            step: Self::usual_step(indent),
         }
+    }
+
+    fn usual_step(indent: &str) -> String {
+        match indent.contains('\t') {
+            true => "\t",
+            false => "    ",
+        }
+        .to_owned()
+    }
+
+    /// An empty block opened at the end of the cursor's line, and where inside it the code goes.
+    pub(crate) fn block(&self) -> (String, usize) {
+        let open = format!("{{\n{}{}", self.indent, self.step);
+        let cursor = open.len();
+        (format!("{open}\n{}}}", self.indent), cursor)
     }
 
     /// The declaration, its braces, and where inside them a body goes.
@@ -80,7 +96,7 @@ impl Layout {
         text.push('{');
         text.push('\n');
         text.push_str(&self.indent);
-        text.push_str(self.step);
+        text.push_str(&self.step);
         let cursor = text.len();
         text.push('\n');
         text.push_str(&self.indent);

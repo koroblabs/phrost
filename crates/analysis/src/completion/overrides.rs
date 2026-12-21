@@ -69,6 +69,7 @@ pub(super) fn overrides(
                 Insertion {
                     text,
                     cursor: Some(body),
+                    also_removes: None,
                 }
             }),
             // The stub is the whole declaration, brackets included. There is nothing to add after.

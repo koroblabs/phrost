@@ -42,6 +42,14 @@ pub(crate) enum CompletionContext {
         /// yet. See [`ends_a_statement`].
         whole_statement: bool,
     },
+    /// `$orders.fo|` -- a statement written after the value it is about, where the value is all the
+    /// statement holds.
+    Postfix {
+        receiver: Receiver,
+        /// The value, up to its dot.
+        value: TextRange,
+        prefix: String,
+    },
     /// `$re|` — a local variable or a superglobal.
     Variable { prefix: String },
     /// `function () use (|)` — a closure's capture list, where only a variable of the enclosing
@@ -475,6 +483,10 @@ impl CompletionContext {
             });
         }
 
+        if let Some(postfix) = Self::postfix(text, offset, before, prefix) {
+            return Some(postfix);
+        }
+
         // A subscript, before the operators: `$row['` ends in a quote and not in an operator, and
         // reading it as a name request offers every class in the project inside a string.
         let unquoted = before
@@ -526,6 +538,25 @@ impl CompletionContext {
         })
     }
 
+    /// `$orders.fo|`, where nothing else is in the statement. See `crate::completion::postfix`.
+    fn postfix(text: &str, offset: TextSize, before: &str, prefix: &str) -> Option<Self> {
+        let value = before.strip_suffix('.')?;
+        if prefix.is_empty() || prefix.contains('\\') || value.ends_with(char::is_whitespace) {
+            return None;
+        }
+        let (receiver, root_head) = read_receiver_from(value);
+        if !ends_a_statement(text, offset, root_head) {
+            return None;
+        }
+        let head = root_head?.len();
+        let start = head + (value[head..].len() - value[head..].trim_start().len());
+        Some(Self::Postfix {
+            receiver,
+            value: TextRange::new(TextSize::try_from(start).ok()?, TextSize::of(value)),
+            prefix: prefix.to_owned(),
+        })
+    }
+
     /// The text an offered item replaces.
     ///
     /// Given explicitly rather than left to the client. A client that is not told computes the range
@@ -548,6 +579,7 @@ impl CompletionContext {
             Self::Variable { .. } => true,
             Self::StaticMember { dollar, .. } | Self::Capture { dollar, .. } => *dollar,
             Self::Member { .. }
+            | Self::Postfix { .. }
             | Self::Name { .. }
             | Self::Import { .. }
             | Self::Key { .. }
@@ -560,6 +592,7 @@ impl CompletionContext {
         match self {
             Self::Member { prefix, .. }
             | Self::StaticMember { prefix, .. }
+            | Self::Postfix { prefix, .. }
             | Self::Variable { prefix }
             | Self::Name { prefix, .. }
             | Self::Capture { prefix, .. }

@@ -178,6 +178,15 @@ impl Backend {
                         insertion.and_then(|insertion| insertion.cursor),
                     );
                     let (new_text, format) = written(&item, snippets, kept);
+                    let also_removed =
+                        insertion
+                            .and_then(|insertion| insertion.also_removes)
+                            .map(|range| {
+                                vec![TextEdit {
+                                    range: convert::range_of(&text, &index, range),
+                                    new_text: String::new(),
+                                }]
+                            });
                     // Before the text is moved into the edit. A snippet is not what gets written
                     // -- its `$` are syntax -- so only plain text can stand in for the label.
                     let filter_text = head.filter_text(
@@ -205,16 +214,19 @@ impl Backend {
                         insert_text_format: format,
                         // The `use` line, applied with the name and not instead of it: a client applies
                         // all of an item's edits or none, which is the only way the file stays valid.
-                        additional_text_edits: item.import.map(|import| {
-                            let at = convert::range_of(
-                                &text,
-                                &index,
-                                phrost_model::TextRange::empty(import.at),
-                            );
-                            vec![TextEdit {
-                                range: at,
-                                new_text: import.text,
-                            }]
+                        // Or what the item takes away before the word, for `$orders.foreach`.
+                        additional_text_edits: also_removed.or_else(|| {
+                            item.import.map(|import| {
+                                let at = convert::range_of(
+                                    &text,
+                                    &index,
+                                    phrost_model::TextRange::empty(import.at),
+                                );
+                                vec![TextEdit {
+                                    range: at,
+                                    new_text: import.text,
+                                }]
+                            })
                         }),
                         // The order this list was built in, which a client consults only where its
                         // own match scores tie -- and Zed, given none, ties on kind and then on the

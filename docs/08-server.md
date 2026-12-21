@@ -1947,3 +1947,19 @@ what it reported that the original did not have:
 And one was the checker's own: `[$form, $rows] = $this->start();` was not read as filling `$rows`,
 so of two branches appending to it the last was taken for what every row holds, and a comparison
 with the other was "always false".
+
+## A statement written after its value is two edits, and they may not touch
+
+`$orders.foreach` replaces `$orders.foreach` with a loop, and one edit over all of it is an item
+nobody sees: VS Code filters by the text the edit replaces, and `$orders.fo` is not in `foreach`. So
+the edit is over the word and a second one beside it takes `$orders.` away. The protocol lets the
+two touch and not share a place, "including the same insert position", and with nothing typed the
+first is an insertion where the second ends -- so nothing is offered until a letter is there.
+
+It is offered only where the value is the whole statement so far. There a `.` is a concatenation
+nothing takes, so no other list is hidden; in `echo $a.fo` it is one that something does.
+
+Checked by typing `X.foreac` in front of written `foreach (X as $y)` loops of the reference project,
+517 of them, and applying the first row as a client does: every one it was offered for left the loop
+as written, 246 with the author's own name for `$y`. The 58 it was not offered for walk a literal or
+a `??`, which the reader of a receiver does not take for a value.

@@ -31,7 +31,8 @@ phpantom (93.2 %), Mago (87.1 %), Psalm (81.5 %) and intelephense (76.7 %). Re-r
 
 - **Navigation:** go to definition, declaration, type definition and implementation; find
   references; document highlight; call and type hierarchy; document and workspace symbols.
-- **Editing:** completion (members, names, array keys, docblock tags) with commit characters;
+- **Editing:** completion (members, names, array keys, docblock tags) with commit characters; a
+  statement written after its value (`$orders.foreach`, `.if`, `.ifNull`, `.return`, `.var`);
   signature help; hover with rendered docblocks, and over a finding what its check is for; inlay
   hints; rename, including moving a file or a directory and the namespace it declares; code actions
   (imports, extracting a method, a variable or an interface, `switch` to `match`, a test for a

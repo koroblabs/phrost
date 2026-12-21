@@ -290,6 +290,7 @@ mod closures;
 mod completion;
 mod completion_after_a_closure_holding_a_comment;
 mod completion_after_a_function_its_contract_names;
+mod completion_after_a_value_and_a_dot;
 mod completion_of_a_macro;
 mod completion_on_a_class_named_by_a_value;
 mod completion_on_a_value_being_replaced;
@@ -657,7 +658,12 @@ fn render(world: &World, view: &IndexView<'_>, query: Query, offset: TextSize) -
                     .insert
                     .as_ref()
                     .map_or_else(|| first.label.clone(), marked);
-                let start = usize::from(list.replace.start());
+                let start = first
+                    .insert
+                    .as_ref()
+                    .and_then(|insertion| insertion.also_removes)
+                    .map_or(list.replace.start(), |removed| removed.start());
+                let start = usize::from(start);
                 let end = usize::from(list.replace.end());
                 let line = text[..start].rfind('\n').map_or(0, |at| at + 1);
                 let after = text[line..].find('\n').map_or(text.len(), |at| line + at);

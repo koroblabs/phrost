@@ -13,6 +13,7 @@ mod keywords;
 mod members;
 mod names;
 mod overrides;
+mod postfix;
 mod type_names;
 mod variables;
 
@@ -29,6 +30,7 @@ use self::{
     members::{Access, callable_methods, configured_methods, members},
     names::{Spelling, import_paths, names},
     overrides::overrides,
+    postfix::postfixes,
     type_names::type_keywords,
     variables::{VariablePlace, compacted_names, documented_parameters, variables},
 };
@@ -84,12 +86,20 @@ pub struct Insertion {
     /// A byte offset into [`Self::text`]. `None` leaves the cursor wherever the client puts it,
     /// which is the end.
     pub cursor: Option<usize>,
+    /// Text before what was typed that goes as well: `$orders.` where `foreach` writes the loop over
+    /// it. Apart from [`CompletionList::replace`] because a client filters by the word there, and
+    /// `foreach` is not what `$orders.fo` would find.
+    pub also_removes: Option<TextRange>,
 }
 
 impl Insertion {
     /// Text the cursor has nothing to say about: a qualified name, a quoted key, a named argument.
     pub(crate) fn plain(text: String) -> Self {
-        Self { text, cursor: None }
+        Self {
+            text,
+            cursor: None,
+            also_removes: None,
+        }
     }
 }
 
@@ -494,6 +504,11 @@ pub fn completions(view: &IndexView<'_>, offset: TextSize) -> CompletionList {
     };
 
     let mut list = match &context {
+        CompletionContext::Postfix {
+            receiver,
+            value,
+            prefix,
+        } => postfixes(view, offset, receiver, *value, prefix),
         CompletionContext::Variable { prefix } => {
             variables(view, offset, prefix, VariablePlace::Expression)
         }

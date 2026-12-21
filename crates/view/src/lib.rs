@@ -42,6 +42,7 @@ mod calls;
 mod candidates;
 mod catalog_uses;
 mod chain;
+mod chained_value;
 mod class_body;
 mod closure_this;
 mod closures;
@@ -177,6 +178,7 @@ pub use self::{
     calls::ResolvedCall,
     catalog_uses::CatalogUse,
     chain::{ChainKey, ChainRoot, ChainStep, ReceiverClasses},
+    chained_value::ChainedValue,
     class_body::{ClassBody, DeclaredProperty},
     comments::CommentPlace,
     completion::{
