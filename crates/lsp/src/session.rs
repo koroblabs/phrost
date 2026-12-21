@@ -45,6 +45,14 @@ pub(crate) struct Session {
     pub(crate) supports_rooted_watch: AtomicBool,
     /// Whether a task is already waiting for a composer run to finish.
     pub(crate) waiting_for_composer: AtomicBool,
+    /// Whether a re-read of the project is queued and has not started yet.
+    ///
+    /// One is enough however many changes arrive before it starts, because it reads the
+    /// configuration as it stands when it does. Each change used to queue a re-read of its own: a
+    /// burst of eight saves of `phrost.toml` read a 31 000-file project eight times over, back to
+    /// back, and the server that should have settled at 110-190 MB was measured at 351 MB, 368 in an
+    /// editor, while it worked through them.
+    pub(crate) reconfigure_queued: AtomicBool,
     /// The composer stamp the last re-read of the project was started against.
     ///
     /// So the task waiting for a run can tell whether a re-read already happened after the run was
@@ -155,6 +163,7 @@ impl Session {
             supports_file_watching: AtomicBool::new(false),
             supports_rooted_watch: AtomicBool::new(false),
             waiting_for_composer: AtomicBool::new(false),
+            reconfigure_queued: AtomicBool::new(false),
             reconfigured_for: std::sync::Mutex::new(None),
             supports_type_hierarchy: AtomicBool::new(false),
             supports_snippets: AtomicBool::new(false),

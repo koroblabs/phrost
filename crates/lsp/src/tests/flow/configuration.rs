@@ -372,3 +372,43 @@ async fn a_change_beside_the_lint_rules_reads_the_project_again() {
     "#]]
     .assert_debug_eq(&server.diagnostics_published());
 }
+
+/// A burst of saves reads the project again once, and reads the last of them.
+///
+/// Each save that touches more than `[lint]` used to queue a full re-read of its own, back to back:
+/// eight quick saves of `phrost.toml` on a 31 000-file project held the server at 351 MB for as
+/// long as it took to read the project eight times, where one read peaks at 180. The pass is held
+/// still while the saves arrive -- an editor's saves land while the previous read is running, and
+/// this is that moment made deterministic.
+#[tokio::test]
+async fn a_burst_of_saves_reads_the_project_again_once_and_reads_the_last() {
+    let mut server = Fixture::started_with_settings(UNDOCUMENTED, json!(null)).await;
+    server.open("src/Repo.php").await;
+    let before = *server.backend().passes().borrow();
+
+    let passes = server.watch_passes();
+    let backend = server.backend().clone();
+    let held = backend.indexing.lock().await;
+    for (exclude, rules) in [
+        ("build", "[]"),
+        ("dist", "[]"),
+        ("out", "[\"doc-missing-tags\"]"),
+    ] {
+        server
+            .write_and_notify(&format!(
+                "\n//- /phrost.toml\n[lint]\non = {rules}\n\n[files]\nexclude = [\"{exclude}\"]\n"
+            ))
+            .await;
+    }
+    drop(held);
+    server.pass_ends(passes).await;
+
+    assert_eq!(*server.backend().passes().borrow() - before, 1);
+    expect![[r#"
+        [
+            "Repo.php: none",
+            "Repo.php:12: doc-missing-tags $strict has no @param",
+        ]
+    "#]]
+    .assert_debug_eq(&server.diagnostics_published());
+}

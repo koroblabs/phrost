@@ -95,6 +95,9 @@ impl Backend {
                 self.register_type_hierarchy().await;
             }
             Pass::Reconfigured(root) => {
+                // Started, so a change from here on is one this pass may already have missed, and
+                // queues the next. Before the configuration is read, never after.
+                self.reconfigure_queued.store(false, Ordering::Relaxed);
                 let mut workspace = self.workspace_write().await;
                 self.indexed.store(false, Ordering::Relaxed);
                 workspace.reset_index();

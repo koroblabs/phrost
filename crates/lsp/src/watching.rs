@@ -230,6 +230,10 @@ impl Backend {
                 "project configuration changed; reindexing the project",
             )
             .await;
+        // One queued re-read covers every change before it starts -- see `reconfigure_queued`.
+        if self.reconfigure_queued.swap(true, Ordering::Relaxed) {
+            return;
+        }
         // Off the handler for the same reason startup is: this is a full reindex of the project,
         // and a notification handler that runs one stops every other request for as long as it
         // takes.
