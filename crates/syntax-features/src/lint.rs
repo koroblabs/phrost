@@ -31,6 +31,7 @@ mod deprecation_notice;
 mod descent;
 mod explained_catch;
 mod message_catalog;
+mod misread_store;
 mod php_floor;
 mod placeholder;
 mod test_fixture;
@@ -748,6 +749,11 @@ pub fn lint(
             if code == "no-empty-catch-clause" && ExplainedCatch::is_explained_at(program, span) {
                 return None;
             }
+            if matches!(code, "no-dead-store" | "no-redundant-variable")
+                && misread_store::MisreadStore::is(program, text, code, span)
+            {
+                return None;
+            }
             Some(LintIssue {
                 range: text_range(span),
                 code: code.to_owned(),
@@ -817,6 +823,10 @@ mod no_literal_password_tests;
 #[cfg(test)]
 #[path = "lint/no_literal_password_in_tests.rs"]
 mod no_literal_password_in_tests_tests;
+
+#[cfg(test)]
+#[path = "lint/misread_store_tests.rs"]
+mod misread_store_tests;
 
 #[cfg(test)]
 #[path = "lint/mago_vocabulary.rs"]

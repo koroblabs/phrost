@@ -163,12 +163,12 @@ With no `categories` in `phrost.toml`, the categories that run are `safety` and 
 | `invalid-open-tag` | with its category | Detects misspelled PHP opening tags like `<php?` instead of `<?php`. |
 | `no-assign-in-argument` | off; name in `on` | Detects assignments in function call arguments which can lead to unexpected behavior and make the code harder to read and understand. |
 | `no-assign-in-condition` | held back; name in `on` | Detects assignments in conditions which can lead to unexpected behavior and make the code harder to read and understand. |
-| `no-dead-store` | off; name in `on` | Flags assignments to a variable whose value is overwritten by a later assignment without being read in between. The earlier assignment is dead; its value never reaches anything observable. |
+| `no-dead-store` | off; name in `on` | Flags assignments to a variable whose value is overwritten by a later assignment without being read in between. The earlier assignment is dead; its value never reaches anything observable.<br>*phrost leaves out:* A write through a variable bound by reference, an element written by destructuring (`[$row['a'], $row['b']] = ...`), and a store overwritten only on the right of `&&`, `\|\|`, `??` or a ternary branch. |
 | `no-empty-catch-clause` | with its category | Warns when a `catch` clause is empty.<br>*phrost leaves out:* A `catch` whose block holds a comment saying why it is empty. |
 | `no-legacy-constructor` | with its category, on PHP 8.0+ | Detects class-named methods that are no longer invoked as constructors in PHP 8 and later. |
 | `no-missing-format-argument` | with its category | Detects `sprintf`-style format calls where the number of placeholders in the format string exceeds the number of provided values. |
 | `no-only` | with its category, in Pest projects | Detects usage of `->only()` in Pest tests which should not be committed. |
-| `no-redundant-variable` | off; name in `on` | Flags variables that are written or declared but whose value is never read. |
+| `no-redundant-variable` | off; name in `on` | Flags variables that are written or declared but whose value is never read.<br>*phrost leaves out:* A write through a variable bound by reference (`$cursor = &$data; ... $cursor = $value`), and an element written by destructuring. |
 | `no-unused-closure-capture` | off; name in `on` | Flags variables in a closure's `use (...)` clause that are never read or written inside the closure body. |
 | `no-unused-global` | off; name in `on` | Flags `global $x;` declarations whose name is never read or written inside the surrounding function-like scope. |
 | `no-unused-static` | off; name in `on` | Flags `static $x;` declarations whose name is never read or written inside the surrounding function-like scope. |

@@ -67,6 +67,17 @@ const NARROWED: &[(&str, &str)] = &[
          deprecation.",
     ),
     (
+        "no-dead-store",
+        "A write through a variable bound by reference, an element written by destructuring \
+         (`[$row['a'], $row['b']] = ...`), and a store overwritten only on the right of `&&`, \
+         `||`, `??` or a ternary branch.",
+    ),
+    (
+        "no-redundant-variable",
+        "A write through a variable bound by reference (`$cursor = &$data; ... $cursor = $value`), \
+         and an element written by destructuring.",
+    ),
+    (
         "no-empty-catch-clause",
         "A `catch` whose block holds a comment saying why it is empty.",
     ),
