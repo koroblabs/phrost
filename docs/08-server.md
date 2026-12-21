@@ -1988,3 +1988,13 @@ request at a cursor at 4.3. Two causes, and neither shows in a test:
   of both: 5 ms a question, asked by the two offers that create a file. It compares bytes now.
 
   9.95 ms after. A new offer is measured with `just perf` at both rows, not only by its tests.
+
+## A statement list ends where the code does, and the function may go on printing
+
+`if ($next) { ... } ?></nav><?php }` is an `if` with nothing after it to every reader of the tree,
+since markup between `?>` and `<?php` is no statement. Inverted into an early `return;`, it lost the
+closing tag. What ends a body has to be asked of the text up to the body's own `}`.
+
+Found by inverting every `if` of WordPress and comparing with php-parser: truth tables of the two
+conditions, and the branches printed. 2 283 inversions and 1 585 `try` blocks on four checkouts say
+the same as the code they came from.

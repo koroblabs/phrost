@@ -144,6 +144,28 @@ impl IndexView<'_> {
         found
     }
 
+    /// Whether the call named at `at` declares an exception that nothing in `body` catches.
+    pub(crate) fn a_call_here_throws(
+        &self,
+        hir: &phrost_hir::FileHir,
+        body: phrost_hir::BodyId,
+        at: TextRange,
+    ) -> bool {
+        let statements = hir.body(body).statements;
+        let Some(call) = phrost_body::call_sites_in(hir, statements)
+            .into_iter()
+            .find(|call| {
+                call.callee_range.start() <= at.start() && at.end() <= call.callee_range.end()
+            })
+        else {
+            return false;
+        };
+        let scopes = phrost_body::catch_scopes(hir, statements);
+        self.thrown_by_calls(hir, body, &scopes, Some(call.range))
+            .iter()
+            .any(|site| !self.is_a_programming_error(site.thrown.class.as_str()))
+    }
+
     fn thrown_by_calls(
         &self,
         hir: &phrost_hir::FileHir,

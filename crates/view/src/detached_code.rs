@@ -17,6 +17,89 @@ impl Code<'_> {
             .unwrap_or_default()
     }
 
+    /// The first offset from `at` on that is neither white space nor inside a comment.
+    pub(crate) fn past_blank(&self, mut at: usize) -> usize {
+        loop {
+            let rest = self.text.get(at..).unwrap_or_default();
+            at += rest.len() - rest.trim_start().len();
+            let comment = self
+                .hir
+                .comment_ranges()
+                .iter()
+                .find(|comment| usize::from(comment.start()) == at);
+            match comment {
+                Some(comment) => at = usize::from(comment.end()),
+                None => return at,
+            }
+        }
+    }
+
+    /// `range` with a comment that ends its last line, or `None` where it shares a line with any
+    /// other code: a brace cannot go between the two.
+    pub(crate) fn whole_lines(&self, range: TextRange) -> Option<TextRange> {
+        let start = usize::from(range.start());
+        let line = self.text[..start].rfind('\n').map_or(0, |at| at + 1);
+        if !self.text[line..start].trim().is_empty() {
+            return None;
+        }
+        let end = usize::from(range.end());
+        let rest = self.text[end..].split('\n').next().unwrap_or_default();
+        if rest.trim().is_empty() {
+            return Some(range);
+        }
+        let from = end + (rest.len() - rest.trim_start().len());
+        self.hir
+            .comment_ranges()
+            .iter()
+            .find(|comment| usize::from(comment.start()) == from)
+            // A `//` comment may hold its own line break.
+            .filter(|comment| self.slice(**comment).trim_end() == rest.trim())
+            .and_then(|comment| {
+                let written = from + self.slice(*comment).trim_end().len();
+                Some(TextRange::new(
+                    range.start(),
+                    TextSize::try_from(written).ok()?,
+                ))
+            })
+    }
+
+    /// Where `wanted` is, when it is the next thing written from `at` on.
+    pub(crate) fn next(&self, at: usize, wanted: char) -> Option<usize> {
+        let found = self.past_blank(at);
+        self.text.get(found..)?.starts_with(wanted).then_some(found)
+    }
+
+    /// Where the brace opened at `opens` closes, given where the last statement inside it ends.
+    pub(crate) fn brace_after(&self, opens: usize, last: Option<TextSize>) -> Option<usize> {
+        let mut at = last.map_or(opens + 1, usize::from);
+        // An empty statement is not in the tree.
+        while let Some(empty) = self.next(at, ';') {
+            at = empty + 1;
+        }
+        self.next(at, '}')
+    }
+
+    /// The code of `range`, written `from` deep, at the depth `to`. Its first line comes without
+    /// any: that much is already there.
+    pub(crate) fn at_depth(&self, range: TextRange, from: &str, to: &str) -> String {
+        let strings: Vec<TextRange> = self.strings_across_lines(range).collect();
+        reindented(
+            self.slice(range),
+            usize::from(range.start()),
+            &strings,
+            from,
+            to,
+        )
+    }
+
+    /// The strings of `range` with a line break in them.
+    pub(crate) fn strings_across_lines(&self, range: TextRange) -> impl Iterator<Item = TextRange> {
+        self.hir
+            .string_literals()
+            .filter(move |string| range.contains_range(*string))
+            .filter(|string| self.slice(*string).contains('\n'))
+    }
+
     /// The code and whatever comments were selected around it. `None` when the selection cuts one,
     /// or reaches something that is neither.
     pub(crate) fn with_comments(&self, selected: TextRange, code: TextRange) -> Option<TextRange> {
@@ -136,4 +219,33 @@ impl Code<'_> {
             .trim_end()
             .ends_with('&')
     }
+}
+
+/// `code`, which begins at `start` and is written `from` deep, at the depth `to`.
+///
+/// A line that begins inside one of `strings` is part of a value, and moving it would change what
+/// the program says.
+pub fn reindented(code: &str, start: usize, strings: &[TextRange], from: &str, to: &str) -> String {
+    let mut out = String::new();
+    let mut at = start;
+    for line in code.split_inclusive('\n') {
+        let here = at;
+        at += line.len();
+        let is_data = strings
+            .iter()
+            .any(|string| usize::from(string.start()) < here && here < usize::from(string.end()));
+        if here == start || is_data || line.trim().is_empty() {
+            out.push_str(line);
+            continue;
+        }
+        out.push_str(to);
+        // A line that starts further out than the code did has less to take off.
+        let shared = line
+            .bytes()
+            .zip(from.bytes())
+            .take_while(|(has, takes)| has == takes)
+            .count();
+        out.push_str(&line[shared..]);
+    }
+    out
 }

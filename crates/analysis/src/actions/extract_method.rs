@@ -203,51 +203,20 @@ impl ExtractMethod {
     fn body(found: &MethodExtraction, code: &str, inside: &str) -> String {
         let start = usize::from(found.range.start());
         let Some(assigning) = found.ends_assigning else {
-            return Self::moved(found, code, start, inside);
+            return phrost_view::reindented(code, start, &found.strings, &found.depth, inside);
         };
         let from = usize::from(assigning.start()) - start;
         let to = usize::from(assigning.end()) - start;
         format!(
             "{}return {}",
-            Self::moved(found, &code[..from], start, inside),
-            Self::moved(found, &code[to..], start + to, inside)
+            phrost_view::reindented(&code[..from], start, &found.strings, &found.depth, inside),
+            phrost_view::reindented(
+                &code[to..],
+                start + to,
+                &found.strings,
+                &found.depth,
+                inside
+            )
         )
-    }
-
-    /// The code beginning at `start`, at its new depth. A line that begins inside a string is part of a value, and moving
-    /// it would change what the program says.
-    fn moved(found: &MethodExtraction, code: &str, start: usize, inside: &str) -> String {
-        let mut lines = code.split_inclusive('\n');
-        let first = lines.next().unwrap_or_default();
-        let mut at = start + first.len();
-        let rest: Vec<(usize, &str)> = lines
-            .map(|line| {
-                let here = at;
-                at += line.len();
-                (here, line)
-            })
-            .collect();
-        let is_data = |at: usize| {
-            found
-                .strings
-                .iter()
-                .any(|string| usize::from(string.start()) < at && at < usize::from(string.end()))
-        };
-        let mut out = first.to_owned();
-        for (at, line) in rest {
-            if is_data(at) || line.trim().is_empty() {
-                out.push_str(line);
-                continue;
-            }
-            out.push_str(inside);
-            // A line that starts further out than the code did has less to take off.
-            let shared = line
-                .bytes()
-                .zip(found.depth.bytes())
-                .take_while(|(has, takes)| has == takes)
-                .count();
-            out.push_str(&line[shared..]);
-        }
-        out
     }
 }

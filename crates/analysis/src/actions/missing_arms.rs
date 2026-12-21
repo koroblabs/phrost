@@ -8,11 +8,11 @@
 //! case should do is for a person to write.
 
 use phrost_model::{TextRange, TextSize};
-use phrost_view::{ImportKind, NameAnchor, UnhandledCases};
+use phrost_view::UnhandledCases;
 
 use super::{
     ActionKind, ActionSubject, CodeAction, Offer, SubjectSites, TextEdit,
-    add_method::AddMissingMethod,
+    add_method::AddMissingMethod, names::ClassNames,
 };
 use crate::diagnostics::matches::UNHANDLED_CASE;
 
@@ -120,19 +120,13 @@ impl AddMissingArms {
             let (class, _) = written.rsplit_once("::")?;
             return Some((class.trim_end().to_owned(), None));
         }
-        let offset = found.whole.start();
-        let fqn = found.enumeration.as_str().trim_start_matches('\\');
-        let short = phrost_model::short_name(fqn);
-        let reached = view
-            .resolve_name(offset, short, NameAnchor::Relative, ImportKind::ClassLike)
-            .is_some_and(|location| location.fqn.as_str().eq_ignore_ascii_case(fqn));
-        if reached {
-            return Some((short.to_owned(), None));
-        }
-        Some(match view.import_for(offset, fqn, ImportKind::ClassLike) {
-            Some(edit) => (short.to_owned(), Some(TextEdit::insert(edit.at, edit.text))),
-            None => (format!("\\{fqn}"), None),
-        })
+        let mut names = ClassNames::at(view, found.whole.start());
+        let class = names.written(found.enumeration.as_str());
+        let import = names.into_imports().next();
+        Some((
+            class,
+            import.map(|edit| TextEdit::insert(edit.at, edit.text)),
+        ))
     }
 
     /// What a new arm's line opens with: the last arm's indentation when it starts its own line,

@@ -244,21 +244,11 @@ impl IndexView<'_> {
         .unwrap_or_else(|| "extracted".to_owned());
 
         let indent = self.indentation_at(method.full_range.start());
-        let step = hir
-            .stmt_list(hir.body(method.body?).statements)
-            .first()
-            .map(|&first| self.indentation_at(hir.stmt(first).range().start()))
-            .and_then(|inside| inside.strip_prefix(&indent).map(str::to_owned))
-            .filter(|step| !step.is_empty())
-            .unwrap_or_else(|| "    ".to_owned());
+        let step = self.indent_step().unwrap_or_else(|| "    ".to_owned());
 
         Some(MethodExtraction {
             range: moved,
-            strings: hir
-                .string_literals()
-                .filter(|string| moved.contains_range(*string))
-                .filter(|string| code.slice(*string).contains('\n'))
-                .collect(),
+            strings: code.strings_across_lines(moved).collect(),
             name: self.unused_method_name(&class, &wanted),
             is_static: method.modifiers.is_static(),
             parameters,

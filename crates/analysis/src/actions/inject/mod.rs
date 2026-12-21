@@ -15,9 +15,9 @@
 mod definition;
 mod listed;
 
-use phrost_model::{TextRange, TextSize, short_name};
+use phrost_model::{TextRange, TextSize};
 use phrost_view::{
-    ContainerReach, ImportEdit, ImportKind, IndexView, MemberKind, NameAnchor,
+    ContainerReach, ImportEdit, IndexView, MemberKind,
     built_class::{BuiltClass, DeclaredConstructor, HandedBy},
     services::Service,
 };
@@ -25,7 +25,7 @@ use phrost_view::{
 use self::listed::Listed;
 use super::{
     ActionKind, ActionSubject, CodeAction, FileEdits, Offer, SubjectSites, TextEdit,
-    add_method::AddMissingMethod, doc_tags::tag_edits, new_file::Style, prose,
+    add_method::AddMissingMethod, doc_tags::tag_edits, names::ClassNames, new_file::Style, prose,
 };
 use crate::diagnostics::{member::UNDEFINED_PROPERTY, service_locator::SERVICE_LOCATOR_CALL};
 
@@ -138,17 +138,16 @@ impl InjectService {
             view,
             text: view.current_text()?,
             style: Style::named(view.house_style()),
-            at,
             indent: AddMissingMethod::indent_at(
                 view.current_text()?,
                 usize::from(class.first_method),
             ),
             property,
             handed_as: service.handed_as.as_str(),
-            imports: Vec::new(),
+            names: ClassNames::at(view, at),
             edits: Vec::new(),
         };
-        let ty = writing.class_name(service.handed_as.as_str());
+        let ty = writing.names.written(service.handed_as.as_str());
         let mut elsewhere = Vec::new();
         match &class.handed_by {
             HandedBy::Arguments {
@@ -207,47 +206,16 @@ struct Writing<'a, 'v> {
     view: &'v IndexView<'v>,
     text: &'a str,
     style: Style,
-    /// Where the service is wanted, which is the scope a class name is resolved in.
-    at: TextSize,
     /// What the class's own methods are indented by.
     indent: String,
     property: &'a str,
     /// The service's type, fully qualified, for a docblock.
     handed_as: &'a str,
-    /// Each import with the class it is of.
-    imports: Vec<(String, ImportEdit)>,
+    names: ClassNames<'a, 'v>,
     edits: Vec<TextEdit>,
 }
 
 impl Writing<'_, '_> {
-    /// How this file writes a class name, importing it when that is what a short name takes.
-    fn class_name(&mut self, fqn: &str) -> String {
-        let short = short_name(fqn);
-        let means = self
-            .view
-            .resolve_name(self.at, short, NameAnchor::Relative, ImportKind::ClassLike)
-            .is_some_and(|found| found.fqn.as_str().eq_ignore_ascii_case(fqn));
-        if means || self.imports.iter().any(|(path, _)| path == fqn) {
-            return short.to_owned();
-        }
-        // Two classes of one short name cannot both have it.
-        let taken = self
-            .imports
-            .iter()
-            .any(|(path, _)| short_name(path).eq_ignore_ascii_case(short));
-        match self
-            .view
-            .import_for(self.at, fqn, ImportKind::ClassLike)
-            .filter(|_| !taken)
-        {
-            Some(import) => {
-                self.imports.push((fqn.to_owned(), import));
-                short.to_owned()
-            }
-            None => format!("\\{fqn}"),
-        }
-    }
-
     /// `$container->get('shop.till')`, or `get(Till::class)` for a service registered as its class.
     fn fetched(&self, container: &str, fetch: &str, service: &Service, ty: &str) -> String {
         let id = match service.id_is_class && *service.id == *service.handed_as.as_str() {
@@ -302,7 +270,7 @@ impl Writing<'_, '_> {
                 .find(|ch: char| !(ch.is_alphanumeric() || ch == '_' || ch == '\\'))
                 .map_or(rest.len(), |to| at + to);
             signature.push_str(&rest[..at]);
-            let short = self.class_name(&rest[at + 1..end]);
+            let short = self.names.written(&rest[at + 1..end]);
             signature.push_str(&short);
             rest = &rest[end..];
         }
@@ -415,9 +383,8 @@ impl Writing<'_, '_> {
 
     /// The edits, with the imports among them.
     fn finished(mut self) -> Vec<TextEdit> {
-        let imports = self.imports.into_iter().map(|(_, import)| import);
         self.edits.extend(
-            ImportEdit::joined(imports)
+            ImportEdit::joined(self.names.into_imports())
                 .into_iter()
                 .map(|import| TextEdit::insert(import.at, import.text)),
         );

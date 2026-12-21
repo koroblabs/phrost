@@ -41,9 +41,11 @@ mod import;
 mod inheritdoc;
 mod inject;
 mod inline;
+mod invert_if;
 mod missing_arms;
 mod misspelt_tag;
 mod named_label;
+mod names;
 mod namespaced;
 mod new_file;
 mod nullsafe;
@@ -51,6 +53,7 @@ mod organize_imports;
 mod promote;
 mod refine_param;
 mod refine_return;
+mod surround;
 mod switch_to_match;
 mod unused_import;
 mod widen_param_tag;
@@ -290,6 +293,8 @@ const OFFERS: &[&dyn Offer] = &[
     &defaulted::DefaultTheRead,
     &nullsafe::NullsafeCall,
     &switch_to_match::ConvertToMatch,
+    &invert_if::InvertIf,
+    &surround::SurroundWithTry,
     &unused_import::RemoveUnusedImport,
     &widen_param_tag::WidenParamTag,
     // Before the property it would otherwise leave empty.

@@ -86,6 +86,7 @@ mod impossible_instanceof;
 mod impossible_type_checks;
 mod impossible_use;
 mod inline;
+mod invert_if;
 mod iteration;
 mod key_kinds;
 mod keys;
@@ -101,6 +102,7 @@ mod named_arguments;
 mod names;
 mod namespace_paths;
 mod namespaces;
+mod negated;
 mod new_class;
 mod not_callable;
 mod not_iterable;
@@ -134,6 +136,7 @@ mod signature;
 mod stand_ins;
 mod string_classes;
 mod subscripts;
+mod surround;
 mod switch_conversion;
 mod symbols;
 mod syntax;
@@ -199,6 +202,7 @@ pub use self::{
     declared_inputs::DeclaredInputEntry,
     deprecated_uses::{DeprecatedKind, DeprecatedUse},
     detach::{MethodExtraction, MethodParameter, MethodResult, ValueType},
+    detached_code::reindented,
     discarded_results::DiscardedResult,
     dispatched::DispatchSite,
     doc_contradictions::{DocContradiction, DocContradictionKind},
@@ -220,6 +224,7 @@ pub use self::{
     impossible_type_checks::ImpossibleTypeCheck,
     impossible_use::{ImpossibleUse, UsedAs},
     inline::Inlining,
+    invert_if::InvertedIf,
     key_kinds::ImpossibleKey,
     keys::ShapeKey,
     location::{ClassHeader, MemberModifiers, SymbolLocation},
@@ -248,6 +253,7 @@ pub use self::{
     subscripts::{
         Absence, AbsentKey, BadStringOffset, MisspeltKey, NonArraySubscript, NullSubscript,
     },
+    surround::Guarded,
     switch_conversion::SwitchConversion,
     syntax::SyntaxProblem,
     trait_adaptations::TraitAlias,

@@ -130,18 +130,18 @@ fn jumps_about(hir: &FileHir, scope: &Scope) -> bool {
 }
 
 /// Neighbouring statements of one list.
-struct Run<'h> {
-    statements: &'h [StmtId],
+pub(crate) struct Run<'h> {
+    pub(crate) statements: &'h [StmtId],
     /// Whether nothing in the body runs after the last of them.
     ends_the_body: bool,
     /// Whether they are inside a `try` whose handlers could see a local half-way written.
-    range: TextRange,
+    pub(crate) range: TextRange,
 }
 
 impl<'h> Run<'h> {
     /// The statements `at` covers whole, in the innermost list where it covers any. `None` where it
     /// cuts one.
-    fn at(hir: &'h FileHir, list: IdSlice<StmtId>, at: TextRange) -> Option<Self> {
+    pub(crate) fn at(hir: &'h FileHir, list: IdSlice<StmtId>, at: TextRange) -> Option<Self> {
         Self::within(hir, list, at, true)
     }
 
