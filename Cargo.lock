@@ -575,9 +575,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libmimalloc-sys"
@@ -634,29 +634,29 @@ dependencies = [
 
 [[package]]
 name = "lspkit-arch"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
 name = "lspkit-arena"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 
 [[package]]
 name = "lspkit-fixture"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "text-size",
 ]
 
 [[package]]
 name = "lspkit-flow"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "futures-util",
  "lspkit-runtime",
@@ -666,42 +666,42 @@ dependencies = [
 
 [[package]]
 name = "lspkit-fuzz"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "text-size",
 ]
 
 [[package]]
 name = "lspkit-heap"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "libmimalloc-sys",
 ]
 
 [[package]]
 name = "lspkit-memsize"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 
 [[package]]
 name = "lspkit-perf"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 
 [[package]]
 name = "lspkit-ratchet"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
 name = "lspkit-runtime"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "futures-util",
  "ls-types",
@@ -712,8 +712,8 @@ dependencies = [
 
 [[package]]
 name = "lspkit-text"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "memchr",
  "text-size",
@@ -721,8 +721,8 @@ dependencies = [
 
 [[package]]
 name = "lspkit-walk"
-version = "0.1.1"
-source = "git+https://github.com/koroblabs/lspkit.git?rev=c2d402697eccfa3c0b27bba84524540ffe02c582#c2d402697eccfa3c0b27bba84524540ffe02c582"
+version = "0.1.2"
+source = "git+https://github.com/koroblabs/lspkit.git?rev=9309420fd15433537c9ba5d42b9b1b2ad27b4202#9309420fd15433537c9ba5d42b9b1b2ad27b4202"
 dependencies = [
  "ignore",
 ]
@@ -1795,9 +1795,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "strsim"
@@ -1927,9 +1927,9 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "pin-project-lite",

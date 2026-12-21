@@ -63,18 +63,18 @@ phrost-testkit = { path = "crates/lib/testkit" }
 # revision, for the reason mago is pinned below: a build here never changes because that repository
 # moved. Bump every lspkit crate to the same `rev` in one commit, with this repository's gate run:
 # `just bump` in ../lspkit does exactly that.
-lspkit-arch = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-arena = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-fixture = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-flow = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-fuzz = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-heap = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-memsize = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-perf = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-ratchet = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-runtime = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-text = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
-lspkit-walk = { git = "https://github.com/koroblabs/lspkit.git", rev = "c2d402697eccfa3c0b27bba84524540ffe02c582" }
+lspkit-arch = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-arena = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-fixture = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-flow = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-fuzz = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-heap = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-memsize = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-perf = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-ratchet = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-runtime = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-text = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
+lspkit-walk = { git = "https://github.com/koroblabs/lspkit.git", rev = "9309420fd15433537c9ba5d42b9b1b2ad27b4202" }
 
 # mago -- the PHP parser. Pinned exactly: 1.26 -> 1.45 moved `ast` to `cst` and made the tree
 # arena-bound, so a floating minor is a rewrite waiting to happen. Cargo.lock is committed too.
