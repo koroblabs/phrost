@@ -798,7 +798,13 @@ impl IndexView<'_> {
                 Some(BuiltinTy::Object) if self.a_shape_declares(hir, held, kind, name) => {
                     MemberAccessOutcome::ShapeProperty
                 }
-                Some(BuiltinTy::Object) => MemberAccessOutcome::AnyObject,
+                // A class name that resolved to nothing is an object too, and not `object`: see
+                // `names_no_class_but_object`.
+                Some(BuiltinTy::Object)
+                    if held.is_some_and(|held| self.names_no_class_but_object(hir, held)) =>
+                {
+                    MemberAccessOutcome::AnyObject
+                }
                 _ => MemberAccessOutcome::UnknownReceiver,
             };
         };

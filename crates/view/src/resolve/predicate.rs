@@ -67,6 +67,54 @@ impl IndexView<'_> {
         }
     }
 
+    /// Whether a held type is `object` and names no class anywhere: the bare keyword, an
+    /// `object{...}` shape, either of them nullable, or a composite of only those.
+    ///
+    /// Narrower than [`Self::kind_of_held`] answering `Object`, which every class name does as well.
+    /// The difference is what a member access off a receiver that resolved to no class means: on
+    /// `object` nothing was ever said, and on a class nobody declares -- `MethodReflection` from a
+    /// PHPStan that ships only as a phar -- `undefined-type` has already said the one thing worth
+    /// saying, and reading the name as `object` reported every call on it a second time.
+    pub(crate) fn names_no_class_but_object(&self, hir: &FileHir, held: &Held) -> bool {
+        match held {
+            Held::Builtin(builtin) => builtin.unrefined() == BuiltinTy::Object,
+            Held::Object(_) => true,
+            Held::Optional(inner) | Held::Nullable(inner) => {
+                self.names_no_class_but_object(hir, inner)
+            }
+            Held::OneOf(operands) | Held::AllOf(operands) => operands
+                .iter()
+                .all(|operand| self.names_no_class_but_object(hir, operand)),
+            Held::Written(id) => Self::written_names_no_class_but_object(hir, *id),
+            Held::Stored { ty, .. } => self.stored_names_no_class_but_object(*ty),
+            Held::Class(_)
+            | Held::Applied { .. }
+            | Held::ClassString(_)
+            | Held::ListOf(_)
+            | Held::MapOf { .. }
+            | Held::Record(_)
+            | Held::Callable(_) => false,
+        }
+    }
+
+    fn written_names_no_class_but_object(hir: &FileHir, id: TypeRefId) -> bool {
+        match hir.type_ref(id) {
+            TypeRefData::Builtin(builtin) => builtin.unrefined() == BuiltinTy::Object,
+            TypeRefData::ObjectShape { .. } => true,
+            TypeRefData::Nullable(inner) => Self::written_names_no_class_but_object(hir, *inner),
+            _ => false,
+        }
+    }
+
+    fn stored_names_no_class_but_object(&self, id: TypeId) -> bool {
+        match self.skeleton.types().get(id) {
+            phrost_ty::TypeRef::Builtin(builtin) => builtin.unrefined() == BuiltinTy::Object,
+            phrost_ty::TypeRef::ObjectShape { .. } => true,
+            phrost_ty::TypeRef::Nullable(inner) => self.stored_names_no_class_but_object(*inner),
+            _ => false,
+        }
+    }
+
     /// What kind of value a written type is, as a type predicate would see it.
     pub(crate) fn written_kind(hir: &FileHir, id: TypeRefId) -> Option<BuiltinTy> {
         match hir.type_ref(id) {
