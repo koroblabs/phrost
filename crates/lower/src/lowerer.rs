@@ -12,6 +12,7 @@ use phrost_hir::{
 };
 use phrost_model::{FileId, Interner, Name, TextRange, TextSize, Visibility};
 use phrost_syntax::{ParsedFile, identifier_text, text_range};
+use rustc_hash::FxHashMap;
 
 use crate::attributes::KeyedAttributes;
 
@@ -25,6 +26,8 @@ pub(crate) struct Lowerer<'a, 'p> {
     /// Written paths of allocated name refs, so type lowering can check a name against the
     /// reserved words without re-reading the source.
     name_ref_paths: Vec<Name>,
+    /// The reference each written name already has. See [`Self::add_name_ref`].
+    name_refs_at: FxHashMap<TextRange, NameRefId>,
     /// Whether to lower statement bodies as well as declarations.
     ///
     /// Off for indexing: the skeleton covers every file in the project, and a body is both much
@@ -132,6 +135,7 @@ impl<'a, 'p> Lowerer<'a, 'p> {
             parsed,
             current_namespace: None,
             name_ref_paths: Vec::new(),
+            name_refs_at: FxHashMap::default(),
             lower_bodies: false,
             values_held_back: false,
             values_in_shapes: true,
@@ -989,11 +993,22 @@ impl<'a, 'p> Lowerer<'a, 'p> {
     ///
     /// The one place that does: the path list is indexed by name-reference id, so adding one
     /// without recording its path silently shifts every later lookup.
+    ///
+    /// A name written once is one reference, however many readers lower it: what a method returns
+    /// and what its class constructs are worked out apart from the body, and `return new Missing()`
+    /// was three references -- two reports of it, and two offers of one import.
     pub(crate) fn add_name_ref(&mut self, data: NameRefData) -> NameRefId {
+        if let Some(&held) = self.name_refs_at.get(&data.range)
+            && *self.builder.name_ref(held) == data
+        {
+            return held;
+        }
+        let range = data.range;
         let path = data.path.clone();
         let id = self.builder.add_name_ref(data);
         debug_assert_eq!(self.name_ref_paths.len(), id_index(id));
         self.name_ref_paths.push(path);
+        self.name_refs_at.entry(range).or_insert(id);
         id
     }
 

@@ -1271,6 +1271,7 @@ dependencies = [
  "phrost-model",
  "phrost-syntax",
  "phrost-testkit",
+ "rustc-hash",
 ]
 
 [[package]]

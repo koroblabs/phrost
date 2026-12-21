@@ -16,6 +16,7 @@ mago-syntax.workspace = true
 phrost-hir.workspace = true
 phrost-model.workspace = true
 phrost-syntax.workspace = true
+rustc-hash.workspace = true
 
 [dev-dependencies]
 expect-test.workspace = true

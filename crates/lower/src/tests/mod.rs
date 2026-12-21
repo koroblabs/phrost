@@ -9,6 +9,7 @@
 
 mod a_callable_written_as_a_pair;
 mod a_docblock_beside_a_nullable_hint;
+mod a_name_is_one_reference;
 mod a_template_with_a_class_bound;
 mod annotation_literals;
 mod arrays;
