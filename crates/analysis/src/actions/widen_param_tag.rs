@@ -24,7 +24,8 @@ use phrost_model::{TextRange, TextSize};
 use phrost_view::Docblock;
 
 use super::{
-    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, SubjectSites, TextEdit, concerns,
+    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, OtherFile, SubjectSites, TextEdit,
+    concerns,
 };
 use crate::diagnostics::arguments::INCOMPATIBLE_ARGUMENT;
 
@@ -80,7 +81,7 @@ impl Offer for WidenParamTag {
                 elsewhere: match here {
                     true => Vec::new(),
                     false => vec![FileEdits {
-                        file: callee.file,
+                        file: OtherFile::Indexed(callee.file),
                         edits: vec![edit],
                     }],
                 },
@@ -102,7 +103,7 @@ impl WidenParamTag {
         let text: String = match Some(callee.file) == view.current_file_id() {
             true => view.text_in(range)?.to_owned(),
             false => {
-                let whole = (sites.other_files()?.0)(callee.file)?;
+                let whole = (sites.other_files()?.0)(&OtherFile::Indexed(callee.file))?;
                 whole
                     .get(usize::from(range.start())..usize::from(range.end()))?
                     .to_owned()

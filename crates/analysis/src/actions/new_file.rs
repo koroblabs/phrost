@@ -32,7 +32,7 @@ impl Style {
 
     /// The docblock Drupal's standard asks for above every class and method, and nothing elsewhere:
     /// it would only repeat the name.
-    fn docblock(self, indent: &str, summary: &str) -> String {
+    pub(super) fn docblock(self, indent: &str, summary: &str) -> String {
         match self.drupal {
             true => format!("{indent}/**\n{indent} * {summary}\n{indent} */\n"),
             false => String::new(),
@@ -43,11 +43,16 @@ impl Style {
     pub(super) fn method(self, summary: &str, header: &str, statement: &str) -> String {
         let step = self.step();
         let docblock = self.docblock(step, summary);
-        let opens = match self.drupal {
-            true => " {".to_owned(),
-            false => format!("\n{step}{{"),
-        };
-        format!("{docblock}{step}{header}{opens}\n{step}{step}{statement}\n{step}}}")
+        let opens = self.opening(step);
+        format!("{docblock}{step}{header}{opens}{step}{step}{statement}\n{step}}}")
+    }
+
+    /// A method's opening brace and the line break after it, for one indented by `indent`.
+    pub(super) fn opening(self, indent: &str) -> String {
+        match self.drupal {
+            true => " {\n".to_owned(),
+            false => format!("\n{indent}{{\n"),
+        }
     }
 }
 

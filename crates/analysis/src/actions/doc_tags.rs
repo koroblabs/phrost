@@ -347,7 +347,7 @@ impl Typed {
 /// Refuses unless the closing line is bare: a last line carrying content as well as the closer
 /// is a shape this cannot extend without guessing which part of it the new line goes after, and a
 /// one-line docblock (`/** Text */`) has no closing line of its own to insert before at all.
-fn tag_edits(
+pub(super) fn tag_edits(
     view: &IndexView<'_>,
     docblock: &Docblock,
     groups: &[(&str, Vec<(String, String)>)],

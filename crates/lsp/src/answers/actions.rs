@@ -7,10 +7,13 @@
 //! feature does not work.
 
 use lspkit_runtime::protocol::{jsonrpc::Result, ls_types::*};
-use phrost_analysis::{ActionKind, ActionRequest, Deliberate, NewFile, OtherFiles, code_actions};
+use phrost_analysis::{
+    ActionKind, ActionRequest, Deliberate, NewFile, OtherFile, OtherFiles, code_actions,
+};
 use phrost_syntax_features::allow::{Allowances, MarkerLine, UNUSED, WITHOUT_REASON};
 use std::sync::atomic::Ordering;
 
+use super::positions::Positions;
 use crate::{convert, server::Backend};
 
 impl Backend {
@@ -35,7 +38,11 @@ impl Backend {
         let only = requested_kinds(params.context.only.as_deref());
         // Another file's text, for an offer whose edit lands there: the editor's buffer where the
         // file is open, the disk where it is not -- the same text its ranges are converted with.
-        let read = |other| workspace.text_for_positions(other).map(|(text, _)| text);
+        let positions = std::cell::RefCell::new(Positions::over(&workspace));
+        let read = |other: &OtherFile| match other {
+            OtherFile::Indexed(file) => workspace.text_for_positions(*file).map(|(text, _)| text),
+            OtherFile::Configuration(path) => positions.borrow_mut().text_of_path(path),
+        };
         // Read at most once and only when a whole-file fix asks: this runs on every cursor rest.
         let marked = std::cell::OnceCell::new();
         let deliberate = |code: &str, at| {
@@ -72,16 +79,28 @@ impl Backend {
                 // Each other file converted against its own text. One that cannot be read or named
                 // drops the whole action: half an edit is a change nobody asked for.
                 for elsewhere in action.elsewhere {
-                    let (other_text, other_lines) = workspace.text_for_positions(elsewhere.file)?;
-                    let other_uri = Uri::from_file_path(workspace.path_of(elsewhere.file))?;
+                    let path = match &elsewhere.file {
+                        OtherFile::Indexed(file) => workspace.path_of(*file),
+                        OtherFile::Configuration(path) => path,
+                    };
+                    let other_uri = Uri::from_file_path(path)?;
+                    let mut positions = positions.borrow_mut();
                     let converted = elsewhere
                         .edits
                         .into_iter()
-                        .map(|edit| TextEdit {
-                            range: convert::range_of(&other_text, &other_lines, edit.range),
-                            new_text: edit.text,
+                        .map(|edit| {
+                            let range = match &elsewhere.file {
+                                OtherFile::Indexed(file) => positions.range(*file, edit.range),
+                                OtherFile::Configuration(path) => {
+                                    positions.locate_path(path, edit.range).map(|at| at.range)
+                                }
+                            };
+                            Some(TextEdit {
+                                range: range?,
+                                new_text: edit.text,
+                            })
                         })
-                        .collect();
+                        .collect::<Option<_>>()?;
                     changes.insert(other_uri, converted);
                 }
                 let edit = match action.creates {

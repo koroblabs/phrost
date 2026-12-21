@@ -44,7 +44,7 @@ pub use phrost_view::{MemberKind, OccurrenceKind};
 pub use self::{
     actions::{
         ActionKind, ActionRequest, CodeAction, Deliberate, DocStyle, FileEdits, FileFixes, NewFile,
-        OtherFiles, TextEdit, code_actions, unattended_fixes,
+        OtherFile, OtherFiles, TextEdit, code_actions, unattended_fixes,
     },
     calls::{
         CallSubject, IncomingCall, OutgoingCall, call_hierarchy_head, callable_declaration,

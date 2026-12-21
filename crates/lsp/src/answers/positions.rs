@@ -94,6 +94,13 @@ impl<'a> Positions<'a> {
         text.get(usize::from(range.start())..usize::from(range.end()))
     }
 
+    /// The whole text of a file the index does not hold, for an edit planned against it: the same
+    /// text [`Self::locate_path`] then converts that edit's ranges with.
+    pub(crate) fn text_of_path(&mut self, path: &std::path::Path) -> Option<Arc<str>> {
+        self.text_at(path)?;
+        self.read_paths.get(path).map(|(text, _)| Arc::clone(text))
+    }
+
     fn text_at(&mut self, path: &std::path::Path) -> Option<(&str, &LineIndex)> {
         if !self.read_paths.contains_key(path) {
             // The editor's copy first, for the reason every other reader here prefers it: a file

@@ -334,6 +334,7 @@ mod hover_says_what_a_call_gives_back_here;
 mod implementations;
 mod imports;
 mod inherited_docblocks;
+mod injecting_a_service;
 mod instance_arguments;
 mod ints_a_range_takes;
 mod invoking;

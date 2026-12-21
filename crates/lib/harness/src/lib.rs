@@ -379,6 +379,27 @@ impl World {
         self.skeleton.set_house_style(Some(style));
     }
 
+    /// States that the configuration file at `path` reads `text`, naming each of `classes` wherever
+    /// it writes it in full.
+    pub fn set_configuration(&mut self, path: &str, text: &str, classes: &[&str]) {
+        let sites = classes
+            .iter()
+            .flat_map(|class| {
+                text.match_indices(class)
+                    .map(|(at, name)| phrost_index::ConfigSite {
+                        path: std::path::Path::new(path).into(),
+                        name: name.into(),
+                        range: TextRange::at(
+                            phrost_model::TextSize::try_from(at).expect("a fixture is small"),
+                            phrost_model::TextSize::try_from(name.len()).expect("and so is a name"),
+                        ),
+                        member: None,
+                    })
+            })
+            .collect();
+        self.skeleton.set_config_sites(sites);
+    }
+
     pub fn root(&self) -> &std::path::Path {
         self.project.root()
     }

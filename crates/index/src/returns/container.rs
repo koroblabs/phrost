@@ -20,22 +20,63 @@ pub struct ContainerReachRule {
     pub instead: Box<str>,
 }
 
+/// The static method a container builds a class through.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ContainerFactoryRule {
+    /// The interface whose implementers it builds.
+    pub interface: Box<str>,
+    /// Its first parameter is the container.
+    pub method: Box<str>,
+    /// The container's own method that hands out a service by its id.
+    pub fetch: Box<str>,
+}
+
+/// The keys a container's configuration defines a service with.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DefinitionFileRule {
+    /// Matched against the end of the file's name.
+    pub in_files: Box<str>,
+    /// The key naming the class, for a definition whose id is not one.
+    pub class: Box<str>,
+    /// The key listing what the constructor is handed, in its order.
+    pub arguments: Box<str>,
+    /// The key that says the container works the arguments out from the constructor's types.
+    pub automatic: Box<str>,
+    /// Keys that settle the arguments some other way: a definition with one is not extended.
+    pub otherwise: Vec<Box<str>>,
+    /// What an argument that is a service opens with.
+    pub reference: Box<str>,
+}
+
 /// The container rules every framework present contributed.
 #[derive(Debug, Default)]
 pub(super) struct ContainerRules {
     /// Interfaces whose implementers the container constructs.
-    built_through: Vec<Box<str>>,
+    built_through: Vec<ContainerFactoryRule>,
     /// Catalogs whose entries are classes the container constructs.
     built_from: Vec<Box<str>>,
     reaches: Vec<ContainerReachRule>,
+    definitions: Vec<DefinitionFileRule>,
 }
 
 impl ReturnContracts {
-    /// An interface whose implementers the container constructs.
-    pub fn add_container_interface(&mut self, interface: &str) {
-        let interface = Box::from(interface.trim_start_matches('\\'));
-        if !self.container.built_through.contains(&interface) {
-            self.container.built_through.push(interface);
+    /// An interface whose implementers the container constructs through their own static `method`,
+    /// which reads what it needs from the container it is handed with `fetch`.
+    pub fn add_container_factory(&mut self, interface: &str, method: &str, fetch: &str) {
+        let rule = ContainerFactoryRule {
+            interface: interface.trim_start_matches('\\').into(),
+            method: method.into(),
+            fetch: fetch.into(),
+        };
+        if !self.container.built_through.contains(&rule) {
+            self.container.built_through.push(rule);
+        }
+    }
+
+    /// How the configuration behind a container catalog writes a definition.
+    pub fn add_container_definitions(&mut self, rule: DefinitionFileRule) {
+        if !self.container.definitions.contains(&rule) {
+            self.container.definitions.push(rule);
         }
     }
 
@@ -67,8 +108,35 @@ impl ReturnContracts {
         }
     }
 
-    pub fn container_interfaces(&self) -> &[Box<str>] {
+    pub fn container_factories(&self) -> &[ContainerFactoryRule] {
         &self.container.built_through
+    }
+
+    pub fn container_definitions(&self) -> &[DefinitionFileRule] {
+        &self.container.definitions
+    }
+
+    /// Every service the configuration registers with a class to it: the id, and the class.
+    ///
+    /// A scan of every entry, in no order: asked for one name a person is standing on.
+    pub fn container_services(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.container
+            .built_from
+            .iter()
+            .filter_map(|catalog| self.catalogs.get(catalog))
+            .flatten()
+            .filter_map(|(id, value)| match value {
+                CatalogValue::Class(class) => Some((&**id, class.trim_start_matches('\\'))),
+                _ => None,
+            })
+    }
+
+    /// Whether `catalog` is one whose entries the container constructs.
+    pub fn is_container_catalog(&self, catalog: &str) -> bool {
+        self.container
+            .built_from
+            .iter()
+            .any(|built| &**built == catalog)
     }
 
     pub fn container_reaches(&self) -> &[ContainerReachRule] {

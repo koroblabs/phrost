@@ -52,9 +52,9 @@ impl IndexView<'_> {
             }
             let fqn = self.qualified_name(class);
             let built = contracts
-                .container_interfaces()
+                .container_factories()
                 .iter()
-                .any(|interface| self.descends_from(&fqn, interface, HIERARCHY_DEPTH))
+                .any(|factory| self.descends_from(&fqn, &factory.interface, HIERARCHY_DEPTH))
                 || contracts.container_builds_by_catalog(&fqn);
             if !built {
                 continue;

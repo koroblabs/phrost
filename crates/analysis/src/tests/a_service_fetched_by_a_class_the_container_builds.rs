@@ -15,7 +15,7 @@ const ASKED: &[&str] = &["service-locator-call"];
 /// The framework's half, as the Drupal provider states it.
 fn container(world: &mut World) {
     let contracts = world.contracts_mut();
-    contracts.add_container_interface("Core\\ContainerInjectionInterface");
+    contracts.add_container_factory("Core\\ContainerInjectionInterface", "create", "get");
     contracts.add_container_catalog("service");
     contracts.add_container_reach("Drupal", false, &[], "the service it asks for");
     contracts.add_container_reach(

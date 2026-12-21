@@ -696,7 +696,7 @@ impl IndexView<'_> {
         }
     }
 
-    fn is_or_descends(&self, named: &str, class: &str) -> bool {
+    pub(crate) fn is_or_descends(&self, named: &str, class: &str) -> bool {
         named.eq_ignore_ascii_case(class)
             || self.descends_from(named, class, crate::resolve::HIERARCHY_DEPTH)
     }

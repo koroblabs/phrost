@@ -37,6 +37,7 @@ mod fix_all;
 mod implement;
 mod import;
 mod inheritdoc;
+mod inject;
 mod inline;
 mod misspelt_tag;
 mod named_label;
@@ -134,9 +135,19 @@ impl std::fmt::Debug for Deliberate<'_> {
     }
 }
 
+/// A file an edit lands in other than the one asked about.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum OtherFile {
+    /// One the index holds.
+    Indexed(phrost_model::FileId),
+    /// A configuration file, which has no id: it is read for what it says about PHP and declares
+    /// nothing of its own.
+    Configuration(std::sync::Arc<std::path::Path>),
+}
+
 /// A source of other files' text: see [`ActionRequest::other_files`].
 #[derive(Clone, Copy)]
-pub struct OtherFiles<'a>(pub &'a dyn Fn(phrost_model::FileId) -> Option<std::sync::Arc<str>>);
+pub struct OtherFiles<'a>(pub &'a dyn Fn(&OtherFile) -> Option<std::sync::Arc<str>>);
 
 impl std::fmt::Debug for OtherFiles<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -185,7 +196,7 @@ pub struct CodeAction {
 /// The edits one action makes in one other file.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FileEdits {
-    pub file: phrost_model::FileId,
+    pub file: OtherFile,
     pub edits: Vec<TextEdit>,
 }
 
@@ -267,6 +278,8 @@ const OFFERS: &[&dyn Offer] = &[
     &switch_to_match::ConvertToMatch,
     &unused_import::RemoveUnusedImport,
     &widen_param_tag::WidenParamTag,
+    // Before the property it would otherwise leave empty.
+    &inject::InjectService,
     &add_method::AddMissingMethod,
     &add_property::AddMissingProperty,
     // Last, so the menu reads specific fixes first and the whole file after them.

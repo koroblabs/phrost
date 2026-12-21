@@ -278,8 +278,18 @@ impl Workspace {
         }
         if let Some(container) = provider.container() {
             let returns = self.skeleton.returns_mut();
-            for interface in container.built_through {
-                returns.add_container_interface(interface);
+            for factory in container.built_through {
+                returns.add_container_factory(factory.interface, factory.method, factory.fetch);
+            }
+            if let Some(file) = container.definitions {
+                returns.add_container_definitions(phrost_index::DefinitionFileRule {
+                    in_files: file.in_files.into(),
+                    class: file.class.into(),
+                    arguments: file.arguments.into(),
+                    automatic: file.automatic.into(),
+                    otherwise: file.otherwise.iter().map(|&key| key.into()).collect(),
+                    reference: file.reference.into(),
+                });
             }
             for catalog in container.built_from {
                 returns.add_container_catalog(catalog);

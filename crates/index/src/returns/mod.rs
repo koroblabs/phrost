@@ -37,7 +37,7 @@ mod tests;
 use self::catalogs::{CatalogValue, Claim};
 pub use self::{
     catalogs::{NEAR_MISS_EDITS, NEAR_MISS_FLOOR, Place, edits_within},
-    container::ContainerReachRule,
+    container::{ContainerFactoryRule, ContainerReachRule, DefinitionFileRule},
     documentation::{DocumentedByRule, DocumentedKey, DocumentedKeysRule, UserFacingDocblockRule},
 };
 

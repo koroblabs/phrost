@@ -1763,11 +1763,45 @@ pub enum YamlTarget {
 #[derive(Clone, Copy, Debug)]
 pub struct ContainerRule {
     /// Interfaces whose implementers the container constructs, by their own factory.
-    pub built_through: &'static [&'static str],
+    pub built_through: &'static [ContainerFactory],
     /// Catalogs whose entries are classes the container constructs: a service definition.
     pub built_from: &'static [&'static str],
     /// The static calls that fetch something out of the container.
     pub reaches: &'static [ContainerReach],
+    /// How a definition of [`Self::built_from`] says what its class is handed, for an edit that
+    /// hands it one thing more. `None` for a container whose definitions nothing here can write.
+    pub definitions: Option<DefinitionFile>,
+}
+
+/// The static method a container builds a class through, which is handed the container itself.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ContainerFactory {
+    pub interface: &'static str,
+    /// Its first parameter is the container.
+    pub method: &'static str,
+    /// The container's own method that hands out a service by its id.
+    pub fetch: &'static str,
+}
+
+/// The keys a container's YAML definition is written with.
+///
+/// Symfony's format, which Drupal writes too -- and stated by the provider rather than known below
+/// it, for the reason [`YamlReference`] is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DefinitionFile {
+    /// Matched against the end of the file's name, as [`YamlReference::in_files`] is.
+    pub in_files: &'static str,
+    /// The key naming the class, for a definition whose id is not one.
+    pub class: &'static str,
+    /// The key listing what the constructor is handed, in its order.
+    pub arguments: &'static str,
+    /// The key that says the container works the arguments out from the constructor's types.
+    pub automatic: &'static str,
+    /// Keys that hand the class its arguments some other way, or take them from elsewhere: a
+    /// definition with one is not extended.
+    pub otherwise: &'static [&'static str],
+    /// What an argument that is a service opens with.
+    pub reference: &'static str,
 }
 
 /// One static call that reaches into the container.

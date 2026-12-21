@@ -82,7 +82,7 @@ impl IndexView<'_> {
     /// `#[QueueWorker(id: self::QUEUE)]` above the class reads the class's own constant, as PHP
     /// evaluates it. Not for an anonymous class, whose constructor arguments sit between `class`
     /// and the braces and belong to the scope the `new` is written in.
-    fn in_class_scope(class: &phrost_hir::ClassData, offset: TextSize) -> bool {
+    pub(crate) fn in_class_scope(class: &phrost_hir::ClassData, offset: TextSize) -> bool {
         class.body_range.contains_inclusive(offset)
             || (!class.is_anonymous && class.full_range.contains_inclusive(offset))
     }

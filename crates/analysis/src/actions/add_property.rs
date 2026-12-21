@@ -14,7 +14,7 @@ use phrost_model::{TextRange, TextSize, Visibility};
 use phrost_view::missing_property::MissingProperty;
 
 use super::{
-    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, SubjectSites, TextEdit,
+    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, OtherFile, SubjectSites, TextEdit,
     add_method::AddMissingMethod,
 };
 use crate::diagnostics::member::UNDEFINED_PROPERTY;
@@ -64,7 +64,7 @@ impl Offer for AddMissingProperty {
                 elsewhere: match here {
                     true => Vec::new(),
                     false => vec![FileEdits {
-                        file: property.file,
+                        file: OtherFile::Indexed(property.file),
                         edits: vec![edit],
                     }],
                 },

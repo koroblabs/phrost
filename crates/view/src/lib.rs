@@ -36,6 +36,7 @@ pub mod array_to_string;
 mod arrow_conversion;
 pub mod assignments;
 mod assumed_non_null;
+pub mod built_class;
 mod built_keys;
 mod callable_strings;
 mod calls;
@@ -126,6 +127,7 @@ mod returns;
 mod ruled_out_failures;
 mod sealed_parent;
 mod search;
+pub mod services;
 mod signature;
 mod stand_ins;
 mod string_classes;
@@ -164,7 +166,7 @@ pub use phrost_body::{
 pub use phrost_hir::{ImportKind, NameAnchor, display_class_name, is_anonymous_class_name};
 /// Re-exported because a cursor target carries one: a catalog key can name a place in a file the
 /// index does not hold, and the feature layer has to be able to say where.
-pub use phrost_index::{DocumentedKey, Place};
+pub use phrost_index::{DefinitionFileRule, DocumentedKey, Place};
 pub use phrost_sema::{ClassKind, MemberKind, MemberProvenance};
 
 pub use self::{

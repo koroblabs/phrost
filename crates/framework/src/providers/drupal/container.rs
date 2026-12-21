@@ -10,16 +10,28 @@
 //! name: `File::load()` is `\Drupal::entityTypeManager()->getStorage('file')->load()`. `create()`
 //! is not: a new entity is a value, and building one is not fetching a dependency.
 
-use crate::rule::{ContainerReach, ContainerRule};
+use crate::rule::{ContainerFactory, ContainerReach, ContainerRule, DefinitionFile};
 
 pub(super) static CONTAINER: ContainerRule = ContainerRule {
     built_through: &[
         // Controllers and forms: `create(ContainerInterface $container)`.
-        "Drupal\\Core\\DependencyInjection\\ContainerInjectionInterface",
+        ContainerFactory {
+            interface: "Drupal\\Core\\DependencyInjection\\ContainerInjectionInterface",
+            method: "create",
+            fetch: "get",
+        },
         // Blocks, field widgets and formatters, and every other plugin with a container factory.
-        "Drupal\\Core\\Plugin\\ContainerFactoryPluginInterface",
+        ContainerFactory {
+            interface: "Drupal\\Core\\Plugin\\ContainerFactoryPluginInterface",
+            method: "create",
+            fetch: "get",
+        },
         // List builders, access handlers, view builders: `createInstance($container, $type)`.
-        "Drupal\\Core\\Entity\\EntityHandlerInterface",
+        ContainerFactory {
+            interface: "Drupal\\Core\\Entity\\EntityHandlerInterface",
+            method: "createInstance",
+            fetch: "get",
+        },
     ],
     built_from: &[super::services::CATALOG],
     reaches: &[
@@ -44,4 +56,12 @@ pub(super) static CONTAINER: ContainerRule = ContainerRule {
             instead: "the entity type manager, and load through its storage",
         },
     ],
+    definitions: Some(DefinitionFile {
+        in_files: "services.yml",
+        class: "class",
+        arguments: "arguments",
+        automatic: "autowire",
+        otherwise: &["factory", "parent"],
+        reference: "@",
+    }),
 };

@@ -23,7 +23,9 @@
 use phrost_model::{TextRange, TextSize, Visibility};
 use phrost_view::missing_method::MissingMethod;
 
-use super::{ActionKind, ActionSubject, CodeAction, FileEdits, Offer, SubjectSites, TextEdit};
+use super::{
+    ActionKind, ActionSubject, CodeAction, FileEdits, Offer, OtherFile, SubjectSites, TextEdit,
+};
 use crate::diagnostics::member::UNDEFINED_METHOD;
 
 pub(super) struct AddMissingMethod;
@@ -72,7 +74,7 @@ impl Offer for AddMissingMethod {
                 elsewhere: match here {
                     true => Vec::new(),
                     false => vec![FileEdits {
-                        file: method.file,
+                        file: OtherFile::Indexed(method.file),
                         edits: vec![edit],
                     }],
                 },
@@ -148,7 +150,7 @@ impl AddMissingMethod {
         let view = sites.view();
         match Some(file) == view.current_file_id() {
             true => Some(view.current_text()?.into()),
-            false => (sites.other_files()?.0)(file),
+            false => (sites.other_files()?.0)(&OtherFile::Indexed(file)),
         }
     }
 

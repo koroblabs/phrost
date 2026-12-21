@@ -15,7 +15,10 @@ pub(super) fn check_across(fixture: &str, marker: &str, titled: &str, expect: Ex
     let world = World::build(&spec);
     let position = spec.markers().position(marker);
     let file = world.file_id(&position.path);
-    let read = |other| Some(std::sync::Arc::<str>::from(world.text_of(other)));
+    let read = |other: &crate::OtherFile| match other {
+        crate::OtherFile::Indexed(file) => Some(std::sync::Arc::<str>::from(world.text_of(*file))),
+        crate::OtherFile::Configuration(_) => None,
+    };
 
     let rendered = with_open_scopes(&world, Some(file), |open| {
         let view = IndexView::in_file(world.skeleton(), open, file);
@@ -34,10 +37,12 @@ pub(super) fn check_across(fixture: &str, marker: &str, titled: &str, expect: Ex
             }
             let _ = writeln!(out, "- {}", action.title);
             let edits = action.edits.iter().map(|edit| (file, edit)).chain(
-                action
-                    .elsewhere
-                    .iter()
-                    .flat_map(|other| other.edits.iter().map(move |edit| (other.file, edit))),
+                action.elsewhere.iter().flat_map(|other| {
+                    let crate::OtherFile::Indexed(target) = other.file else {
+                        panic!("no offer here edits a configuration file");
+                    };
+                    other.edits.iter().map(move |edit| (target, edit))
+                }),
             );
             for (target, edit) in edits {
                 let text = world.text_of(target);
