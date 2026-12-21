@@ -96,7 +96,20 @@ impl PharArchive {
     /// every file in it was written, so finding one means it is whole. Two servers extracting the
     /// same archive at once each write their own and the second rename loses harmlessly.
     pub fn extract(archive: &Path, wanted: &[&str], cache: &Path) -> io::Result<Extracted> {
+        // The one `NotFound` that means the archive is not installed. Every later failure is about
+        // writing, and is said as one, so a caller can tell "nothing to read" from "could not".
         let metadata = fs::metadata(archive)?;
+        Self::extract_present(archive, metadata, wanted, cache).map_err(|error| {
+            io::Error::other(format!("extracting into {}: {error}", cache.display()))
+        })
+    }
+
+    fn extract_present(
+        archive: &Path,
+        metadata: fs::Metadata,
+        wanted: &[&str],
+        cache: &Path,
+    ) -> io::Result<Extracted> {
         let modified = metadata
             .modified()?
             .duration_since(std::time::UNIX_EPOCH)
@@ -146,15 +159,17 @@ impl PharArchive {
             }
             Err(error) => return Err(error),
         }
-        // The versions before this one, which nothing will read again.
+        // The versions before this one, which nothing will read again. Finished ones only: a
+        // `.partial-` beside them is another process writing this version right now, and taking it
+        // from under it failed that process's next write.
         if let Ok(siblings) = fs::read_dir(cache) {
             let current = directory.file_name();
             for sibling in siblings.flatten() {
                 let name = sibling.file_name();
                 if Some(name.as_os_str()) != current
-                    && name
-                        .to_str()
-                        .is_some_and(|name| name.starts_with(&format!("{named}-")))
+                    && name.to_str().is_some_and(|name| {
+                        name.starts_with(&format!("{named}-")) && !name.contains(".partial-")
+                    })
                 {
                     let _ = fs::remove_dir_all(sibling.path());
                 }

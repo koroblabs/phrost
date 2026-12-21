@@ -104,6 +104,31 @@ fn an_extraction_is_reused_until_the_archive_changes_and_then_replaced() {
 }
 
 #[test]
+fn another_process_still_writing_the_same_archive_keeps_its_directory() {
+    let cache = tempfile::tempdir().unwrap();
+    let projects = tempfile::tempdir().unwrap();
+    let archive = projects.path().join("tool.phar");
+    fs::copy(fixture("plain.phar"), &archive).unwrap();
+    let first = PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+
+    // A second server, part way through writing the next version when this one finishes it.
+    fs::copy(fixture("compressed.phar"), &archive).unwrap();
+    let name = first.directory.file_name().unwrap().to_str().unwrap();
+    let named = name.split('-').next().unwrap();
+    let writing = cache
+        .path()
+        .join(format!("{named}-0000000000000000.partial-1"));
+    fs::create_dir_all(writing.join("src")).unwrap();
+
+    PharArchive::extract(&archive, &["src/"], cache.path()).unwrap();
+    assert!(
+        writing.join("src").is_dir(),
+        "a directory being written is not taken away"
+    );
+    assert!(!first.directory.exists(), "a finished old version is");
+}
+
+#[test]
 fn a_compressed_entry_is_skipped_and_said() {
     let cache = tempfile::tempdir().unwrap();
     let extracted =

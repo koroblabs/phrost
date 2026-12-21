@@ -70,6 +70,10 @@ impl IndexView<'_> {
     /// Whether a held type is `object` and names no class anywhere: the bare keyword, an
     /// `object{...}` shape, either of them nullable, or a composite of only those.
     ///
+    /// A name a docblock of the file declares as a template or an alias is no class either: a class
+    /// template `@template U of object` reaches a method's `@param U` as the name `U`, and it is the
+    /// `object` it is bounded by -- the same names `undefined-type` keeps quiet about.
+    ///
     /// Narrower than [`Self::kind_of_held`] answering `Object`, which every class name does as well.
     /// The difference is what a member access off a receiver that resolved to no class means: on
     /// `object` nothing was ever said, and on a class nobody declares -- `MethodReflection` from a
@@ -102,6 +106,15 @@ impl IndexView<'_> {
             TypeRefData::Builtin(builtin) => builtin.unrefined() == BuiltinTy::Object,
             TypeRefData::ObjectShape { .. } => true,
             TypeRefData::Nullable(inner) => Self::written_names_no_class_but_object(hir, *inner),
+            TypeRefData::Named(name) => {
+                let path = hir.name_ref(*name).path.as_str();
+                hir.docblocks().any(|(_, docblock)| {
+                    docblock
+                        .template_names()
+                        .chain(docblock.alias_names())
+                        .any(|declared| declared == path)
+                })
+            }
             _ => false,
         }
     }
