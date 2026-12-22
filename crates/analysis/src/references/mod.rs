@@ -14,7 +14,7 @@ mod rename;
 mod sweep;
 
 pub use refusal::rename_refusal;
-mod family;
+pub(crate) mod family;
 
 use family::member_family;
 pub use rename::{is_reserved_word, is_valid_name, rename_range, rename_span};

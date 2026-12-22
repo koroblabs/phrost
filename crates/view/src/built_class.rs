@@ -262,10 +262,20 @@ impl IndexView<'_> {
     }
 
     fn handed_by_definition(&self, class: &Name) -> Option<HandedBy> {
+        let (sites, rule) = self.definitions_naming(class.as_str())?;
+        Some(HandedBy::Definition { sites, rule })
+    }
+
+    /// Every place a file defining services names `class`, and how such a file is read.
+    #[allow(clippy::type_complexity)]
+    pub fn definitions_naming(
+        &self,
+        class: &str,
+    ) -> Option<(Vec<(Arc<std::path::Path>, TextRange)>, DefinitionFileRule)> {
         let rule = self.skeleton.returns().container_definitions().first()?;
         let sites: Vec<_> = self
             .skeleton
-            .config_sites_naming(class.as_str())
+            .config_sites_naming(class)
             .filter(|site| {
                 site.path
                     .file_name()
@@ -274,9 +284,15 @@ impl IndexView<'_> {
             })
             .map(|site| (Arc::clone(&site.path), site.range))
             .collect();
-        (!sites.is_empty()).then(|| HandedBy::Definition {
-            sites,
-            rule: rule.clone(),
-        })
+        (!sites.is_empty()).then(|| (sites, rule.clone()))
+    }
+
+    /// Where the configuration names `class::method`, which something calls with arguments no PHP
+    /// shows: a route's controller, a service's factory.
+    pub fn configured_calls(&self, class: &str, method: &str) -> Vec<Arc<std::path::Path>> {
+        self.skeleton
+            .config_sites_calling(class, method)
+            .map(|(site, _)| Arc::clone(&site.path))
+            .collect()
     }
 }

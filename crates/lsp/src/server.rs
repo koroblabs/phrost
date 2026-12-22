@@ -142,6 +142,24 @@ impl LanguageServer for Backend {
             Ordering::Relaxed,
         );
 
+        let actions = params
+            .capabilities
+            .text_document
+            .as_ref()
+            .and_then(|document| document.code_action.as_ref());
+        self.supports_late_edits.store(
+            actions.is_some_and(|actions| {
+                actions.data_support == Some(true)
+                    && actions.resolve_support.as_ref().is_some_and(|resolved| {
+                        resolved
+                            .properties
+                            .iter()
+                            .any(|property| property == "edit")
+                    })
+            }),
+            Ordering::Relaxed,
+        );
+
         // Type hierarchy has no static server capability -- the specification gives it none, and a
         // client issues the requests only if the server *registers* for them. So the client's own
         // support is recorded here and the registration happens at `initialized`.
@@ -322,6 +340,7 @@ impl LanguageServer for Backend {
                             CodeActionKind::SOURCE_ORGANIZE_IMPORTS,
                             CodeActionKind::SOURCE_FIX_ALL,
                         ]),
+                        resolve_provider: Some(true),
                         ..CodeActionOptions::default()
                     },
                 )),
@@ -425,6 +444,10 @@ impl LanguageServer for Backend {
 
     async fn code_action(&self, params: CodeActionParams) -> Result<Option<CodeActionResponse>> {
         self.answer_code_actions(params).await
+    }
+
+    async fn code_action_resolve(&self, action: CodeAction) -> Result<CodeAction> {
+        self.answer_resolved_action(action).await
     }
 
     async fn goto_type_definition(

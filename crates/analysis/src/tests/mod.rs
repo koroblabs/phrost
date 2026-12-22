@@ -291,6 +291,7 @@ mod callbacks_in_a_chain;
 mod catalog_places;
 mod catalog_places_on_a_receiver;
 mod catalog_reports;
+mod changing_a_signature;
 mod class_of_an_instance;
 mod class_strings;
 mod closures;

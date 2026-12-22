@@ -24,6 +24,7 @@ mod positions;
 mod rename;
 mod selection;
 mod signature;
+mod signature_change;
 mod tokens;
 mod twig;
 

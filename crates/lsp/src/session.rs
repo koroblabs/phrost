@@ -74,6 +74,9 @@ pub(crate) struct Session {
     /// Whether the client applies an edit that creates a file. An action that writes one is not
     /// offered without it.
     pub(crate) supports_file_creation: AtomicBool,
+    /// Whether the client asks for an action's edit once it is chosen. A change of a signature is
+    /// not offered without it: its edit is a pass over the project.
+    pub(crate) supports_late_edits: AtomicBool,
     /// The semantic token types the client said it understands, as it named them.
     ///
     /// Written once, at `initialize`, and read on every colouring request. `None` when the client
@@ -177,6 +180,7 @@ impl Session {
             supports_type_hierarchy: AtomicBool::new(false),
             supports_snippets: AtomicBool::new(false),
             supports_file_creation: AtomicBool::new(false),
+            supports_late_edits: AtomicBool::new(false),
             understood_tokens: std::sync::OnceLock::new(),
             indexed: AtomicBool::new(false),
             poisoned: Arc::new(AtomicBool::new(false)),

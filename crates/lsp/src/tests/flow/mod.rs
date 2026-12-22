@@ -19,6 +19,7 @@ mod a_highlight_reaches_the_parameter_tag;
 mod a_livewire_template;
 mod a_menu_asked_for_too_early;
 mod a_service_handed_to_a_class;
+mod a_signature_changed_everywhere;
 mod a_statement_written_after_its_value;
 mod a_stored_index_follows_the_framework;
 mod a_template_handed_a_value_nothing_describes;

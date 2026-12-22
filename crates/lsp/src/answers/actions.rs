@@ -124,6 +124,9 @@ impl Backend {
                 }))
             })
             .collect::<Vec<_>>();
+        if only.is_empty() || only.contains(&ActionKind::Refactor) {
+            offered.extend(self.signature_changes_at(&workspace, file, &view, selection, &uri));
+        }
         // Last, so that repairing a finding is read before excusing it. Not over a template, whose
         // text is markup and holds no such comment.
         if (only.is_empty() || only.contains(&ActionKind::QuickFix))

@@ -1,0 +1,243 @@
+//! Changing a signature with everything that calls it, worked out once it is chosen.
+//!
+//! The menu carries what was asked for and no edit: the edit is a pass over the project, and a menu
+//! is computed at every rest of the cursor. `codeAction/resolve` brings the item back when a person
+//! picks it. Refused with a sentence, as a rename is -- see `phrost_analysis::ChangePlan`.
+
+use std::{collections::HashMap, sync::atomic::Ordering};
+
+use lspkit_runtime::protocol::{
+    jsonrpc::{Error, ErrorCode, Result},
+    ls_types::*,
+};
+use phrost_analysis::{
+    ChangePlan, ChangeRefused, FileChange, FileEdits, OtherFile, OtherFiles, ParameterEdit,
+    SignatureChange,
+};
+use phrost_model::{FileId, TextRange};
+use phrost_view::IndexView;
+use serde_json::{Value, json};
+
+use super::{positions::Positions, sweep_project};
+use crate::{server::Backend, workspace::Workspace};
+
+/// What an item of the menu says of the change it stands for, and reads back when it is chosen.
+struct Asked {
+    uri: Uri,
+    change: SignatureChange,
+}
+
+impl Asked {
+    const REMOVE: &str = "remove";
+    const MOVE_RIGHT: &str = "moveRight";
+
+    fn written(uri: &Uri, change: &SignatureChange) -> Value {
+        json!({
+            "uri": uri,
+            "container": change.container,
+            "callable": change.callable,
+            "at": change.at,
+            "parameter": change.parameter,
+            "edit": match change.edit {
+                ParameterEdit::Remove => Self::REMOVE,
+                ParameterEdit::MoveRight => Self::MOVE_RIGHT,
+            },
+        })
+    }
+
+    fn read(data: &Value) -> Option<Self> {
+        let text = |key: &str| data[key].as_str().map(Box::from);
+        Some(Self {
+            uri: data["uri"].as_str()?.parse().ok()?,
+            change: SignatureChange {
+                container: text("container"),
+                callable: text("callable")?,
+                at: usize::try_from(data["at"].as_u64()?).ok()?,
+                parameter: text("parameter")?,
+                edit: match data["edit"].as_str()? {
+                    Self::REMOVE => ParameterEdit::Remove,
+                    Self::MOVE_RIGHT => ParameterEdit::MoveRight,
+                    _ => return None,
+                },
+            },
+        })
+    }
+}
+
+impl Backend {
+    /// The changes on offer to the signature `at` is in, for a client that will ask for the edit.
+    pub(super) fn signature_changes_at(
+        &self,
+        workspace: &Workspace,
+        file: FileId,
+        view: &IndexView<'_>,
+        at: TextRange,
+        uri: &Uri,
+    ) -> Vec<CodeActionOrCommand> {
+        let ready = self.indexed.load(Ordering::Relaxed)
+            && self.supports_late_edits.load(Ordering::Relaxed);
+        if !ready || !workspace.is_own_code(file) || workspace.is_template(workspace.path_of(file))
+        {
+            return Vec::new();
+        }
+        phrost_analysis::signature_changes(view, at, &|file| workspace.is_own_code(file))
+            .into_iter()
+            .map(|(title, change)| {
+                CodeActionOrCommand::CodeAction(CodeAction {
+                    title,
+                    kind: Some(CodeActionKind::REFACTOR),
+                    is_preferred: Some(false),
+                    data: Some(Asked::written(uri, &change)),
+                    ..CodeAction::default()
+                })
+            })
+            .collect()
+    }
+
+    /// The item again, with its edit. One that came with an edit is returned as it is.
+    pub(crate) async fn answer_resolved_action(
+        &self,
+        mut action: CodeAction,
+    ) -> Result<CodeAction> {
+        let asked = action.data.as_ref().and_then(Asked::read);
+        let (Some(asked), None) = (asked, &action.edit) else {
+            return Ok(action);
+        };
+        self.require_ready().await?;
+        let Some((_, file)) = self.file_of(&asked.uri).await else {
+            return Err(refused("This file is no longer in the project."));
+        };
+
+        let plan = {
+            let workspace = self.workspace.read().await;
+            let view = workspace.view(file);
+            ChangePlan::new(&view, asked.change, &|file| workspace.is_own_code(file))
+                .map_err(|why| explained(&workspace, why))?
+        };
+        let answers = sweep_project(&self.workspace, plan.query(), |workspace, path| {
+            changed_in(workspace, path, &plan).into_iter().collect()
+        })
+        .await;
+
+        let (changes, notes) = {
+            let workspace = self.workspace.read().await;
+            put_together(&workspace, &plan, answers).map_err(|why| explained(&workspace, why))?
+        };
+        if !notes.is_empty() {
+            self.client
+                .show_message(MessageType::INFO, notes.join(" "))
+                .await;
+        }
+        action.edit = Some(WorkspaceEdit {
+            changes: Some(changes),
+            ..WorkspaceEdit::default()
+        });
+        Ok(action)
+    }
+}
+
+/// Every file's answer as one edit, with what is left to tell the person.
+#[allow(clippy::type_complexity)]
+fn put_together(
+    workspace: &Workspace,
+    plan: &ChangePlan,
+    answers: Vec<Changed>,
+) -> std::result::Result<(HashMap<Uri, Vec<TextEdit>>, Vec<String>), ChangeRefused> {
+    let answers = answers
+        .into_iter()
+        .collect::<std::result::Result<Vec<FileChange>, _>>()?;
+    for &above in plan.above() {
+        workspace
+            .analysed(above, |view| plan.late_constructions_in(view))
+            .unwrap_or(Ok(()))?;
+    }
+
+    let positions = std::cell::RefCell::new(Positions::over(workspace));
+    let read = |other: &OtherFile| match other {
+        OtherFile::Indexed(file) => workspace.text_for_positions(*file).map(|(text, _)| text),
+        OtherFile::Configuration(path) => positions.borrow_mut().text_of_path(path),
+    };
+    let change = plan.finish(answers, OtherFiles(&read))?;
+
+    let mut positions = positions.borrow_mut();
+    let mut changes: HashMap<Uri, Vec<TextEdit>> = HashMap::new();
+    for FileEdits { file, edits } in change.files {
+        // Half of a change is worse than none, so one file out of reach stops it all.
+        let lost = |range| ChangeRefused {
+            why: "A file that has to change cannot be read.".to_owned(),
+            at: Some((file.clone(), range)),
+        };
+        let path = match &file {
+            OtherFile::Indexed(file) => workspace.path_of(*file),
+            OtherFile::Configuration(path) => path,
+        };
+        for edit in edits {
+            let uri = Uri::from_file_path(path).ok_or_else(|| lost(edit.range))?;
+            let range = match &file {
+                OtherFile::Indexed(file) => positions.range(*file, edit.range),
+                OtherFile::Configuration(path) => {
+                    positions.locate_path(path, edit.range).map(|at| at.range)
+                }
+            };
+            changes.entry(uri).or_default().push(TextEdit {
+                range: range.ok_or_else(|| lost(edit.range))?,
+                new_text: edit.text,
+            });
+        }
+    }
+    Ok((changes, change.notes))
+}
+
+/// One file's part of the change, or what in it stands in the way.
+type Changed = std::result::Result<FileChange, ChangeRefused>;
+
+/// One candidate's answer. Nothing for a file that cannot be read any more.
+fn changed_in(workspace: &Workspace, path: &std::path::Path, plan: &ChangePlan) -> Option<Changed> {
+    let file = workspace.file_id(path)?;
+    let answer = workspace.analysed(file, |view| plan.in_file(view))?;
+    match answer {
+        // Code the project reads and does not own, wherever its framework keeps it.
+        Ok(Some(change)) if !change.edits.is_empty() && !workspace.is_own_code(file) => {
+            Some(Err(ChangeRefused {
+                why: "This call is not in this project's own code.".to_owned(),
+                at: change
+                    .edits
+                    .first()
+                    .map(|edit| (OtherFile::Indexed(file), edit.range)),
+            }))
+        }
+        Ok(change) => change.map(Ok),
+        Err(why) => Some(Err(why)),
+    }
+}
+
+/// The refusal with the place it is about, which a message has no other way to point at.
+fn explained(workspace: &Workspace, refusal: ChangeRefused) -> Error {
+    let place = refusal.at.and_then(|(file, range)| {
+        let mut positions = Positions::over(workspace);
+        let (path, line) = match &file {
+            OtherFile::Indexed(file) => (
+                workspace.path_of(*file),
+                positions.range(*file, range)?.start.line,
+            ),
+            OtherFile::Configuration(path) => (
+                &**path,
+                positions.locate_path(path, range)?.range.start.line,
+            ),
+        };
+        let name = path.file_name()?.to_string_lossy();
+        Some(format!("{name}:{}", line + 1))
+    });
+    refused(&match place {
+        Some(place) => format!("{place}: {}", refusal.why),
+        None => refusal.why,
+    })
+}
+
+fn refused(why: &str) -> Error {
+    Error {
+        code: ErrorCode::InvalidRequest,
+        message: why.to_owned().into(),
+        data: None,
+    }
+}

@@ -133,6 +133,7 @@ mod sealed_parent;
 mod search;
 pub mod services;
 mod signature;
+pub mod signature_sites;
 mod stand_ins;
 mod string_classes;
 mod subscripts;

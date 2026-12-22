@@ -1998,3 +1998,26 @@ closing tag. What ends a body has to be asked of the text up to the body's own `
 Found by inverting every `if` of WordPress and comparing with php-parser: truth tables of the two
 conditions, and the branches printed. 2 283 inversions and 1 585 `try` blocks on four checkouts say
 the same as the code they came from.
+
+## An edit across the project is worked out when it is chosen, not when it is offered
+
+Removing or moving a parameter rewrites every declaration and every call, which is a sweep, and the
+menu is asked for at every rest of the cursor. So the item carries what was asked for and no edit,
+and `codeAction/resolve` builds it (0.03-0.2 s on four checkouts). A client that does not declare
+`resolveSupport` for `edit` is not offered it at all: it would apply an item that does nothing.
+
+What it took to make the answer right, each found by a test or by changing real signatures and
+running `php -l` and `phrost check` after every one:
+
+- **An argument list one parameter out of step still runs.** So everything that shows a call this
+  cannot rewrite refuses the whole change and names the place: a callable, a route in YAML, an
+  attribute, `...$rest` over the parameter. Only a receiver of unknown class is let through, and
+  counted in a message.
+- **`new static($a, $b)` runs a different constructor for each class it is called on.** The one that
+  matters may be written in a dependency above the class, so those files are read too.
+- **A constructor declared by an interface is a contract**, though every other constructor is its
+  class's own. Neither `php -l` nor a check of one file says so.
+- **An unused parameter in an implementation is there for the contract.** Offered there, removal was
+  refused 63 times out of 63; it is offered where the contract starts.
+- **Two edits may not overlap, and a call sits inside a call.** What is planned is where text goes,
+  and the text is read once every piece is known -- `signature_change/pieces.rs`.

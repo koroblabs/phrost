@@ -50,6 +50,7 @@ mod members;
 mod narrowing;
 mod object_context;
 mod occurrences;
+mod parameter_uses;
 mod path;
 mod proved_memo;
 mod range_nest;
@@ -117,6 +118,7 @@ pub use self::{
         NeverBound, NeverRead, Occurrence, OccurrenceKind, local_occurrences, locals_never_bound,
         locals_never_read,
     },
+    parameter_uses::{ArgumentEffect, argument_effect, parameter_uses},
     path::{
         ArgumentsKey, CallSource, ElementKey, MemberSite, OperandSite, Otherwise, PathRoot,
         PathStep, Refused, SiteKind, Unless, ValuePath, WriteSite, local_path, value_path_of,

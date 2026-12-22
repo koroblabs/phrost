@@ -125,7 +125,6 @@ pub(crate) fn member_family(
     }
 }
 
-/// Every class above this one, transitively, through all three ways PHP composes them.
 /// The member's own declaration and every class above it that declares it too -- the cheap half of
 /// [`member_family`]. See [`super::rename_target_above`].
 pub(crate) fn declared_above(
@@ -147,7 +146,8 @@ pub(crate) fn declared_above(
     declarers
 }
 
-fn ancestors_of(view: &IndexView<'_>, class: &str) -> Vec<Name> {
+/// Every class above this one, transitively, through all three ways PHP composes them.
+pub(crate) fn ancestors_of(view: &IndexView<'_>, class: &str) -> Vec<Name> {
     let Some(header) = view.class_header(class) else {
         return Vec::new();
     };

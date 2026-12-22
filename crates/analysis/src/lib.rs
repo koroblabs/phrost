@@ -17,6 +17,7 @@
 mod actions;
 mod calls;
 mod completion;
+mod container_definition;
 mod context;
 mod diagnostics;
 mod docblock;
@@ -26,6 +27,7 @@ mod navigation;
 mod references;
 mod render;
 mod signature;
+mod signature_change;
 mod stub;
 mod symbols;
 mod tokens;
@@ -71,6 +73,10 @@ pub use self::{
         rename_target, rename_target_above,
     },
     signature::{SignatureHelp, signature_help},
+    signature_change::{
+        ChangePlan, ChangeRefused, FileChange, ParameterEdit, ProjectChange, SignatureChange,
+        signature_changes,
+    },
     symbols::{SearchHit, SymbolEntry, document_symbols, workspace_symbols},
     tokens::semantic_tokens,
 };
