@@ -31,7 +31,7 @@ fn offered(fixture: &str, expect: Expect) {
 type Offered = Vec<(String, FileId, SignatureChange)>;
 type Offering = fn(&IndexView<'_>, TextRange, FileId, &dyn Fn(FileId) -> bool) -> Offered;
 
-fn on_a_parameter(
+pub(super) fn on_a_parameter(
     view: &IndexView<'_>,
     at: TextRange,
     file: FileId,
@@ -263,6 +263,34 @@ class Label {
             Move parameter $text after $size
         "#]],
     );
+}
+
+#[test]
+fn a_parameter_handed_on_is_unused_only_where_the_method_calls_itself() {
+    let offers = |handed: &str| {
+        let fixture = format!(
+            "\n//- /src/a.php\n<?php\nclass Store {{\n    public function load(int $id): int {{ return $id; }}\n}}\nclass Shelf {{\n    private Store $store;\n    private self $next;\n    private $any;\n    public function load(int @at@$id): int {{ return {handed}; }}\n}}\n"
+        );
+        format!("{handed} => {}\n", titles(&fixture, on_a_parameter).trim())
+    };
+    let table: String = [
+        "$this->load($id)",
+        "$this->next->load($id + 1)",
+        "$this->store->load($id)",
+        "$this->any->load($id)",
+        "$this->load(1) + $id",
+    ]
+    .into_iter()
+    .map(offers)
+    .collect();
+    expect![[r#"
+        $this->load($id) => Remove parameter $id and its arguments
+        $this->next->load($id + 1) => Remove parameter $id and its arguments
+        $this->store->load($id) => 
+        $this->any->load($id) => 
+        $this->load(1) + $id => 
+    "#]]
+    .assert_eq(&table);
 }
 
 #[test]
@@ -1115,4 +1143,38 @@ fn a_comment_goes_with_what_it_is_about() {
             3, 2);
     "#]]
     .assert_eq(&out);
+}
+
+#[test]
+fn a_call_by_a_computed_name_is_told_about() {
+    check(
+        r#"
+//- /src/Replaces.php
+<?php
+trait Replaces
+{
+    protected function replaceMin(string $text, string @at@$rule) { return $text; }
+    protected function replaceMax(string $text) { return $this->replaceMin($text, 'max'); }
+}
+//- /src/Validator.php
+<?php
+class Validator
+{
+    use Replaces;
+
+    public function replaced($rule, $text) { return $this->{'replace' . $rule}($text, $rule); }
+}
+"#,
+        "Remove parameter $rule and its arguments",
+        expect![[r#"
+            //- src/Replaces.php
+            <?php
+            trait Replaces
+            {
+                protected function replaceMin(string $text) { return $text; }
+                protected function replaceMax(string $text) { return $this->replaceMin($text); }
+            }
+            note: Its class calls a method by a name it works out as it runs: check that it is never `replaceMin`.
+        "#]],
+    );
 }

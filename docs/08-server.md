@@ -2061,6 +2061,27 @@ it returned.
   the method, and one is in most projects. It is counted in a message, along with a conversion
   nothing does any more and a class that calls methods by a computed name.
 
+- **The last use of an import goes with the code.** 35 `use` lines were left for nothing by 213
+  inlinings on the reference project, and removing a parameter left its type's. `settle_imports`
+  works on the finished edits, so both changes share it: a line goes when every name bound through
+  it is inside what is replaced and the new text does not write the word. That comparison folds
+  case, as PHP does, so it has to skip `$application` and `->application` or half the lines stay.
+  One is left in 107 now, where a message has the class's name for a word.
+- **An offer that is refused every time is worse than none.** "Remove parameter" let a parameter
+  through when it was handed to any call of the method's own name, and `$this->store->load($id)`
+  inside a `load($id)` is another class's. It asks what the call reaches now. A contract's parameter
+  is still offered without knowing what the implementations do with it: that is in other files, and
+  the refusal names the one that uses it.
+
+- **`debug_backtrace()` is about the function it stands in, as `func_get_args()` is.** Laravel
+  guesses a relation's name from the caller's, two frames up; with the helper written in place there
+  is one frame fewer and the relation was named after the test. A body that asks is not offered.
+- **`$this->{'replace' . $rule}()` is written in whoever uses the trait.** The note about a name
+  worked out as it runs looked at the class's own file and those above it, so removing a parameter
+  of a trait's method said nothing and broke Laravel's validation messages. `files_of_relatives`
+  goes down as well, and the signature change says it too. Both were found by running Laravel's own
+  tests over the result, with every fixture here green.
+
 How it was tried: `php -l` after every one of about 1 800 inlinings on five checkouts, each on top
 of the ones before, and then the projects' own tests. With the changes that came with a "class not
 known" message left out, 229 inlinings in Laravel and psl broke none of 22 066 tests. With them in,

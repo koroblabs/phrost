@@ -7,7 +7,8 @@ use super::{MethodInlining, in_file::InlinedIn};
 use crate::{
     ChangeRefused, FileEdits, OtherFile, OtherFiles, ProjectChange, ProjectPlan, ReferenceTarget,
     SweepQuery, TextEdit,
-    references::family::{ancestors_of, member_family},
+    project_plan::may_be_called_by_a_computed_name,
+    references::family::{files_of_relatives, member_family},
 };
 
 #[derive(Clone, Debug)]
@@ -21,7 +22,7 @@ pub struct InlinePlan {
     pub(super) target: ReferenceTarget,
     /// What the body is indented by where it stands.
     pub(super) depth: String,
-    /// Where the classes above its own are, whose code may call it by a name it works out.
+    /// Its own file and its relatives', whose code may call it by a name it works out.
     above: Vec<FileId>,
     is_private: bool,
     is_in_a_template: bool,
@@ -110,16 +111,10 @@ impl InlinePlan {
             .inlinable_method(site.name_range)
             .ok_or_else(|| ChangeRefused::because(format!("`{name}()` has no body.")))?
             .map_err(|refused| ChangeRefused::here(view, refused.at, refused.why))?;
-        let mut above: Vec<FileId> = site
+        let above = site
             .container
-            .iter()
-            .flat_map(|class| ancestors_of(view, class.as_str()))
-            .filter_map(|class| view.class_location(class.as_str()))
-            .map(|location| location.file)
-            .filter(|&other| other != file)
-            .collect();
-        above.sort_unstable();
-        above.dedup();
+            .as_ref()
+            .map_or_else(Vec::new, |class| files_of_relatives(view, class));
         Ok(Self {
             above,
             is_in_a_trait: site.container.as_ref().is_some_and(|class| {
@@ -183,7 +178,8 @@ impl ProjectPlan for InlinePlan {
                 "Nothing in this project's code calls `{name}()`, so there is nowhere to put it."
             )));
         }
-        if !answers.iter().any(|answer| answer.file == self.file) {
+        let is_removed = |answer: &InlinedIn| answer.file == self.file && !answer.edits.is_empty();
+        if !answers.iter().any(is_removed) {
             return Err(ChangeRefused::because(
                 "The file declaring this cannot be read.",
             ));
@@ -209,10 +205,7 @@ impl ProjectPlan for InlinePlan {
             ));
         }
         if answers.iter().any(|answer| answer.computes_a_name) {
-            notes.push(format!(
-                "Its class calls a method by a name it works out as it runs: check that it is \
-                 never `{name}`.",
-            ));
+            notes.push(may_be_called_by_a_computed_name(name));
         }
         if let Some(scalar) = self.method.converts_to {
             notes.push(format!(

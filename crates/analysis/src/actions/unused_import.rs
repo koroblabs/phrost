@@ -52,7 +52,7 @@ impl Offer for RemoveUnusedImport {
 /// Proven from the raw text either side of the path, because that is the only place the answer
 /// is written down: the path's own range is never wider than the path, whether the statement
 /// holds one name or several.
-pub(super) fn removal_edit(view: &IndexView<'_>, unused: &UnusedImport) -> Option<TextEdit> {
+pub(crate) fn removal_edit(view: &IndexView<'_>, unused: &UnusedImport) -> Option<TextEdit> {
     // A grouped entry's range is the tail alone -- `Repo` between the braces of
     // `use App\{Repo, Model}` -- so it never spans the same text as the fully qualified path. A
     // standalone or flat-listed entry always does, because there the written path *is* what the
@@ -95,10 +95,11 @@ pub(super) fn removal_edit(view: &IndexView<'_>, unused: &UnusedImport) -> Optio
     // a blank line where it stood. Left alone when there isn't one -- end of file, or another
     // statement sharing the line -- because a stray blank line is not a reason to refuse an
     // otherwise-proven edit.
-    let end = match view.text_in(TextRange::new(end, end + TextSize::from(1))) {
-        Some("\n") => end + TextSize::from(1),
-        _ => end,
-    };
+    let end = ["\r\n", "\n"]
+        .into_iter()
+        .map(|newline| (newline, TextRange::new(end, end + TextSize::of(newline))))
+        .find(|(newline, at)| view.text_in(*at) == Some(newline))
+        .map_or(end, |(_, at)| at.end());
 
     Some(TextEdit::replace(TextRange::new(start, end), ""))
 }

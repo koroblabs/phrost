@@ -159,8 +159,6 @@ class Till
             <?php
             namespace App;
 
-            use App\Tax\Rate;
-
             class Order
             {
                 public const LIMIT = 3;

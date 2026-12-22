@@ -84,3 +84,11 @@ pub(crate) fn calls_on_unknown(view: &IndexView<'_>, name: &str, reached: &[Text
         })
         .count()
 }
+
+/// What to say of a method some relative may call as `$this->$name()`, which no search finds.
+pub(crate) fn may_be_called_by_a_computed_name(name: &str) -> String {
+    format!(
+        "Its class calls a method by a name it works out as it runs: check that it is never \
+         `{name}`."
+    )
+}

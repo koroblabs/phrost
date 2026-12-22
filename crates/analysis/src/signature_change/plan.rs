@@ -16,7 +16,8 @@ use crate::{
     ChangeRefused, FileEdits, OtherFile, OtherFiles, ProjectChange, ProjectPlan, ReferenceTarget,
     SweepQuery, TextEdit,
     container_definition::{Arguments, Definition, Listed},
-    references::family::{ancestors_of, member_family},
+    project_plan::may_be_called_by_a_computed_name,
+    references::family::{ancestors_of, files_of_relatives, member_family},
 };
 
 /// One change, with everything about it that the class table answers.
@@ -38,7 +39,8 @@ pub struct ChangePlan {
     /// Whether a container could tell by type what the parameters that change are handed.
     by_type: bool,
     query: SweepQuery,
-    /// Files outside the sweep that may hold a `new static(...)` running this constructor.
+    /// Files outside the sweep that may hold a `new static(...)` running this constructor, or a
+    /// `$this->$name()` calling this method.
     above: Vec<FileId>,
     definitions: Vec<(Arc<Path>, TextRange, Name)>,
     rule: Option<DefinitionFileRule>,
@@ -132,6 +134,12 @@ impl ChangePlan {
             );
             above.sort_unstable();
             above.dedup();
+        }
+        if !is_constructor
+            && !leaves_calls
+            && let Some(class) = &site.container
+        {
+            above = files_of_relatives(view, class);
         }
         let mut definitions = Vec::new();
         let mut rule = None;
@@ -254,6 +262,9 @@ impl ChangePlan {
                 "A Twig template writes `{}`: check it if that is a call to this.",
                 self.name(),
             ));
+        }
+        if answers.iter().any(|answer| answer.computes_a_name) {
+            notes.push(may_be_called_by_a_computed_name(self.name()));
         }
         if dropped > 0 {
             notes.push(format!(
@@ -389,7 +400,13 @@ impl ProjectPlan for ChangePlan {
     }
 
     fn in_file_above(&self, view: &IndexView<'_>) -> Result<Option<FileChange>, ChangeRefused> {
-        self.late_constructions_in(view).map(|()| None)
+        if self.is_constructor() {
+            return self.late_constructions_in(view).map(|()| None);
+        }
+        Ok(view.current_file_id().map(|file| FileChange {
+            computes_a_name: view.calls_a_computed_name(),
+            ..FileChange::of(file)
+        }))
     }
 
     fn in_file(&self, view: &IndexView<'_>) -> Result<Option<FileChange>, ChangeRefused> {

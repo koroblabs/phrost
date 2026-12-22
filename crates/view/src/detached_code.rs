@@ -175,8 +175,11 @@ impl Code<'_> {
     /// Whether the code says something about the function it is written in, which another function
     /// would answer differently -- or hands control somewhere no call can.
     pub(crate) fn means_something_else_elsewhere(&self, range: TextRange) -> bool {
-        const OF_THE_FUNCTION: [&str; 7] = [
+        const OF_THE_FUNCTION: [&str; 9] = [
             "yield",
+            // Both count the calls above them, and there would be one more or one fewer.
+            "debug_backtrace",
+            "debug_print_backtrace",
             "func_get_args",
             "func_get_arg",
             "func_num_args",

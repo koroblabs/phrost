@@ -1,12 +1,12 @@
 //! What one file has to change: the calls it makes, and the declaration if it is there.
 
 use phrost_model::{FileId, TextRange, TextSize};
-use phrost_view::{ImportEdit, IndexView};
+use phrost_view::IndexView;
 
 use super::{plan::InlinePlan, written::Writer};
 use crate::{
-    ChangeRefused, ReferenceTarget, TextEdit, project_plan::calls_on_unknown,
-    references::references_in,
+    ChangeRefused, ReferenceTarget, TextEdit, imports_after::settle_imports,
+    project_plan::calls_on_unknown, references::references_in,
 };
 
 /// One file's part of an inlining.
@@ -49,7 +49,6 @@ impl InlinePlan {
         };
         let is_home = file == self.file;
         let mut out = InlinedIn::of(file);
-        out.computes_a_name = is_home && self.container.is_some() && view.calls_a_computed_name();
         let reached = references_in(view, &self.target);
         let imports = match &self.target {
             ReferenceTarget::Function(fqn) => view.function_imports_of(fqn.as_str()),
@@ -108,15 +107,11 @@ impl InlinePlan {
         out.after_reads = writer.after_reads;
         let (edits, imported) = writer.into_edits();
         out.edits.extend(edits);
-        out.edits.extend(
-            ImportEdit::joined(imported)
-                .into_iter()
-                .map(|import| TextEdit::insert(import.at, import.text)),
-        );
         if is_home {
             out.edits
                 .push(TextEdit::replace(self.method.declaration, ""));
         }
+        settle_imports(view, imported, &mut out.edits);
         Ok(Some(out))
     }
 }

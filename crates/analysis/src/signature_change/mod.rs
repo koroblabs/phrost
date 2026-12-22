@@ -29,8 +29,8 @@ pub use self::{
 
 use phrost_model::{FileId, Name, TextRange};
 use phrost_view::{
-    IndexView, MemberKind,
-    signature_sites::{ParameterSite, SignatureSite},
+    IndexView, MemberAccessOutcome, MemberKind,
+    signature_sites::{ParameterSite, SignatureSite, WrittenCall},
 };
 
 use crate::references::family::declared_above;
@@ -158,8 +158,8 @@ fn trades_places(site: &SignatureSite, at: usize) -> bool {
     }
 }
 
-/// Whether nothing in the body uses the parameter, apart from handing it on to the method's own
-/// parent or to itself -- a call the change rewrites as well.
+/// Whether nothing in the body uses the parameter, apart from handing it on to the method itself --
+/// a call the change rewrites as well.
 fn may_be_unused(view: &IndexView<'_>, site: &SignatureSite, parameter: &ParameterSite) -> bool {
     let Some(uses) = view.uses_of_parameter(parameter) else {
         return false;
@@ -168,16 +168,38 @@ fn may_be_unused(view: &IndexView<'_>, site: &SignatureSite, parameter: &Paramet
     if uses.is_empty() || site.callable.as_str().eq_ignore_ascii_case(CONSTRUCTOR) {
         return uses.is_empty();
     }
-    let calls = view.written_calls();
-    uses.iter().all(|used| {
-        calls.iter().any(|call| {
-            view.text_in(call.callee).is_some_and(|callee| {
-                phrost_model::short_name(callee)
-                    .eq_ignore_ascii_case(phrost_model::short_name(site.callable.as_str()))
-            }) && call
-                .arguments
-                .iter()
-                .any(|argument| argument.range.contains_range(*used))
+    let name = phrost_model::short_name(site.callable.as_str());
+    let calls: Vec<WrittenCall> = view
+        .written_calls()
+        .into_iter()
+        .filter(|call| {
+            view.text_in(call.callee)
+                .is_some_and(|callee| phrost_model::short_name(callee).eq_ignore_ascii_case(name))
+        })
+        .collect();
+    let hands_on = |used: &TextRange| {
+        calls.iter().find(|call| {
+            let mut arguments = call.arguments.iter();
+            arguments.any(|argument| argument.range.contains_range(*used))
+        })
+    };
+    let Some(handed) = uses.iter().map(hands_on).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    let Some(class) = &site.container else {
+        return true;
+    };
+    // By what the call reaches and not by its name: `$this->inner->load($id)` in a `load($id)` is
+    // most often another class's.
+    let reached = view.member_accesses_named(name, MemberKind::Method);
+    handed.iter().all(|call| {
+        reached.iter().any(|access| {
+            call.callee.contains_range(access.range)
+                && matches!(
+                    &access.outcome,
+                    MemberAccessOutcome::Resolved { class: on }
+                        if declared_above(view, on, MemberKind::Method, name).contains(class)
+                )
         })
     })
 }

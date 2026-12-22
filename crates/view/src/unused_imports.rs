@@ -52,7 +52,7 @@
 
 use phrost_hir::{ImportId, ImportKind};
 use phrost_model::{Name, TextRange};
-use rustc_hash::FxHashSet;
+use rustc_hash::FxHashMap;
 
 use crate::view::IndexView;
 
@@ -94,6 +94,18 @@ impl IndexView<'_> {
     /// That is the shape of the two tiers and of the precision rule rather than a fallback — see the
     /// module docs.
     pub fn unused_imports(&self) -> Vec<UnusedImport> {
+        self.imports_by_use(|uses| uses.is_empty())
+    }
+
+    /// Imports that are used, and only by names inside `ranges`: what would be unused with the code
+    /// there gone. In the order they are written, and empty where [`Self::unused_imports`] is.
+    pub fn imports_used_only_in(&self, ranges: &[TextRange]) -> Vec<UnusedImport> {
+        let is_inside = |at: &TextRange| ranges.iter().any(|range| range.contains_range(*at));
+        self.imports_by_use(|uses| !uses.is_empty() && uses.iter().all(is_inside))
+    }
+
+    /// The imports `wanted` says yes to, asked with every name bound through one.
+    fn imports_by_use(&self, wanted: impl Fn(&[TextRange]) -> bool) -> Vec<UnusedImport> {
         let Some(open) = self.current() else {
             return Vec::new();
         };
@@ -109,7 +121,7 @@ impl IndexView<'_> {
         }
 
         let scope = open.scope();
-        let mut used: FxHashSet<ImportId> = FxHashSet::default();
+        let mut uses: FxHashMap<ImportId, Vec<TextRange>> = FxHashMap::default();
 
         for (_, reference) in hir.name_refs() {
             // By position, because a file with brace-delimited namespaces has one import table per
@@ -120,13 +132,15 @@ impl IndexView<'_> {
                 reference.kind,
             );
             if let Some(binding) = binding {
-                used.insert(binding.import());
+                uses.entry(binding.import())
+                    .or_default()
+                    .push(reference.range);
             }
         }
 
         let mut found = hir
             .imports()
-            .filter(|(id, _)| !used.contains(id))
+            .filter(|(id, _)| wanted(uses.get(id).map_or(&[], Vec::as_slice)))
             .map(|(_, import)| UnusedImport {
                 range: import.path_range,
                 path: import.path.clone(),

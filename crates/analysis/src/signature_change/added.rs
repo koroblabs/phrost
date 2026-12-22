@@ -354,13 +354,8 @@ impl<'a> Writing<'a, '_> {
     }
 
     /// The `use` lines the classes took.
-    pub(super) fn import(&mut self) {
+    pub(super) fn imports(&mut self) -> Vec<phrost_view::ImportEdit> {
         let imports = self.names.take().map(ClassNames::into_imports);
-        let imports = phrost_view::ImportEdit::joined(imports.into_iter().flatten());
-        self.pieces
-            .extend(imports.into_iter().map(|import| Piece::Insert {
-                at: import.at,
-                text: import.text,
-            }));
+        imports.into_iter().flatten().collect()
     }
 }

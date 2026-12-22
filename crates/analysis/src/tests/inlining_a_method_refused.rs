@@ -231,3 +231,55 @@ fn what_writes_a_property_only_its_class_may_write_stays_in_the_class() {
         echo $this->lines[$by]; => echo $order->lines[2];
     "#]].assert_eq(&table);
 }
+
+/// The class that uses the trait is where such a call is written, and it may be in a third file.
+#[test]
+fn a_name_worked_out_by_whoever_uses_the_trait_is_told_about() {
+    check(
+        r#"
+//- /src/Replaces.php
+<?php
+trait Replaces
+{
+    protected function @at@replaceMin($text) { return $text . '!'; }
+    protected function replaceMax($text) { return $this->replaceMin($text); }
+}
+//- /src/Calls.php
+<?php
+trait Calls
+{
+    public function replaced($rule, $text) { return $this->{'replace' . $rule}($text); }
+}
+//- /src/Validator.php
+<?php
+class Validator { use Replaces, Calls; }
+"#,
+        expect![[r#"
+            //- src/Replaces.php
+            <?php
+            trait Replaces
+            {
+                protected function replaceMax($text) { return $text . '!'; }
+            }
+            note: Its class calls a method by a name it works out as it runs: check that it is never `replaceMin`.
+        "#]],
+    );
+}
+
+#[test]
+fn a_body_that_counts_the_calls_above_it_stays() {
+    check(
+        r#"
+//- /src/Order.php
+<?php
+class Order
+{
+    private function @at@caller() { return debug_backtrace(0, 2)[1]['function']; }
+    public function one() { return $this->caller(); }
+}
+"#,
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}

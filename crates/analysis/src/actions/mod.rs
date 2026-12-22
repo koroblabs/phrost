@@ -55,7 +55,7 @@ mod refine_param;
 mod refine_return;
 mod surround;
 mod switch_to_match;
-mod unused_import;
+pub(crate) mod unused_import;
 mod widen_param_tag;
 
 pub(crate) use self::document::docblock_for;

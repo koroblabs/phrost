@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     ChangeRefused, ReferenceTarget, TextEdit, actions::names::ClassNames,
-    project_plan::calls_on_unknown, references::references_in,
+    imports_after::settle_imports, project_plan::calls_on_unknown, references::references_in,
 };
 
 /// How many classes below one that writes `new static(...)` are looked at.
@@ -37,6 +37,24 @@ pub struct FileChange {
     pub(super) labelled: bool,
     /// A declaration that calls one of the parameters something else.
     pub(super) named_otherwise: Option<(FileId, TextRange)>,
+    /// Whether some method is called there by a name worked out as it runs.
+    pub(super) computes_a_name: bool,
+}
+
+impl FileChange {
+    pub(super) fn of(file: FileId) -> Self {
+        Self {
+            file,
+            edits: Vec::new(),
+            calls: 0,
+            unseen: 0,
+            handed: 0,
+            dropped: 0,
+            labelled: false,
+            named_otherwise: None,
+            computes_a_name: false,
+        }
+    }
 }
 
 impl ChangePlan {
@@ -53,16 +71,7 @@ impl ChangePlan {
             pieces: Vec::new(),
             gone: Vec::new(),
             names: None,
-            out: FileChange {
-                file,
-                edits: Vec::new(),
-                calls: 0,
-                unseen: 0,
-                handed: 0,
-                dropped: 0,
-                labelled: false,
-                named_otherwise: None,
-            },
+            out: FileChange::of(file),
         };
         let declared: Vec<SignatureSite> = view
             .signatures_of(&self.change.callable)
@@ -81,9 +90,10 @@ impl ChangePlan {
         if self.is_constructor() && !self.change.leaves_calls() {
             self.late_constructions_in(view)?;
         }
-        writing.import();
+        let imported = writing.imports();
         let mut out = writing.out;
         out.edits = as_edits(text, &writing.pieces);
+        settle_imports(view, imported, &mut out.edits);
         Ok(Some(out))
     }
 

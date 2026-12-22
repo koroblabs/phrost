@@ -24,7 +24,7 @@
 //! enumerate is one nobody can prove safe to rename, and saying so costs a sentence where being
 //! wrong costs a working project.
 
-use phrost_model::Name;
+use phrost_model::{FileId, Name};
 use phrost_view::{IndexView, MemberKind};
 
 /// How many classes the walk will look at before giving up.
@@ -144,6 +144,31 @@ pub(crate) fn declared_above(
         }
     }
     declarers
+}
+
+/// The files whose code could call a method of `class` on `$this`: its own, those of the classes
+/// below it -- the ones using it, for a trait -- and of everything any of them is made of.
+///
+/// For what a sweep by name cannot find, `$this->$name()`. Bounded as [`member_family`] is, and it
+/// says nothing about having stopped: what it finds is worth a sentence, not a refusal.
+pub(crate) fn files_of_relatives(view: &IndexView<'_>, class: &Name) -> Vec<FileId> {
+    let mut related = vec![class.clone()];
+    let mut level = vec![class.clone()];
+    while !level.is_empty() && related.len() < MOST_CLASSES {
+        level = view.implementers_of_any(&level, SUBTYPES);
+        level.retain(|class| !related.iter().any(|seen| same_class(seen, class)));
+        level.truncate(MOST_CLASSES - related.len().min(MOST_CLASSES));
+        related.extend(level.iter().cloned());
+    }
+    let mut files: Vec<FileId> = related
+        .iter()
+        .flat_map(|class| std::iter::once(class.clone()).chain(ancestors_of(view, class.as_str())))
+        .filter_map(|class| view.class_location(class.as_str()))
+        .map(|location| location.file)
+        .collect();
+    files.sort_unstable();
+    files.dedup();
+    files
 }
 
 /// Every class above this one, transitively, through all three ways PHP composes them.

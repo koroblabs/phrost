@@ -23,6 +23,7 @@ mod diagnostics;
 mod docblock;
 mod hints;
 mod hover;
+mod imports_after;
 mod method_inlining;
 mod navigation;
 mod project_plan;
