@@ -36,6 +36,14 @@ function read(Store $store, $other, array $all): void
     $other->find('a', true);
     $store->drop(...$all);
 }
+//- /src/more.php
+<?php
+namespace App;
+
+function more(Store $store): void
+{
+    $store->find('a', true, @limit@10);
+}
 "#;
 
 async fn started(resolves: Value) -> Fixture {
@@ -51,19 +59,19 @@ async fn started(resolves: Value) -> Fixture {
         )
         .await;
     server.initialized().await;
-    server.open("src/Store.php").await;
     server
 }
 
-async fn offered(server: &mut Fixture, marker: &str) -> Vec<Value> {
-    let at = server.position("src/Store.php", marker);
+async fn offered(server: &mut Fixture, file: &str, marker: &str) -> Vec<Value> {
+    server.open(file).await;
+    let at = server.position(file, marker);
     let response = server
         .request(
             "textDocument/codeAction",
             json!({
-                "textDocument": { "uri": server.uri("src/Store.php") },
+                "textDocument": { "uri": server.uri(file) },
                 "range": { "start": at, "end": at },
-                "context": { "diagnostics": [], "only": ["refactor"] },
+                "context": { "diagnostics": [], "only": ["refactor", "quickfix"] },
             }),
         )
         .await;
@@ -77,20 +85,20 @@ async fn offered(server: &mut Fixture, marker: &str) -> Vec<Value> {
         .collect()
 }
 
-async fn check(marker: &str, expect: Expect) {
+async fn check(file: &str, marker: &str, expect: Expect) {
     let mut server = started(json!({
         "dataSupport": true,
         "resolveSupport": { "properties": ["edit"] },
     }))
     .await;
     let mut out = String::new();
-    for action in offered(&mut server, marker).await {
+    for action in offered(&mut server, file, marker).await {
         let title = action["title"].as_str().unwrap_or("?").to_owned();
         out.push_str(&format!(
             "{title}, edit: {}\n",
             action.get("edit").is_some()
         ));
-        if !title.starts_with("Remove") {
+        if title.starts_with("Move") {
             continue;
         }
         let response = server.request("codeAction/resolve", action).await;
@@ -126,15 +134,17 @@ async fn check(marker: &str, expect: Expect) {
 #[tokio::test]
 async fn the_edit_is_worked_out_when_the_item_is_chosen() {
     check(
+        "src/Store.php",
         "fresh",
         expect![[r#"
-        Remove parameter $fresh and its arguments, edit: false
-          FileStore.php 5:35-5:48 -> ""
-          Store.php 5:35-5:48 -> ""
-          use.php 5:20-5:26 -> ""
-        Move parameter $fresh before $id, edit: false
-        message: "1 call to `find()` on a value whose class is not known was left as written."
-    "#]],
+            Remove parameter $fresh and its arguments, edit: false
+              FileStore.php 5:35-5:48 -> ""
+              Store.php 5:35-5:48 -> ""
+              more.php 5:22-5:28 -> ""
+              use.php 5:20-5:26 -> ""
+            Move parameter $fresh before $id, edit: false
+            message: "1 call to `find()` on a value whose class is not known was left as written."
+        "#]],
     )
     .await;
 }
@@ -142,6 +152,7 @@ async fn the_edit_is_worked_out_when_the_item_is_chosen() {
 #[tokio::test]
 async fn a_change_that_cannot_be_made_says_where() {
     check(
+        "src/Store.php",
         "sure",
         expect![[r#"
         Remove parameter $sure and its arguments, edit: false
@@ -155,5 +166,28 @@ async fn a_change_that_cannot_be_made_says_where() {
 #[tokio::test]
 async fn a_client_that_never_asks_for_the_edit_is_not_offered_it() {
     let mut server = started(json!({})).await;
-    assert!(offered(&mut server, "fresh").await.is_empty());
+    assert!(
+        offered(&mut server, "src/Store.php", "fresh")
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_parameter_is_added_from_a_call_to_a_declaration_nobody_has_open() {
+    check(
+        "src/more.php",
+        "limit",
+        expect![[r#"
+        Add parameter int $arg3 = 10 to find(), edit: false
+          FileStore.php 5:48-5:48 -> ", int $arg3 = 10"
+          Store.php 5:48-5:48 -> ", int $arg3 = 10"
+        Add parameter int $arg3 to find() and pass 10 in every other call, edit: false
+          FileStore.php 5:48-5:48 -> ", int $arg3"
+          Store.php 5:48-5:48 -> ", int $arg3"
+          use.php 5:26-5:26 -> ", 10"
+        message: "1 call to `find()` on a value whose class is not known was left as written."
+    "#]],
+    )
+    .await;
 }

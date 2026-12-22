@@ -50,6 +50,12 @@ pub struct MissingMethod {
     pub parameters: Vec<String>,
 }
 
+/// What a native type can say of one value.
+pub(crate) enum ValueHint {
+    Class(Name),
+    Kind(&'static str),
+}
+
 /// A native type as a declaration would write it, with the `?` kept apart.
 pub(crate) struct WrittenHint {
     pub(crate) ty: String,
@@ -242,6 +248,24 @@ impl IndexView<'_> {
         path: &phrost_body::ValuePath,
         class: &Name,
     ) -> Option<WrittenHint> {
+        let (hint, nullable) = self.hint_held_by(hir, at, path)?;
+        let ty = match hint {
+            ValueHint::Class(one) if one.as_str().eq_ignore_ascii_case(class.as_str()) => {
+                "self".to_owned()
+            }
+            ValueHint::Class(one) => self.class_written_for(&one, class),
+            ValueHint::Kind(kind) => kind.to_owned(),
+        };
+        Some(WrittenHint { ty, nullable })
+    }
+
+    /// The same before it is written anywhere, and whether null can arrive besides.
+    pub(crate) fn hint_held_by(
+        &self,
+        hir: &phrost_hir::FileHir,
+        at: TextSize,
+        path: &phrost_body::ValuePath,
+    ) -> Option<(ValueHint, bool)> {
         let held = self.resolve_path(at, hir, path, crate::view::FOLLOW_LIMIT)?;
         let nullable = self.null_reach_of(hir, &held) != SentinelReach::Impossible;
         let held = match nullable {
@@ -256,26 +280,20 @@ impl IndexView<'_> {
             [one] => Some(one.clone()),
             _ => return None,
         };
-        let written = match named {
-            Some(one) if one.as_str().eq_ignore_ascii_case(class.as_str()) => "self".to_owned(),
-            Some(one) => self.class_written_for(&one, class),
-            None => match self.kind_of_held(hir, &held)? {
-                BuiltinTy::Int => "int".to_owned(),
-                BuiltinTy::Float => "float".to_owned(),
-                BuiltinTy::String => "string".to_owned(),
-                BuiltinTy::Bool | BuiltinTy::True | BuiltinTy::False => "bool".to_owned(),
-                BuiltinTy::Array => "array".to_owned(),
+        let hint = match named {
+            // `Held` carries no anchor for an anonymous class's name, and nothing can declare one.
+            Some(one) if crate::is_anonymous_class_name(one.as_str()) => return None,
+            Some(one) => ValueHint::Class(one),
+            None => ValueHint::Kind(match self.kind_of_held(hir, &held)? {
+                BuiltinTy::Int => "int",
+                BuiltinTy::Float => "float",
+                BuiltinTy::String => "string",
+                BuiltinTy::Bool | BuiltinTy::True | BuiltinTy::False => "bool",
+                BuiltinTy::Array => "array",
                 _ => return None,
-            },
+            }),
         };
-        // `Held` carries no anchor for an anonymous class's name, and nothing can declare one.
-        if crate::is_anonymous_class_name(&written) {
-            return None;
-        }
-        Some(WrittenHint {
-            ty: written,
-            nullable,
-        })
+        Some((hint, nullable))
     }
 
     /// `named` as a declaration in `class`'s file writes it: short within one namespace, rooted

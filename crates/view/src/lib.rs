@@ -148,6 +148,7 @@ mod trait_collision;
 mod trait_hosts;
 mod twice_declared;
 pub mod twig;
+pub mod undeclared_argument;
 mod undocumented_throws;
 mod unhandled_cases;
 mod unimplemented;

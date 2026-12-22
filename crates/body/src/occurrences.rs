@@ -204,7 +204,7 @@ pub(crate) fn hides_a_variable(hir: &FileHir, expr: phrost_hir::ExprId) -> bool 
 }
 
 /// Every occurrence of `name` inside one scope, reads and writes told apart.
-fn in_scope(hir: &FileHir, scope: &Scope, name: &str) -> Vec<Occurrence> {
+pub(crate) fn in_scope(hir: &FileHir, scope: &Scope, name: &str) -> Vec<Occurrence> {
     let mut writes = Vec::new();
     // Kept apart from `writes` so the classification below can tell the two spellings of "the value
     // is put here" from each other: only one of them also takes the old value.

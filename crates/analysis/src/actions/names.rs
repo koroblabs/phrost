@@ -4,14 +4,14 @@ use phrost_model::{TextSize, short_name};
 use phrost_view::{ImportEdit, ImportKind, IndexView, NameAnchor};
 
 /// The class names one action writes, each imported once.
-pub(super) struct ClassNames<'a, 'v> {
+pub(crate) struct ClassNames<'a, 'v> {
     view: &'a IndexView<'v>,
     at: TextSize,
     imports: Vec<(String, ImportEdit)>,
 }
 
 impl<'a, 'v> ClassNames<'a, 'v> {
-    pub(super) fn at(view: &'a IndexView<'v>, at: TextSize) -> Self {
+    pub(crate) fn at(view: &'a IndexView<'v>, at: TextSize) -> Self {
         Self {
             view,
             at,
@@ -20,7 +20,7 @@ impl<'a, 'v> ClassNames<'a, 'v> {
     }
 
     /// `fqn` by its short name where that means it or an import can make it, and whole otherwise.
-    pub(super) fn written(&mut self, fqn: &str) -> String {
+    pub(crate) fn written(&mut self, fqn: &str) -> String {
         let fqn = fqn.trim_start_matches('\\');
         let short = short_name(fqn);
         let means = self
@@ -53,7 +53,7 @@ impl<'a, 'v> ClassNames<'a, 'v> {
         }
     }
 
-    pub(super) fn into_imports(self) -> impl Iterator<Item = ImportEdit> {
+    pub(crate) fn into_imports(self) -> impl Iterator<Item = ImportEdit> {
         self.imports.into_iter().map(|(_, import)| import)
     }
 }

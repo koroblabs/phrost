@@ -187,6 +187,49 @@ pub(super) fn traded(
     Some(pieces)
 }
 
+/// What to insert so that `text` is the last item of a list whose brackets open after `from`: on a
+/// line of its own where the last one has one. `None` where there is no such list.
+pub(super) fn appended(
+    view: &IndexView<'_>,
+    items: &[TextRange],
+    from: TextSize,
+    text: &str,
+) -> Option<Vec<Piece>> {
+    let insert = |at: usize, text: String| {
+        Some(Piece::Insert {
+            at: size(at)?,
+            text,
+        })
+    };
+    let source = view.current_text()?;
+    let Some(&last) = items.last() else {
+        let opens = blank_to(source, usize::from(from));
+        return Some(vec![match source[opens..].starts_with('(') {
+            true => insert(opens + 1, text.to_owned())?,
+            // `new Order`, which may leave them out.
+            false => insert(usize::from(from), format!("({text})"))?,
+        }]);
+    };
+    let last = Item::read(view, last)?;
+    let line = source[..usize::from(last.led.start())]
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default();
+    if !line.trim().is_empty() {
+        let comma = if last.has_comma { "" } else { "," };
+        return Some(vec![insert(last.ends, format!("{comma} {text}"))?]);
+    }
+    let ends = last.ends_with_its_comment();
+    Some(match (last.has_comma, ends == last.ends) {
+        (true, _) => vec![insert(ends, format!("\n{line}{text},"))?],
+        (false, true) => vec![insert(ends, format!(",\n{line}{text}"))?],
+        (false, false) => vec![
+            insert(last.ends, ",".to_owned())?,
+            insert(ends, format!("\n{line}{text}"))?,
+        ],
+    })
+}
+
 /// What to cut so that `items[at]` is gone from its list, with its comma and its comments.
 pub(super) fn without(view: &IndexView<'_>, items: &[TextRange], at: usize) -> Option<TextRange> {
     let item = Item::read(view, *items.get(at)?)?;

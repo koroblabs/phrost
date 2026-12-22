@@ -11,11 +11,11 @@ use lspkit_runtime::protocol::{
     ls_types::*,
 };
 use phrost_analysis::{
-    ChangePlan, ChangeRefused, FileChange, FileEdits, OtherFile, OtherFiles, ParameterEdit,
-    SignatureChange,
+    AddedParameter, ChangePlan, ChangeRefused, FileChange, FileEdits, OtherFile, OtherFiles,
+    ParameterEdit, SignatureChange,
 };
 use phrost_model::{FileId, TextRange};
-use phrost_view::IndexView;
+use phrost_view::{IndexView, undeclared_argument::WrittenPart};
 use serde_json::{Value, json};
 
 use super::{positions::Positions, sweep_project};
@@ -23,6 +23,7 @@ use crate::{server::Backend, workspace::Workspace};
 
 /// What an item of the menu says of the change it stands for, and reads back when it is chosen.
 struct Asked {
+    /// The file declaring it, which need not be the one the menu was asked for in.
     uri: Uri,
     change: SignatureChange,
 }
@@ -30,6 +31,7 @@ struct Asked {
 impl Asked {
     const REMOVE: &str = "remove";
     const MOVE_RIGHT: &str = "moveRight";
+    const ADD: &str = "add";
 
     fn written(uri: &Uri, change: &SignatureChange) -> Value {
         json!({
@@ -38,10 +40,49 @@ impl Asked {
             "callable": change.callable,
             "at": change.at,
             "parameter": change.parameter,
-            "edit": match change.edit {
+            "edit": match &change.edit {
                 ParameterEdit::Remove => Self::REMOVE,
                 ParameterEdit::MoveRight => Self::MOVE_RIGHT,
+                ParameterEdit::Add(_) => Self::ADD,
             },
+            "added": match &change.edit {
+                ParameterEdit::Add(added) => json!({
+                    "hint": added.hint.as_ref().map(Self::part),
+                    "nullable": added.nullable,
+                    "value": added.value.as_ref().map(|value| {
+                        value.iter().map(Self::part).collect::<Vec<_>>()
+                    }),
+                    "passed": added.is_passed,
+                }),
+                _ => Value::Null,
+            },
+        })
+    }
+
+    fn part(part: &WrittenPart) -> Value {
+        match part {
+            WrittenPart::Text(text) => json!({ "text": text }),
+            WrittenPart::Class(class) => json!({ "class": class }),
+        }
+    }
+
+    fn read_part(part: &Value) -> Option<WrittenPart> {
+        match (part["text"].as_str(), part["class"].as_str()) {
+            (Some(text), _) => Some(WrittenPart::Text(text.into())),
+            (None, Some(class)) => Some(WrittenPart::Class(class.into())),
+            (None, None) => None,
+        }
+    }
+
+    fn read_added(added: &Value) -> Option<AddedParameter> {
+        Some(AddedParameter {
+            hint: Self::read_part(&added["hint"]),
+            nullable: added["nullable"].as_bool()?,
+            value: match added["value"].as_array() {
+                Some(parts) => Some(parts.iter().map(Self::read_part).collect::<Option<_>>()?),
+                None => None,
+            },
+            is_passed: added["passed"].as_bool()?,
         })
     }
 
@@ -57,6 +98,7 @@ impl Asked {
                 edit: match data["edit"].as_str()? {
                     Self::REMOVE => ParameterEdit::Remove,
                     Self::MOVE_RIGHT => ParameterEdit::MoveRight,
+                    Self::ADD => ParameterEdit::Add(Self::read_added(&data["added"])?),
                     _ => return None,
                 },
             },
@@ -74,24 +116,57 @@ impl Backend {
         at: TextRange,
         uri: &Uri,
     ) -> Vec<CodeActionOrCommand> {
-        let ready = self.indexed.load(Ordering::Relaxed)
-            && self.supports_late_edits.load(Ordering::Relaxed);
-        if !ready || !workspace.is_own_code(file) || workspace.is_template(workspace.path_of(file))
+        if !self.offers_late_edits()
+            || !workspace.is_own_code(file)
+            || workspace.is_template(workspace.path_of(file))
         {
             return Vec::new();
         }
         phrost_analysis::signature_changes(view, at, &|file| workspace.is_own_code(file))
             .into_iter()
             .map(|(title, change)| {
-                CodeActionOrCommand::CodeAction(CodeAction {
+                Self::item(
                     title,
-                    kind: Some(CodeActionKind::REFACTOR),
-                    is_preferred: Some(false),
-                    data: Some(Asked::written(uri, &change)),
-                    ..CodeAction::default()
-                })
+                    CodeActionKind::REFACTOR,
+                    Asked::written(uri, &change),
+                )
             })
             .collect()
+    }
+
+    /// The parameters on offer for an argument the call at `at` passes and its callee does not take.
+    pub(super) fn undeclared_arguments_at(
+        &self,
+        workspace: &Workspace,
+        view: &IndexView<'_>,
+        at: TextRange,
+    ) -> Vec<CodeActionOrCommand> {
+        if !self.offers_late_edits() {
+            return Vec::new();
+        }
+        phrost_analysis::undeclared_arguments(view, at, &|file| workspace.is_own_code(file))
+            .into_iter()
+            .filter_map(|(title, declared_in, change)| {
+                let uri = Uri::from_file_path(workspace.path_of(declared_in))?;
+                let data = Asked::written(&uri, &change);
+                Some(Self::item(title, CodeActionKind::QUICKFIX, data))
+            })
+            .collect()
+    }
+
+    /// Whether the project is there to be changed, and the client asks for an edit it is not given.
+    fn offers_late_edits(&self) -> bool {
+        self.indexed.load(Ordering::Relaxed) && self.supports_late_edits.load(Ordering::Relaxed)
+    }
+
+    fn item(title: String, kind: CodeActionKind, data: Value) -> CodeActionOrCommand {
+        CodeActionOrCommand::CodeAction(CodeAction {
+            title,
+            kind: Some(kind),
+            is_preferred: Some(false),
+            data: Some(data),
+            ..CodeAction::default()
+        })
     }
 
     /// The item again, with its edit. One that came with an edit is returned as it is.
@@ -110,8 +185,11 @@ impl Backend {
 
         let plan = {
             let workspace = self.workspace.read().await;
-            let view = workspace.view(file);
-            ChangePlan::new(&view, asked.change, &|file| workspace.is_own_code(file))
+            workspace
+                .analysed(file, |view| {
+                    ChangePlan::new(view, asked.change, &|file| workspace.is_own_code(file))
+                })
+                .ok_or_else(|| refused("The file declaring this cannot be read."))?
                 .map_err(|why| explained(&workspace, why))?
         };
         let answers = sweep_project(&self.workspace, plan.query(), |workspace, path| {

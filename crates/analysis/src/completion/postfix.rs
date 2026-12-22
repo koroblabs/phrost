@@ -8,7 +8,7 @@
 //! by an edit beside it, and the protocol refuses two edits that share a place. With no word yet the
 //! first is an insertion right where the second ends.
 
-use phrost_model::{Name, SymbolKind, TextRange, TextSize, matches_loosely, short_name};
+use phrost_model::{SymbolKind, TextRange, TextSize, matches_loosely, short_name};
 use phrost_view::{ChainedValue, IndexView};
 
 use super::{
@@ -17,7 +17,8 @@ use super::{
 };
 use crate::{
     context::{Receiver, ReceiverRoot, ReceiverStep, ScannedKey, StepKind},
-    stub::Layout,
+    stub::{Layout, null_as_written},
+    variable_names::{camel, is_a_name, lowered, named_for, without_its_verb},
 };
 
 /// The statements that can be made of the value written over `value`, which ends at its dot.
@@ -43,7 +44,6 @@ pub(super) fn postfixes(
     let known = view.chained_value(value.end(), root, &steps);
     let writer = Writer {
         view,
-        text,
         written: &text[value],
         receiver,
         layout: Layout::at(text, value.start()),
@@ -77,7 +77,6 @@ pub(super) fn postfixes(
 
 struct Writer<'a, 'view> {
     view: &'a IndexView<'view>,
-    text: &'a str,
     /// The value as it stands in the file.
     written: &'a str,
     receiver: &'a Receiver,
@@ -101,7 +100,7 @@ impl Writer<'_, '_> {
         out.push(self.block("if", format!("if ({value})")));
         out.push(self.block("ifNot", format!("if (!{value})")));
         if known.may_be_null {
-            let null = self.null();
+            let null = null_as_written(self.view);
             out.push(self.block("ifNull", format!("if ({value} === {null})")));
             out.push(self.block("ifNotNull", format!("if ({value} !== {null})")));
         }
@@ -113,7 +112,12 @@ impl Writer<'_, '_> {
         let already_one = self.receiver.steps.is_empty()
             && !matches!(self.receiver.root, ReceiverRoot::Function { .. });
         if !already_one {
-            let class = || known.class.as_ref().and_then(named_for);
+            let class = || {
+                known
+                    .class
+                    .as_ref()
+                    .and_then(|class| named_for(class.as_str()))
+            };
             let name = self.value_name().or_else(class);
             let name = self.unused(name.as_deref().unwrap_or("value"));
             out.push(Self::line("var", format!("${name} = {value};")));
@@ -148,7 +152,10 @@ impl Writer<'_, '_> {
     /// What one pass of a loop is called: one of what the value is named for, or else its class.
     fn item_name(&self, known: &ChainedValue) -> String {
         let one = self.value_name().and_then(|name| singular(&name));
-        let class = known.element.as_ref().and_then(named_for);
+        let class = known
+            .element
+            .as_ref()
+            .and_then(|class| named_for(class.as_str()));
         let free = |name: &String| {
             !matches!(&self.receiver.root, ReceiverRoot::Local(local) if local == name)
                 && !self.view.local_is_read_after(self.at, name)
@@ -203,88 +210,6 @@ impl Writer<'_, '_> {
             .find(free)
             .unwrap_or_default()
     }
-
-    /// `null` in the case this file's code writes it. A docblock's does not count: Drupal's standard
-    /// wants `NULL` in code and `null` there.
-    fn null(&self) -> &'static str {
-        let code = self.view.code_text_before(TextSize::of(self.text));
-        let code = code.as_deref().unwrap_or(self.text);
-        let upper = code
-            .split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '$')))
-            .find(|word| {
-                ["null", "true", "false"]
-                    .iter()
-                    .any(|constant| word.eq_ignore_ascii_case(constant))
-            })
-            .is_some_and(|word| word.starts_with(|ch: char| ch.is_ascii_uppercase()));
-        match upper {
-            true => "NULL",
-            false => "null",
-        }
-    }
-}
-
-/// `App\OrderInterface` as `order`.
-fn named_for(class: &Name) -> Option<String> {
-    let name = short_name(class.as_str());
-    let name = lowered(name.strip_suffix("Interface").unwrap_or(name));
-    is_a_name(&name).then_some(name)
-}
-
-/// `getOrders` as `orders`: without the words that say how a value is reached rather than what it
-/// is. Nothing for `find`, which says only that.
-fn without_its_verb(name: &str) -> Option<String> {
-    const VERBS: [&str; 9] = [
-        "get", "fetch", "find", "load", "read", "all", "create", "first", "last",
-    ];
-    if VERBS.contains(&name) {
-        return None;
-    }
-    let what = VERBS
-        .iter()
-        .filter_map(|verb| name.strip_prefix(verb))
-        .find(|rest| rest.starts_with(|ch: char| ch.is_ascii_uppercase()));
-    Some(lowered(what.unwrap_or(name)))
-}
-
-/// A name as a variable begins: `Order` as `order`, and `RBPReasons` as `rbpReasons`.
-fn lowered(name: &str) -> String {
-    let capitals = name.chars().take_while(char::is_ascii_uppercase).count();
-    // The last capital of several begins the next word, unless nothing follows it.
-    let first_word = match capitals {
-        0 | 1 => capitals,
-        all if all == name.len() => all,
-        several => several - 1,
-    };
-    name[..first_word].to_ascii_lowercase() + &name[first_word..]
-}
-
-/// `ALLOWED_PREFIXES` as `allowedPrefixes`; a constant written any other way as it is.
-fn camel(constant: &str) -> String {
-    if constant.chars().any(|ch| ch.is_ascii_lowercase()) {
-        return lowered(constant);
-    }
-    let mut out = String::new();
-    for word in constant.split('_').filter(|word| !word.is_empty()) {
-        let word = word.to_ascii_lowercase();
-        match out.is_empty() {
-            true => out.push_str(&word),
-            false => {
-                out.push_str(&word[..1].to_ascii_uppercase());
-                out.push_str(&word[1..]);
-            }
-        }
-    }
-    out
-}
-
-/// Whether PHP takes it as a variable's name. An array's key need not be one, and an anonymous
-/// class's is not.
-fn is_a_name(name: &str) -> bool {
-    name.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
-        && name
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 /// One of what a plural names, or nothing for a word that is not one.

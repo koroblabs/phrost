@@ -2021,3 +2021,19 @@ running `php -l` and `phrost check` after every one:
   refused 63 times out of 63; it is offered where the contract starts.
 - **Two edits may not overlap, and a call sits inside a call.** What is planned is where text goes,
   and the text is read once every piece is known -- `signature_change/pieces.rs`.
+
+## A menu has nowhere to type a value, so the value comes from the code
+
+Adding a parameter needs one thing removing it did not: what the other calls pass. LSP has no input
+box, and `null` or `''` in forty calls is a guess. The value is taken from the argument somebody
+already wrote -- one call with one argument more than the callee takes. `undeclared_argument` says
+whether that text reads the same in any file (literals, public constants, enum cases); if not, the
+parameter is optional and null.
+
+- **A call inside the method passes on what it was given, in both forms.** `parent::find($id)` in an
+  override and `$this->inner->find($id)` in a decorator would keep compiling with a default and lose
+  the value. This is the one place where "optional, so nothing else changes" is not true.
+- **`__CLASS__` is a literal to the tree.** Lowering knows its value, so only the text says that it
+  means another class in another file.
+- **The item may name a file nobody has open.** The declaration is read from disk for the plan, as
+  every other file of the sweep is.

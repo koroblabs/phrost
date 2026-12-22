@@ -1,5 +1,5 @@
 //! Changing a signature with everything that calls it: a parameter removed, or moved past the one
-//! beside it.
+//! beside it, or one more added for an argument some call already passes.
 //!
 //! Two halves, because a menu is computed at every rest of the cursor and a project is not swept
 //! there. [`signature_changes`] says what could be asked for, from the one signature under the
@@ -15,12 +15,14 @@
 //! knows the class of is the one thing let through and told about: `->get(` on such a value says
 //! nothing about *this* `get`, and refusing for it would refuse nearly everything.
 
+mod added;
 mod in_file;
 mod pieces;
 mod plan;
 mod tags;
 
 pub use self::{
+    added::{AddedParameter, undeclared_arguments},
     in_file::FileChange,
     plan::{ChangePlan, ChangeRefused, ProjectChange},
 };
@@ -40,17 +42,20 @@ pub struct SignatureChange {
     /// The class declaring the method, `None` for a free function.
     pub container: Option<Box<str>>,
     pub callable: Box<str>,
-    /// Which parameter, counted from zero, and what it was called when this was offered.
+    /// Which parameter, counted from zero, and what it was called when this was offered -- or is to
+    /// be called, for one that is not there yet.
     pub at: usize,
     pub parameter: Box<str>,
     pub edit: ParameterEdit,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ParameterEdit {
     Remove,
     /// Trades places with the parameter after it.
     MoveRight,
+    /// Added after the last one, where a call already passes an argument for it.
+    Add(AddedParameter),
 }
 
 /// PHP's own name for the method a `new` runs.

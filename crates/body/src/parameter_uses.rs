@@ -4,7 +4,7 @@ use phrost_hir::{ExprId, FileHir, body::ExprData};
 use phrost_model::TextRange;
 
 use crate::{
-    occurrences::{hides_variables, local_occurrences},
+    occurrences::{hides_variables, in_scope, local_occurrences},
     scope::Scope,
     walk::visit_expression,
 };
@@ -30,6 +30,32 @@ pub fn parameter_uses(hir: &FileHir, declared: TextRange, name: &str) -> Option<
             .filter(|range| *range != declared)
             .collect()
     })
+}
+
+/// Every place the body of the method or function named at `declared` writes the variable `name`.
+/// What a new parameter of that name would run into.
+pub fn variable_uses(hir: &FileHir, declared: TextRange, name: &str) -> Vec<TextRange> {
+    let methods = hir
+        .classes()
+        .flat_map(|(_, class)| hir.member_list(class.members))
+        .map(|&id| hir.member(id))
+        .map(|member| (member.name_range, member.body));
+    let functions = hir
+        .functions()
+        .map(|(_, function)| (function.name_range, function.body));
+    let Some(body) = methods
+        .chain(functions)
+        .find(|(name_range, _)| *name_range == declared)
+        .and_then(|(_, body)| body)
+    else {
+        return Vec::new();
+    };
+    Scope::every_scope(hir)
+        .iter()
+        .filter(|scope| scope.body() == body)
+        .flat_map(|scope| in_scope(hir, scope, name))
+        .map(|occurrence| occurrence.range)
+        .collect()
 }
 
 /// What evaluating an expression does besides producing its value.

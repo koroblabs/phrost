@@ -59,11 +59,14 @@ pub struct ChangePlan {
     pub(super) declarers: Vec<Name>,
     pub(super) target: ReferenceTarget,
     /// The parameter, and the one it trades places with.
-    pub(super) first: Name,
+    pub(super) first: Box<str>,
     pub(super) second: Option<Name>,
     /// Whether a call may be given `name: $value`.
     pub(super) may_label: bool,
     is_private: bool,
+    /// Whether some template writes the method's name. It may be a call to it, and which class it
+    /// would be on is not known.
+    is_in_a_template: bool,
     /// Whether a container could tell by type what the parameters that change are handed.
     by_type: bool,
     query: SweepQuery,
@@ -126,7 +129,9 @@ impl ChangePlan {
             }
             Some(class) => family(view, class, &name, is_own)?,
         };
-        for class in &declarers {
+        // Whatever calls it from there leaves an optional one out.
+        let leaves_calls = change.leaves_calls();
+        for class in declarers.iter().filter(|_| !leaves_calls) {
             if let Some(path) = view.configured_calls(class.as_str(), &name).first() {
                 return Err(ChangeRefused::because(format!(
                     "`{}::{name}()` is named in {}, and what calls it from there decides what it \
@@ -162,7 +167,7 @@ impl ChangePlan {
         }
         let mut definitions = Vec::new();
         let mut rule = None;
-        for class in built {
+        for class in built.into_iter().filter(|_| !leaves_calls) {
             let Some((sites, read_by)) = view.definitions_naming(class.as_str()) else {
                 continue;
             };
@@ -180,7 +185,7 @@ impl ChangePlan {
                 .is_some_and(|modifiers| modifiers.visibility == Visibility::Private)
         });
         Ok(Self {
-            first: site.parameters[change.at].name.clone(),
+            first: change.parameter.clone(),
             second: site
                 .parameters
                 .get(change.at + 1)
@@ -188,14 +193,19 @@ impl ChangePlan {
             may_label: view.has_named_arguments(),
             query: target.sweep_query(view),
             is_private,
+            is_in_a_template: site.container.is_some()
+                && !leaves_calls
+                && !is_private
+                && !is_constructor
+                && view.a_template_writes(&name),
             by_type: is_constructor
-                && site.parameters[change.at..]
-                    .iter()
-                    .take(match change.edit {
-                        ParameterEdit::Remove => 1,
-                        ParameterEdit::MoveRight => 2,
-                    })
-                    .all(|parameter| parameter.is_an_object),
+                && match &change.edit {
+                    ParameterEdit::Remove => site.parameters[change.at].is_an_object,
+                    ParameterEdit::MoveRight => site.parameters[change.at..=change.at + 1]
+                        .iter()
+                        .all(|parameter| parameter.is_an_object),
+                    ParameterEdit::Add(_) => false,
+                },
             change,
             declarers,
             target,
@@ -231,7 +241,8 @@ impl ChangePlan {
     ) -> Result<ProjectChange, ChangeRefused> {
         let (mut files, defined) = self.definitions(read)?;
         let calls: usize = answers.iter().map(|answer| answer.calls).sum();
-        let unbuilt = calls == 0 && !defined && !self.is_private;
+        let added = matches!(self.change.edit, ParameterEdit::Add(_));
+        let unbuilt = calls == 0 && !defined && !self.is_private && !added;
         if unbuilt && !self.by_type {
             return Err(ChangeRefused::because(format!(
                 "Nothing in this project's code calls `{}()`, so what does call it cannot be seen \
@@ -251,7 +262,11 @@ impl ChangePlan {
             });
         }
 
-        let unseen: usize = answers.iter().map(|answer| answer.unseen).sum();
+        let unseen: usize = match self.change.leaves_calls() {
+            true => 0,
+            false => answers.iter().map(|answer| answer.unseen).sum(),
+        };
+        let handed: usize = answers.iter().map(|answer| answer.handed).sum();
         let dropped: usize = answers.iter().map(|answer| answer.dropped).sum();
         let mut notes = Vec::new();
         if unbuilt {
@@ -267,6 +282,20 @@ impl ChangePlan {
                 plural(unseen, "call", "calls"),
                 self.name(),
                 plural(unseen, "was", "were"),
+            ));
+        }
+        if handed > 0 {
+            notes.push(format!(
+                "`{}()` is handed over as a callable in {handed} {}: check that nothing calls it \
+                 with more than it used to take.",
+                self.name(),
+                plural(handed, "place", "places"),
+            ));
+        }
+        if self.is_in_a_template {
+            notes.push(format!(
+                "A Twig template writes `{}`: check it if that is a call to this.",
+                self.name(),
             ));
         }
         if dropped > 0 {
@@ -315,6 +344,12 @@ impl ChangePlan {
                 continue;
             };
             defined = true;
+            if matches!(self.change.edit, ParameterEdit::Add(_)) {
+                return Err(refuse(
+                    "This service is built by the container, which has no value for the new \
+                     parameter. An optional one would do.",
+                ));
+            }
             let list = match definition.arguments(rule) {
                 Some(Arguments::Automatic | Arguments::None { .. }) => continue,
                 Some(Arguments::Listed(list)) => list,
@@ -392,10 +427,10 @@ fn still_stands(site: &SignatureSite, change: &SignatureChange) -> bool {
         .get(change.at)
         .is_some_and(|parameter| parameter.name.as_str() == &*change.parameter);
     can_change(site)
-        && named
         && match change.edit {
-            ParameterEdit::Remove => !site.parameters[change.at].is_variadic,
-            ParameterEdit::MoveRight => trades_places(site, change.at),
+            ParameterEdit::Remove => named && !site.parameters[change.at].is_variadic,
+            ParameterEdit::MoveRight => named && trades_places(site, change.at),
+            ParameterEdit::Add(_) => site.parameters.len() == change.at,
         }
 }
 

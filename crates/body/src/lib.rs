@@ -29,6 +29,7 @@ mod caught;
 mod certainly_bound;
 mod children;
 mod clone_with;
+mod constant_value;
 mod detachable;
 mod discarded_calls;
 mod documented;
@@ -83,6 +84,7 @@ pub use self::{
         ArgumentSite, CallSite, CallTarget, a_call_is_named_at, call_site_at, call_sites,
         call_sites_in, enclosing_call, offset_write_calls,
     },
+    constant_value::{NamedConstant, constants_only},
     detachable::{Detachable, DetachedInput, DetachedReturns, detachable_at},
     discarded_calls::discarded_calls,
     early_reads::{EarlyRead, locals_read_before_bound},
@@ -118,7 +120,7 @@ pub use self::{
         NeverBound, NeverRead, Occurrence, OccurrenceKind, local_occurrences, locals_never_bound,
         locals_never_read,
     },
-    parameter_uses::{ArgumentEffect, argument_effect, parameter_uses},
+    parameter_uses::{ArgumentEffect, argument_effect, parameter_uses, variable_uses},
     path::{
         ArgumentsKey, CallSource, ElementKey, MemberSite, OperandSite, Otherwise, PathRoot,
         PathStep, Refused, SiteKind, Unless, ValuePath, WriteSite, local_path, value_path_of,

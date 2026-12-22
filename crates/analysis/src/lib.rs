@@ -32,6 +32,7 @@ mod stub;
 mod symbols;
 mod tokens;
 mod type_width;
+mod variable_names;
 
 #[cfg(test)]
 mod tests;
@@ -74,8 +75,8 @@ pub use self::{
     },
     signature::{SignatureHelp, signature_help},
     signature_change::{
-        ChangePlan, ChangeRefused, FileChange, ParameterEdit, ProjectChange, SignatureChange,
-        signature_changes,
+        AddedParameter, ChangePlan, ChangeRefused, FileChange, ParameterEdit, ProjectChange,
+        SignatureChange, signature_changes, undeclared_arguments,
     },
     symbols::{SearchHit, SymbolEntry, document_symbols, workspace_symbols},
     tokens::semantic_tokens,

@@ -5,7 +5,10 @@
 //! reach which signature is a reference search's answer and not repeated here.
 
 use phrost_body::{ArgumentEffect, CallTarget};
-use phrost_hir::{DocblockId, FileHir, ParamId, TypeRefData, TypeRefId, body::ClassTarget};
+use phrost_hir::{
+    DocblockId, FileHir, ParamId, TypeRefData, TypeRefId,
+    body::{ClassTarget, ClosureKind},
+};
 use phrost_model::{Name, RelativeTy, TextRange, TextSize, Visibility};
 use phrost_sema::MemberKind;
 
@@ -257,6 +260,24 @@ impl IndexView<'_> {
                 .map(|access| access.range),
         );
         Some(uses)
+    }
+
+    /// Everywhere the body of a signature already writes a variable called `name`.
+    pub fn variable_uses(&self, site: &SignatureSite, name: &str) -> Vec<TextRange> {
+        self.current().map_or_else(Vec::new, |open| {
+            phrost_body::variable_uses(open.hir(), site.name_range, name)
+        })
+    }
+
+    /// Whether `offset` is in a closure of the declaration named at `declared` that sees of the
+    /// variables around it only the ones it lists.
+    pub fn is_in_a_closure_of(&self, declared: TextRange, offset: TextSize) -> bool {
+        self.current().is_some_and(|open| {
+            open.hir().closures_around(offset).any(|(kind, range)| {
+                range.start() > declared.start()
+                    && matches!(kind, ClosureKind::Closure | ClosureKind::StaticClosure)
+            })
+        })
     }
 
     /// Every call the current file writes, by where its callee is named.

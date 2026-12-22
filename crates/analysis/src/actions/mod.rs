@@ -17,7 +17,7 @@
 //! index cannot prove the edit is the one meant.
 
 mod document;
-mod prose;
+pub(crate) mod prose;
 mod subject;
 
 mod accessors;
@@ -31,7 +31,7 @@ mod constructor;
 mod create_class;
 mod create_test;
 mod defaulted;
-mod doc_tags;
+pub(crate) mod doc_tags;
 mod extract;
 mod extract_interface;
 mod extract_method;
@@ -45,7 +45,7 @@ mod invert_if;
 mod missing_arms;
 mod misspelt_tag;
 mod named_label;
-mod names;
+pub(crate) mod names;
 mod namespaced;
 mod new_file;
 mod nullsafe;

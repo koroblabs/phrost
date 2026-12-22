@@ -12,7 +12,7 @@ use super::{
     plan::{ChangePlan, ChangeRefused},
     tags, trades_places,
 };
-use crate::{ReferenceTarget, TextEdit, references::references_in};
+use crate::{ReferenceTarget, TextEdit, actions::names::ClassNames, references::references_in};
 
 /// How many classes below one that writes `new static(...)` are looked at.
 const MOST_SUBTYPES: usize = 200;
@@ -26,6 +26,8 @@ pub struct FileChange {
     pub(super) calls: usize,
     /// Calls to the name on a receiver of no known class.
     pub(super) unseen: usize,
+    /// Places an optional parameter is added to a method that is handed over as a callable.
+    pub(super) handed: usize,
     /// Arguments gone that called something.
     pub(super) dropped: usize,
     /// Whether a call names one of the parameters, before the change or after it.
@@ -45,11 +47,13 @@ impl ChangePlan {
             view,
             pieces: Vec::new(),
             gone: Vec::new(),
+            names: None,
             out: FileChange {
                 file,
                 edits: Vec::new(),
                 calls: 0,
                 unseen: 0,
+                handed: 0,
                 dropped: 0,
                 labelled: false,
                 named_otherwise: None,
@@ -69,9 +73,10 @@ impl ChangePlan {
         for site in &declared {
             writing.signature(site)?;
         }
-        if self.is_constructor() {
+        if self.is_constructor() && !self.change.leaves_calls() {
             self.late_constructions_in(view)?;
         }
+        writing.import();
         let mut out = writing.out;
         out.edits = as_edits(text, &writing.pieces);
         Ok(Some(out))
@@ -139,17 +144,23 @@ impl ChangePlan {
     }
 }
 
-struct Writing<'a, 'v> {
-    plan: &'a ChangePlan,
-    view: &'a IndexView<'v>,
-    pieces: Vec<Piece>,
+pub(super) struct Writing<'a, 'v> {
+    pub(super) plan: &'a ChangePlan,
+    pub(super) view: &'a IndexView<'v>,
+    pub(super) pieces: Vec<Piece>,
     /// Arguments that go, where a use of the parameter goes with them.
     gone: Vec<TextRange>,
-    out: FileChange,
+    /// The classes an added parameter names, as this file writes them.
+    pub(super) names: Option<ClassNames<'a, 'v>>,
+    pub(super) out: FileChange,
 }
 
 impl Writing<'_, '_> {
-    fn refuse<T>(&self, at: TextRange, why: impl Into<String>) -> Result<T, ChangeRefused> {
+    pub(super) fn refuse<T>(
+        &self,
+        at: TextRange,
+        why: impl Into<String>,
+    ) -> Result<T, ChangeRefused> {
         Err(ChangeRefused::here(self.view, at, why))
     }
 
@@ -170,7 +181,9 @@ impl Writing<'_, '_> {
             let names_it_only = declared.iter().any(|site| site.name_range == at)
                 || imports.contains(&at)
                 || self.view.is_in_a_comment(at.start());
-            if !names_it_only {
+            if !names_it_only && plan.change.leaves_calls() {
+                self.out.handed += 1;
+            } else if !names_it_only {
                 return self.refuse(
                     at,
                     format!(
@@ -203,9 +216,10 @@ impl Writing<'_, '_> {
     fn call(&mut self, call: &WrittenCall) -> Result<(), ChangeRefused> {
         let plan = self.plan;
         let at = plan.change.at;
-        let last = match plan.change.edit {
+        let last = match &plan.change.edit {
             ParameterEdit::Remove => at,
             ParameterEdit::MoveRight => at + 1,
+            ParameterEdit::Add(added) => return self.pass(call, added),
         };
         let arguments = &call.arguments;
         if arguments
@@ -223,16 +237,19 @@ impl Writing<'_, '_> {
                 .get(index)
                 .filter(|argument| argument.label.is_none())
         };
-        let labels = |name: &Name| {
-            arguments
-                .iter()
-                .position(|argument| argument.label.as_ref() == Some(name))
+        let labels = |name: &str| {
+            arguments.iter().position(|argument| {
+                argument
+                    .label
+                    .as_ref()
+                    .is_some_and(|label| label.as_str() == name)
+            })
         };
         self.out.labelled |= labels(&plan.first).is_some()
             || plan
                 .second
                 .as_ref()
-                .is_some_and(|name| labels(name).is_some());
+                .is_some_and(|name| labels(name.as_str()).is_some());
 
         if plan.change.edit == ParameterEdit::Remove {
             let index = match positional(at) {
@@ -333,6 +350,9 @@ impl Writing<'_, '_> {
                  changed with it.",
             );
         }
+        if let ParameterEdit::Add(added) = &plan.change.edit {
+            return self.declare(site, added);
+        }
         let Some(parameter) = site
             .parameters
             .get(at)
@@ -343,11 +363,12 @@ impl Writing<'_, '_> {
                 "This declaration of the method takes different parameters.",
             );
         };
-        if parameter.name != plan.first {
+        if *parameter.name.as_str() != *plan.first {
             self.out.named_otherwise = Some((self.out.file, parameter.name_range));
         }
         let ranges: Vec<TextRange> = site.parameters.iter().map(|one| one.range).collect();
-        match plan.change.edit {
+        match &plan.change.edit {
+            ParameterEdit::Add(_) => {}
             ParameterEdit::Remove => {
                 let used = match self.view.uses_of_parameter(parameter) {
                     Some(uses) => uses

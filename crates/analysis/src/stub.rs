@@ -10,7 +10,7 @@
 //! parameter, which declares a property as well. This only lays out what that hands over.
 
 use phrost_model::TextSize;
-use phrost_view::OverridableMethod;
+use phrost_view::{IndexView, OverridableMethod};
 
 /// How far in the declaration sits, and how much further its body goes.
 pub(crate) struct Layout {
@@ -103,5 +103,27 @@ impl Layout {
         text.push('}');
 
         (text, cursor)
+    }
+}
+
+/// `null` in the case this file's code writes it. A docblock's does not count: Drupal's standard
+/// wants `NULL` in code and `null` there. A file that writes none yet goes by that standard too.
+pub(crate) fn null_as_written(view: &IndexView<'_>) -> &'static str {
+    let text = view.current_text().unwrap_or_default();
+    let code = view.code_text_before(TextSize::of(text));
+    let code = code.as_deref().unwrap_or(text);
+    let upper = code
+        .split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '$')))
+        .find(|word| {
+            ["null", "true", "false"]
+                .iter()
+                .any(|constant| word.eq_ignore_ascii_case(constant))
+        })
+        .map_or(view.house_style() == Some("drupal"), |word| {
+            word.starts_with(|ch: char| ch.is_ascii_uppercase())
+        });
+    match upper {
+        true => "NULL",
+        false => "null",
     }
 }

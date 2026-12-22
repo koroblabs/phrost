@@ -49,7 +49,7 @@ pub(super) fn summary_of(name: &str) -> String {
 }
 
 /// The description under a `@param`, from the parameter's name.
-pub(super) fn param_prose(name: &str) -> String {
+pub(crate) fn param_prose(name: &str) -> String {
     let words = words_in(name);
     match words.is_empty() {
         true => "Describe it.".to_owned(),

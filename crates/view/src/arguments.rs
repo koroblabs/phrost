@@ -192,7 +192,11 @@ impl IndexView<'_> {
 
 /// What one call supplies past the callee's last parameter, or nothing when it fits, cannot be
 /// counted, or has no upper bound to exceed.
-fn extra_in(hir: &FileHir, call: &CallSite, params: &[Parameter]) -> Option<ExtraArguments> {
+pub(crate) fn extra_in(
+    hir: &FileHir,
+    call: &CallSite,
+    params: &[Parameter],
+) -> Option<ExtraArguments> {
     // See `missing_in`: neither count is claimed about a call through a value.
     if matches!(call.target, CallTarget::Invoked(_)) {
         return None;

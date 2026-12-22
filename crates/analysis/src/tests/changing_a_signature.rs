@@ -2,11 +2,15 @@
 
 use expect_test::{Expect, expect};
 use phrost_harness::{World, with_open_scopes};
+use phrost_model::FileId;
 use phrost_model::{PhpVersion, TextRange};
 use phrost_testkit::FixtureSpec;
 use phrost_view::IndexView;
 
-use crate::{ChangePlan, OtherFile, OtherFiles, TextEdit, signature_changes};
+use crate::{
+    ChangePlan, OtherFile, OtherFiles, SignatureChange, TextEdit, signature_changes,
+    undeclared_arguments,
+};
 
 fn applied(text: &str, edits: &[TextEdit]) -> String {
     let mut text = text.to_owned();
@@ -21,6 +25,34 @@ fn applied(text: &str, edits: &[TextEdit]) -> String {
 
 /// The titles offered at `@at@`.
 fn offered(fixture: &str, expect: Expect) {
+    expect.assert_eq(&titles(fixture, on_a_parameter));
+}
+
+type Offered = Vec<(String, FileId, SignatureChange)>;
+type Offering = fn(&IndexView<'_>, TextRange, FileId, &dyn Fn(FileId) -> bool) -> Offered;
+
+fn on_a_parameter(
+    view: &IndexView<'_>,
+    at: TextRange,
+    file: FileId,
+    is_own: &dyn Fn(FileId) -> bool,
+) -> Offered {
+    signature_changes(view, at, is_own)
+        .into_iter()
+        .map(|(title, change)| (title, file, change))
+        .collect()
+}
+
+pub(super) fn on_a_call(
+    view: &IndexView<'_>,
+    at: TextRange,
+    _: FileId,
+    is_own: &dyn Fn(FileId) -> bool,
+) -> Offered {
+    undeclared_arguments(view, at, is_own)
+}
+
+pub(super) fn titles(fixture: &str, offering: Offering) -> String {
     let spec = FixtureSpec::parse(fixture);
     let world = World::build(&spec);
     let at = spec.markers().position("at");
@@ -28,21 +60,23 @@ fn offered(fixture: &str, expect: Expect) {
     let is_own = |file| !world.path_of(file).starts_with("vendor/");
     let titles = with_open_scopes(&world, Some(file), |open| {
         let view = IndexView::in_file(world.skeleton(), open, file);
-        signature_changes(&view, TextRange::empty(at.offset), &is_own)
+        offering(&view, TextRange::empty(at.offset), file, &is_own)
             .into_iter()
-            .map(|(title, _)| format!("{title}\n"))
+            .map(|(title, ..)| format!("{title}\n"))
             .collect::<String>()
     });
     spec.markers().assert_all_used();
-    expect.assert_eq(&titles);
+    titles
 }
 
 /// Every file the change titled `title` leaves different, or why it is refused.
 fn changed(fixture: &str, title: &str, services: Option<&str>) -> String {
-    changed_on(fixture, title, services, Some(PhpVersion::PHP_8_0))
+    let php = Some(PhpVersion::PHP_8_0);
+    changed_by(on_a_parameter, fixture, title, services, php)
 }
 
-fn changed_on(
+pub(super) fn changed_by(
+    offering: Offering,
     fixture: &str,
     title: &str,
     services: Option<&str>,
@@ -72,14 +106,20 @@ fn changed_on(
     let paths: Vec<&str> = spec.files().iter().map(|file| file.path()).collect();
 
     let is_own = |file| !world.path_of(file).starts_with("vendor/");
-    let rendered = with_open_scopes(&world, Some(file), |open| {
+    let chosen = std::cell::RefCell::new(None);
+    with_open_scopes(&world, Some(file), |open| {
         let view = IndexView::in_file(world.skeleton(), open, file);
-        let Some((_, change)) = signature_changes(&view, TextRange::empty(at.offset), &is_own)
+        *chosen.borrow_mut() = offering(&view, TextRange::empty(at.offset), file, &is_own)
             .into_iter()
-            .find(|(offered, _)| offered == title)
-        else {
-            return "(nothing offered)\n".to_owned();
-        };
+            .find(|(offered, ..)| offered == title);
+        String::new()
+    });
+    spec.markers().assert_all_used();
+    let Some((_, declared_in, change)) = chosen.into_inner() else {
+        return "(nothing offered)\n".to_owned();
+    };
+    with_open_scopes(&world, Some(declared_in), |open| {
+        let view = IndexView::in_file(world.skeleton(), open, declared_in);
         let refused = |why: crate::ChangeRefused| {
             let place = why.at.map(|(file, range)| match file {
                 OtherFile::Indexed(file) => format!(
@@ -91,7 +131,7 @@ fn changed_on(
             });
             format!("refused: {}\n{}", why.why, place.unwrap_or_default())
         };
-        let plan = match ChangePlan::new(&view, change, &is_own) {
+        let plan = match ChangePlan::new(&view, change.clone(), &is_own) {
             Ok(plan) => plan,
             Err(why) => return refused(why),
         };
@@ -142,9 +182,7 @@ fn changed_on(
             }
         }
         out
-    });
-    spec.markers().assert_all_used();
-    rendered
+    })
 }
 
 fn check(fixture: &str, title: &str, expect: Expect) {
@@ -906,7 +944,7 @@ cut(1);
     expect![[r#"
         refused: This call leaves the second of the two out, and without named arguments (PHP 8.0) it cannot leave out the first.
         src/a.php: cut
-    "#]].assert_eq(&changed_on(
+    "#]].assert_eq(&changed_by(on_a_parameter, 
         fixture,
         "Move parameter $size after $dots",
         None,

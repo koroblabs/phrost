@@ -127,6 +127,9 @@ impl Backend {
         if only.is_empty() || only.contains(&ActionKind::Refactor) {
             offered.extend(self.signature_changes_at(&workspace, file, &view, selection, &uri));
         }
+        if only.is_empty() || only.contains(&ActionKind::QuickFix) {
+            offered.extend(self.undeclared_arguments_at(&workspace, &view, selection));
+        }
         // Last, so that repairing a finding is read before excusing it. Not over a template, whose
         // text is markup and holds no such comment.
         if (only.is_empty() || only.contains(&ActionKind::QuickFix))
