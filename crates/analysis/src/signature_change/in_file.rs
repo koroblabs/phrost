@@ -2,17 +2,20 @@
 
 use phrost_model::{FileId, Name, TextRange};
 use phrost_view::{
-    IndexView, MemberAccessOutcome, MemberKind,
+    IndexView, MemberKind,
     signature_sites::{Effect, SignatureSite, WrittenArgument, WrittenCall},
 };
 
 use super::{
     CONSTRUCTOR, ParameterEdit,
     pieces::{Piece, as_edits, traded, without},
-    plan::{ChangePlan, ChangeRefused},
+    plan::ChangePlan,
     tags, trades_places,
 };
-use crate::{ReferenceTarget, TextEdit, actions::names::ClassNames, references::references_in};
+use crate::{
+    ChangeRefused, ReferenceTarget, TextEdit, actions::names::ClassNames,
+    project_plan::calls_on_unknown, references::references_in,
+};
 
 /// How many classes below one that writes `new static(...)` are looked at.
 const MOST_SUBTYPES: usize = 200;
@@ -37,8 +40,10 @@ pub struct FileChange {
 }
 
 impl ChangePlan {
-    /// What the file `view` is of has to change. `None` for a view of no file.
-    pub fn in_file(&self, view: &IndexView<'_>) -> Result<Option<FileChange>, ChangeRefused> {
+    pub(super) fn changed_in(
+        &self,
+        view: &IndexView<'_>,
+    ) -> Result<Option<FileChange>, ChangeRefused> {
         let (Some(file), Some(text)) = (view.current_file_id(), view.current_text()) else {
             return Ok(None);
         };
@@ -84,7 +89,7 @@ impl ChangePlan {
 
     /// Refuses where a `new static(...)` in this file runs the constructor for one class and
     /// another constructor for the next: its arguments cannot suit both.
-    pub fn late_constructions_in(&self, view: &IndexView<'_>) -> Result<(), ChangeRefused> {
+    pub(super) fn late_constructions_in(&self, view: &IndexView<'_>) -> Result<(), ChangeRefused> {
         let Some(owner) = self.declarers.first() else {
             return Ok(());
         };
@@ -195,20 +200,7 @@ impl Writing<'_, '_> {
             }
         }
         if !plan.declarers.is_empty() && !plan.is_constructor() {
-            self.out.unseen = self
-                .view
-                .member_accesses_named(plan.name(), MemberKind::Method)
-                .iter()
-                .filter(|access| !reached.contains(&access.range))
-                .filter(|access| {
-                    matches!(
-                        access.outcome,
-                        MemberAccessOutcome::UnknownReceiver
-                            | MemberAccessOutcome::UnknownClass { .. }
-                            | MemberAccessOutcome::IncompleteHierarchy { .. }
-                    )
-                })
-                .count();
+            self.out.unseen = calls_on_unknown(self.view, plan.name(), &reached);
         }
         Ok(())
     }

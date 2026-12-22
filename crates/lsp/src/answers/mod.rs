@@ -21,10 +21,10 @@ mod lenses;
 mod navigate;
 mod outline;
 mod positions;
+mod project_change;
 mod rename;
 mod selection;
 mod signature;
-mod signature_change;
 mod tokens;
 mod twig;
 

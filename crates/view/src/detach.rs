@@ -264,7 +264,7 @@ impl IndexView<'_> {
     }
 
     /// Whether the callee takes `argument` by reference. `None` when it is not known.
-    fn passed_by_reference(
+    pub(crate) fn passed_by_reference(
         &self,
         hir: &FileHir,
         call: &phrost_body::CallSite,

@@ -40,6 +40,7 @@ mod extractable;
 mod facts;
 mod filled_slots;
 mod flow;
+mod inlinable;
 mod invertible;
 mod iteration;
 mod kept_by_callback;
@@ -69,6 +70,7 @@ mod throws;
 mod variables;
 mod walk;
 mod wrappable;
+mod written_properties;
 
 #[cfg(test)]
 mod tests;
@@ -95,6 +97,11 @@ pub use self::{
         FilledSlot, SlotFill, slot_written_in_scope, slots_filled_in_scope, slots_filled_since,
     },
     flow::{falls_off_end, unreachable_regions},
+    inlinable::{
+        InlinableBody, InlinedReturns, ParameterUse, Reached, ValueTaken, WholeStatement,
+        call_named_at, calls_a_computed_name, inlinable_body, is_walked_by_reference, reached,
+        reads_only_locals, statement_of_call, variables_written_in,
+    },
     invertible::{InsteadOfElse, InvertibleIf, invertible_at},
     iteration::{IteratedSubject, iterated_subjects},
     kept_by_callback::kept_by_callback,
@@ -138,6 +145,7 @@ pub use self::{
     },
     walk::{AssertsArguments, NeverReturns, visit_every_statement},
     wrappable::{Wrappable, wrappable_at},
+    written_properties::properties_written_in,
 };
 
 /// Whether `at` is in the condition of an `if`, an `elseif` or a ternary rather than in any arm --

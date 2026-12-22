@@ -24,7 +24,7 @@ mod tags;
 pub use self::{
     added::{AddedParameter, undeclared_arguments},
     in_file::FileChange,
-    plan::{ChangePlan, ChangeRefused, ProjectChange},
+    plan::ChangePlan,
 };
 
 use phrost_model::{FileId, Name, TextRange};

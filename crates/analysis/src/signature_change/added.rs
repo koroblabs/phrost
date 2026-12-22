@@ -20,9 +20,9 @@ use super::{
     CONSTRUCTOR, ParameterEdit, SignatureChange, declared_elsewhere,
     in_file::Writing,
     pieces::{Piece, appended},
-    plan::ChangeRefused,
 };
 use crate::{
+    ChangeRefused,
     actions::{doc_tags::tag_edits, names::ClassNames, prose::param_prose},
     references::family::declared_above,
     stub::null_as_written,

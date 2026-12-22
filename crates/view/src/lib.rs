@@ -86,6 +86,7 @@ mod impossible_instanceof;
 mod impossible_type_checks;
 mod impossible_use;
 mod inline;
+pub mod inlined;
 mod invert_if;
 mod iteration;
 mod key_kinds;

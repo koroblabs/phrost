@@ -236,6 +236,7 @@ pub(crate) fn in_scope(hir: &FileHir, scope: &Scope, name: &str) -> Vec<Occurren
             else {
                 return;
             };
+            taken_apart_into(hir, *target, name, &mut writes);
             if !bound_by(hir, *target).is_some_and(|bound| bound.name().as_str() == name) {
                 return;
             }
@@ -287,6 +288,7 @@ pub(crate) fn in_scope(hir: &FileHir, scope: &Scope, name: &str) -> Vec<Occurren
             statements,
             TextSize::from(u32::MAX),
             &mut |hir, expr| {
+                taken_apart_into(hir, expr, name, &mut writes);
                 if let ExprData::Variable {
                     name: bound, range, ..
                 } = hir.expr(expr)
@@ -410,6 +412,31 @@ pub(crate) fn compacted_names(
             ),
         ))
     })
+}
+
+/// Where `[$first, 'b' => [$second]] = ...` writes `name`: a write of each, like one of its own.
+///
+/// Read as reads, `$first` had one write too few: inlining a `$first = 1` above it wrote
+/// `[1, ...] = ...`, which PHP refuses.
+fn taken_apart_into(
+    hir: &FileHir,
+    target: phrost_hir::ExprId,
+    name: &str,
+    writes: &mut Vec<TextRange>,
+) {
+    let ExprData::ArrayLiteral { elements, .. } = hir.expr(target) else {
+        return;
+    };
+    for &element in hir.expr_list(*elements) {
+        let part = match hir.expr(element) {
+            ExprData::ArrayElement { value, .. } => *value,
+            _ => element,
+        };
+        if bound_by(hir, part).is_some_and(|bound| bound.name().as_str() == name) {
+            writes.extend(written_range(hir, part));
+        }
+        taken_apart_into(hir, part, name, writes);
+    }
 }
 
 /// The range of the variable an assignment target names, however it is wrapped.

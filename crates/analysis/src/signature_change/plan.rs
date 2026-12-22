@@ -13,43 +13,11 @@ use super::{
     in_file::FileChange, trades_places,
 };
 use crate::{
-    FileEdits, OtherFile, OtherFiles, ReferenceTarget, SweepQuery, TextEdit,
+    ChangeRefused, FileEdits, OtherFile, OtherFiles, ProjectChange, ProjectPlan, ReferenceTarget,
+    SweepQuery, TextEdit,
     container_definition::{Arguments, Definition, Listed},
     references::family::{ancestors_of, member_family},
 };
-
-/// Why a change cannot be made, and the place that stands in its way.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct ChangeRefused {
-    pub why: String,
-    pub at: Option<(OtherFile, TextRange)>,
-}
-
-impl ChangeRefused {
-    pub(super) fn because(why: impl Into<String>) -> Self {
-        Self {
-            why: why.into(),
-            at: None,
-        }
-    }
-
-    pub(super) fn here(view: &IndexView<'_>, at: TextRange, why: impl Into<String>) -> Self {
-        Self {
-            why: why.into(),
-            at: view
-                .current_file_id()
-                .map(|file| (OtherFile::Indexed(file), at)),
-        }
-    }
-}
-
-/// Every edit a change comes to.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct ProjectChange {
-    pub files: Vec<FileEdits>,
-    /// What was left for a person to look at.
-    pub notes: Vec<String>,
-}
 
 /// One change, with everything about it that the class table answers.
 #[derive(Clone, Debug)]
@@ -215,16 +183,6 @@ impl ChangePlan {
         })
     }
 
-    /// What a project-wide sweep looks for.
-    pub fn query(&self) -> &SweepQuery {
-        &self.query
-    }
-
-    /// Files to ask [`Self::late_constructions_in`] of, whoever wrote them.
-    pub fn above(&self) -> &[FileId] {
-        &self.above
-    }
-
     pub(super) fn name(&self) -> &str {
         short(&self.change.callable)
     }
@@ -233,8 +191,7 @@ impl ChangePlan {
         self.change.container.is_some() && self.name().eq_ignore_ascii_case(CONSTRUCTOR)
     }
 
-    /// The whole change, once every file has answered. `read` gives a configuration file's text.
-    pub fn finish(
+    pub(super) fn put_together(
         &self,
         answers: Vec<FileChange>,
         read: OtherFiles<'_>,
@@ -417,6 +374,38 @@ impl ChangePlan {
             (None, None) => item.clone(),
         };
         Some(vec![edit(gone, String::new())?])
+    }
+}
+
+impl ProjectPlan for ChangePlan {
+    type Answer = FileChange;
+
+    fn query(&self) -> &SweepQuery {
+        &self.query
+    }
+
+    fn above(&self) -> &[FileId] {
+        &self.above
+    }
+
+    fn in_file_above(&self, view: &IndexView<'_>) -> Result<Option<FileChange>, ChangeRefused> {
+        self.late_constructions_in(view).map(|()| None)
+    }
+
+    fn in_file(&self, view: &IndexView<'_>) -> Result<Option<FileChange>, ChangeRefused> {
+        self.changed_in(view)
+    }
+
+    fn edits(answer: &FileChange) -> &[TextEdit] {
+        &answer.edits
+    }
+
+    fn finish(
+        &self,
+        answers: Vec<FileChange>,
+        read: OtherFiles<'_>,
+    ) -> Result<ProjectChange, ChangeRefused> {
+        self.put_together(answers, read)
     }
 }
 

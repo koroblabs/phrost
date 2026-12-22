@@ -215,14 +215,14 @@ pub struct TextEdit {
 }
 
 impl TextEdit {
-    fn insert(at: TextSize, text: impl Into<String>) -> Self {
+    pub(crate) fn insert(at: TextSize, text: impl Into<String>) -> Self {
         Self {
             range: TextRange::empty(at),
             text: text.into(),
         }
     }
 
-    fn replace(range: TextRange, text: impl Into<String>) -> Self {
+    pub(crate) fn replace(range: TextRange, text: impl Into<String>) -> Self {
         Self {
             range,
             text: text.into(),

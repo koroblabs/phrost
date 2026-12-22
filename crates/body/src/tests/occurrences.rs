@@ -194,3 +194,19 @@ function parameters(string $class, ?array $fallback): array
         "#]],
     );
 }
+
+#[test]
+fn what_an_array_is_taken_apart_into_is_written() {
+    check(
+        "<?php\nfunction f(array $rows) {\n    [$a, 'k' => [$b, $a]] = $rows;\n    foreach ($rows as [$c, $$0a]) { echo $a; }\n    [$rows[$a]] = [$a];\n}\n",
+        "a",
+        expect![[r#"
+            3:6-8 write
+            3:22-24 write
+            4:28-30 write
+            4:40-42 read
+            5:12-14 read
+            5:20-22 read
+        "#]],
+    );
+}

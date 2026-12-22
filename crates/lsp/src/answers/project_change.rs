@@ -1,8 +1,9 @@
-//! Changing a signature with everything that calls it, worked out once it is chosen.
+//! A change to the whole project from the menu -- a signature with everything that calls it, a
+//! method inlined -- worked out once it is chosen.
 //!
 //! The menu carries what was asked for and no edit: the edit is a pass over the project, and a menu
 //! is computed at every rest of the cursor. `codeAction/resolve` brings the item back when a person
-//! picks it. Refused with a sentence, as a rename is -- see `phrost_analysis::ChangePlan`.
+//! picks it. Refused with a sentence, as a rename is -- see `phrost_analysis::ProjectPlan`.
 
 use std::{collections::HashMap, sync::atomic::Ordering};
 
@@ -11,8 +12,8 @@ use lspkit_runtime::protocol::{
     ls_types::*,
 };
 use phrost_analysis::{
-    AddedParameter, ChangePlan, ChangeRefused, FileChange, FileEdits, OtherFile, OtherFiles,
-    ParameterEdit, SignatureChange,
+    AddedParameter, ChangePlan, ChangeRefused, FileEdits, InlinePlan, MethodInlining, OtherFile,
+    OtherFiles, ParameterEdit, ProjectPlan, SignatureChange,
 };
 use phrost_model::{FileId, TextRange};
 use phrost_view::{IndexView, undeclared_argument::WrittenPart};
@@ -25,13 +26,28 @@ use crate::{server::Backend, workspace::Workspace};
 struct Asked {
     /// The file declaring it, which need not be the one the menu was asked for in.
     uri: Uri,
-    change: SignatureChange,
+    change: AskedChange,
+}
+
+enum AskedChange {
+    Signature(SignatureChange),
+    Inlining(MethodInlining),
 }
 
 impl Asked {
     const REMOVE: &str = "remove";
     const MOVE_RIGHT: &str = "moveRight";
     const ADD: &str = "add";
+    const INLINE: &str = "inline";
+
+    fn inlining(uri: &Uri, asked: &MethodInlining) -> Value {
+        json!({
+            "uri": uri,
+            "container": asked.container,
+            "callable": asked.callable,
+            "edit": Self::INLINE,
+        })
+    }
 
     fn written(uri: &Uri, change: &SignatureChange) -> Value {
         json!({
@@ -87,22 +103,34 @@ impl Asked {
     }
 
     fn read(data: &Value) -> Option<Self> {
-        let text = |key: &str| data[key].as_str().map(Box::from);
         Some(Self {
             uri: data["uri"].as_str()?.parse().ok()?,
-            change: SignatureChange {
-                container: text("container"),
-                callable: text("callable")?,
-                at: usize::try_from(data["at"].as_u64()?).ok()?,
-                parameter: text("parameter")?,
-                edit: match data["edit"].as_str()? {
-                    Self::REMOVE => ParameterEdit::Remove,
-                    Self::MOVE_RIGHT => ParameterEdit::MoveRight,
-                    Self::ADD => ParameterEdit::Add(Self::read_added(&data["added"])?),
-                    _ => return None,
-                },
-            },
+            change: Self::read_change(data)?,
         })
+    }
+
+    fn read_change(data: &Value) -> Option<AskedChange> {
+        let text = |key: &str| data[key].as_str().map(Box::from);
+        let (container, callable) = (text("container"), text("callable")?);
+        let edit = match data["edit"].as_str()? {
+            Self::INLINE => {
+                return Some(AskedChange::Inlining(MethodInlining {
+                    container,
+                    callable,
+                }));
+            }
+            Self::REMOVE => ParameterEdit::Remove,
+            Self::MOVE_RIGHT => ParameterEdit::MoveRight,
+            Self::ADD => ParameterEdit::Add(Self::read_added(&data["added"])?),
+            _ => return None,
+        };
+        Some(AskedChange::Signature(SignatureChange {
+            container,
+            callable,
+            at: usize::try_from(data["at"].as_u64()?).ok()?,
+            parameter: text("parameter")?,
+            edit,
+        }))
     }
 }
 
@@ -132,6 +160,24 @@ impl Backend {
                 )
             })
             .collect()
+    }
+
+    /// The method named at `at` inlined, for a client that will ask for the edit.
+    pub(super) fn method_inlining_at(
+        &self,
+        workspace: &Workspace,
+        file: FileId,
+        view: &IndexView<'_>,
+        at: TextRange,
+        uri: &Uri,
+    ) -> Option<CodeActionOrCommand> {
+        if !self.offers_late_edits() || !workspace.is_own_code(file) {
+            return None;
+        }
+        let (title, asked) =
+            phrost_analysis::method_inlining(view, at, &|file| workspace.is_own_code(file))?;
+        let data = Asked::inlining(uri, &asked);
+        Some(Self::item(title, CodeActionKind::REFACTOR_INLINE, data))
     }
 
     /// The parameters on offer for an argument the call at `at` passes and its callee does not take.
@@ -183,23 +229,15 @@ impl Backend {
             return Err(refused("This file is no longer in the project."));
         };
 
-        let plan = {
-            let workspace = self.workspace.read().await;
-            workspace
-                .analysed(file, |view| {
-                    ChangePlan::new(view, asked.change, &|file| workspace.is_own_code(file))
-                })
-                .ok_or_else(|| refused("The file declaring this cannot be read."))?
-                .map_err(|why| explained(&workspace, why))?
-        };
-        let answers = sweep_project(&self.workspace, plan.query(), |workspace, path| {
-            changed_in(workspace, path, &plan).into_iter().collect()
-        })
-        .await;
-
-        let (changes, notes) = {
-            let workspace = self.workspace.read().await;
-            put_together(&workspace, &plan, answers).map_err(|why| explained(&workspace, why))?
+        let (changes, notes) = match asked.change {
+            AskedChange::Signature(change) => {
+                self.carried_out(file, |view, is_own| ChangePlan::new(view, change, is_own))
+                    .await?
+            }
+            AskedChange::Inlining(asked) => {
+                self.carried_out(file, |view, is_own| InlinePlan::new(view, asked, is_own))
+                    .await?
+            }
         };
         if !notes.is_empty() {
             self.client
@@ -212,22 +250,51 @@ impl Backend {
         });
         Ok(action)
     }
+
+    /// A plan made from the declaring file and asked of every file it may reach.
+    async fn carried_out<P>(
+        &self,
+        file: FileId,
+        planned: impl FnOnce(
+            &IndexView<'_>,
+            &dyn Fn(FileId) -> bool,
+        ) -> std::result::Result<P, ChangeRefused>,
+    ) -> Result<(HashMap<Uri, Vec<TextEdit>>, Vec<String>)>
+    where
+        P: ProjectPlan + Sync,
+        P::Answer: Send,
+    {
+        let plan = {
+            let workspace = self.workspace.read().await;
+            workspace
+                .analysed(file, |view| {
+                    planned(view, &|file| workspace.is_own_code(file))
+                })
+                .ok_or_else(|| refused("The file declaring this cannot be read."))?
+                .map_err(|why| explained(&workspace, why))?
+        };
+        let answers = sweep_project(&self.workspace, plan.query(), |workspace, path| {
+            changed_in(workspace, path, &plan).into_iter().collect()
+        })
+        .await;
+        let workspace = self.workspace.read().await;
+        put_together(&workspace, &plan, answers).map_err(|why| explained(&workspace, why))
+    }
 }
 
 /// Every file's answer as one edit, with what is left to tell the person.
 #[allow(clippy::type_complexity)]
-fn put_together(
+fn put_together<P: ProjectPlan>(
     workspace: &Workspace,
-    plan: &ChangePlan,
-    answers: Vec<Changed>,
+    plan: &P,
+    answers: Vec<Changed<P>>,
 ) -> std::result::Result<(HashMap<Uri, Vec<TextEdit>>, Vec<String>), ChangeRefused> {
-    let answers = answers
+    let mut answers = answers
         .into_iter()
-        .collect::<std::result::Result<Vec<FileChange>, _>>()?;
+        .collect::<std::result::Result<Vec<P::Answer>, _>>()?;
     for &above in plan.above() {
-        workspace
-            .analysed(above, |view| plan.late_constructions_in(view))
-            .unwrap_or(Ok(()))?;
+        let said = workspace.analysed(above, |view| plan.in_file_above(view));
+        answers.extend(said.transpose()?.flatten());
     }
 
     let positions = std::cell::RefCell::new(Positions::over(workspace));
@@ -267,19 +334,22 @@ fn put_together(
 }
 
 /// One file's part of the change, or what in it stands in the way.
-type Changed = std::result::Result<FileChange, ChangeRefused>;
+type Changed<P> = std::result::Result<<P as ProjectPlan>::Answer, ChangeRefused>;
 
 /// One candidate's answer. Nothing for a file that cannot be read any more.
-fn changed_in(workspace: &Workspace, path: &std::path::Path, plan: &ChangePlan) -> Option<Changed> {
+fn changed_in<P: ProjectPlan>(
+    workspace: &Workspace,
+    path: &std::path::Path,
+    plan: &P,
+) -> Option<Changed<P>> {
     let file = workspace.file_id(path)?;
     let answer = workspace.analysed(file, |view| plan.in_file(view))?;
     match answer {
         // Code the project reads and does not own, wherever its framework keeps it.
-        Ok(Some(change)) if !change.edits.is_empty() && !workspace.is_own_code(file) => {
+        Ok(Some(change)) if !P::edits(&change).is_empty() && !workspace.is_own_code(file) => {
             Some(Err(ChangeRefused {
                 why: "This call is not in this project's own code.".to_owned(),
-                at: change
-                    .edits
+                at: P::edits(&change)
                     .first()
                     .map(|edit| (OtherFile::Indexed(file), edit.range)),
             }))

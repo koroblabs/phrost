@@ -114,7 +114,7 @@ pub fn detachable_at(hir: &FileHir, at: TextRange, passed: PassedAway<'_>) -> Op
 }
 
 /// A `goto`, or a label one could reach: what runs after what is then not in the tree at all.
-fn jumps_about(hir: &FileHir, scope: &Scope) -> bool {
+pub(crate) fn jumps_about(hir: &FileHir, scope: &Scope) -> bool {
     let mut found = false;
     visit_every_statement(hir, hir.body(scope.body()).statements, &mut |hir, id| {
         found |= matches!(

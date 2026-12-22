@@ -8,8 +8,8 @@ use phrost_testkit::FixtureSpec;
 use phrost_view::IndexView;
 
 use crate::{
-    ChangePlan, OtherFile, OtherFiles, SignatureChange, TextEdit, signature_changes,
-    undeclared_arguments,
+    ChangePlan, ChangeRefused, OtherFile, OtherFiles, ProjectPlan, SignatureChange, TextEdit,
+    signature_changes, undeclared_arguments,
 };
 
 fn applied(text: &str, edits: &[TextEdit]) -> String {
@@ -118,71 +118,92 @@ pub(super) fn changed_by(
     let Some((_, declared_in, change)) = chosen.into_inner() else {
         return "(nothing offered)\n".to_owned();
     };
-    with_open_scopes(&world, Some(declared_in), |open| {
-        let view = IndexView::in_file(world.skeleton(), open, declared_in);
-        let refused = |why: crate::ChangeRefused| {
-            let place = why.at.map(|(file, range)| match file {
-                OtherFile::Indexed(file) => format!(
-                    "{}: {}\n",
-                    world.path_of(file),
-                    &world.text_of(file)[usize::from(range.start())..usize::from(range.end())]
-                ),
-                OtherFile::Configuration(path) => format!("{}\n", path.display()),
-            });
-            format!("refused: {}\n{}", why.why, place.unwrap_or_default())
-        };
-        let plan = match ChangePlan::new(&view, change.clone(), &is_own) {
-            Ok(plan) => plan,
-            Err(why) => return refused(why),
-        };
-        let mut answers = Vec::new();
-        for path in paths.iter().filter(|path| path.ends_with(".php")) {
-            let file = world.file_id(path);
-            let answer = std::cell::RefCell::new(Ok(None));
-            with_open_scopes(&world, Some(file), |open| {
-                let view = IndexView::in_file(world.skeleton(), open, file);
-                *answer.borrow_mut() = match path.starts_with("vendor/") {
-                    true if plan.above().contains(&file) => {
-                        plan.late_constructions_in(&view).map(|()| None)
-                    }
-                    true => Ok(None),
-                    false => plan.in_file(&view),
-                };
-                String::new()
-            });
-            match answer.into_inner() {
-                Ok(answer) => answers.extend(answer),
-                Err(why) => return refused(why),
-            }
-        }
-        let read = |file: &OtherFile| match file {
-            OtherFile::Indexed(_) => None,
-            OtherFile::Configuration(_) => services.map(std::sync::Arc::from),
-        };
-        let mut out = String::new();
-        match plan.finish(answers, OtherFiles(&read)) {
-            Err(why) => return refused(why),
-            Ok(change) => {
-                for edits in &change.files {
-                    let (path, text) = match &edits.file {
-                        OtherFile::Indexed(file) => (
-                            world.path_of(*file).to_owned(),
-                            world.text_of(*file).to_owned(),
-                        ),
-                        file @ OtherFile::Configuration(path) => (
-                            path.display().to_string(),
-                            read(file).unwrap_or_default().to_string(),
-                        ),
-                    };
-                    out.push_str(&format!("//- {path}\n{}", applied(&text, &edits.edits)));
-                }
-                for note in &change.notes {
-                    out.push_str(&format!("note: {note}\n"));
-                }
-            }
-        }
-        out
+    carried_out(&world, &paths, declared_in, services, |view| {
+        ChangePlan::new(view, change.clone(), &is_own)
     })
+}
+
+/// Every file a plan made over `declared_in` leaves different, or why it is refused.
+pub(super) fn carried_out<P: ProjectPlan>(
+    world: &World,
+    paths: &[&str],
+    declared_in: FileId,
+    services: Option<&str>,
+    planned: impl Fn(&IndexView<'_>) -> Result<P, ChangeRefused>,
+) -> String {
+    let refused = |why: ChangeRefused| {
+        let place = why.at.map(|(file, range)| match file {
+            OtherFile::Indexed(file) => format!(
+                "{}: {}\n",
+                world.path_of(file),
+                &world.text_of(file)[usize::from(range.start())..usize::from(range.end())]
+            ),
+            OtherFile::Configuration(path) => format!("{}\n", path.display()),
+        });
+        format!("refused: {}\n{}", why.why, place.unwrap_or_default())
+    };
+    let over = |file: FileId, asked: &mut dyn FnMut(&IndexView<'_>)| {
+        let asked = std::cell::RefCell::new(asked);
+        with_open_scopes(world, Some(file), |open| {
+            (asked.borrow_mut())(&IndexView::in_file(world.skeleton(), open, file));
+            String::new()
+        });
+    };
+    let mut plan = None;
+    over(declared_in, &mut |view| plan = Some(planned(view)));
+    let plan = match plan.expect("a plan or a refusal") {
+        Ok(plan) => plan,
+        Err(why) => return refused(why),
+    };
+    let mut answers = Vec::new();
+    for path in paths.iter().filter(|path| path.ends_with(".php")) {
+        let file = world.file_id(path);
+        let mut answer = Ok(None);
+        over(file, &mut |view| {
+            answer = match path.starts_with("vendor/") {
+                true => Ok(None),
+                false => plan.in_file(view),
+            };
+        });
+        match answer {
+            Ok(answer) => answers.extend(answer),
+            Err(why) => return refused(why),
+        }
+    }
+    for &file in plan.above() {
+        let mut answer = Ok(None);
+        over(file, &mut |view| answer = plan.in_file_above(view));
+        match answer {
+            Ok(answer) => answers.extend(answer),
+            Err(why) => return refused(why),
+        }
+    }
+    let read = |file: &OtherFile| match file {
+        OtherFile::Indexed(_) => None,
+        OtherFile::Configuration(_) => services.map(std::sync::Arc::from),
+    };
+    let change = match plan.finish(answers, OtherFiles(&read)) {
+        Ok(change) => change,
+        Err(why) => return refused(why),
+    };
+    let mut out = String::new();
+    for edits in &change.files {
+        let (path, text) = match &edits.file {
+            OtherFile::Indexed(file) => (
+                world.path_of(*file).to_owned(),
+                world.text_of(*file).to_owned(),
+            ),
+            file @ OtherFile::Configuration(path) => (
+                path.display().to_string(),
+                read(file).unwrap_or_default().to_string(),
+            ),
+        };
+        out.push_str(&format!("//- {path}\n{}", applied(&text, &edits.edits)));
+    }
+    for note in &change.notes {
+        out.push_str(&format!("note: {note}\n"));
+    }
+    out
 }
 
 fn check(fixture: &str, title: &str, expect: Expect) {

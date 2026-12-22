@@ -389,3 +389,23 @@ class Options
         "#]],
     );
 }
+
+/// Written once by the look of it, `$first` would be put into the brackets as `[1, $rest]`.
+#[test]
+fn a_variable_an_array_is_taken_apart_into_is_written_there_too() {
+    check(
+        r#"
+//- /app.php
+<?php
+function pair(array $rows): int
+{
+    $fi@at@rst = 1;
+    [$first, $rest] = $rows;
+    return $rest;
+}
+"#,
+        expect![[r#"
+            (nothing offered)
+        "#]],
+    );
+}

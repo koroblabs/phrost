@@ -345,6 +345,8 @@ mod implementations;
 mod imports;
 mod inherited_docblocks;
 mod injecting_a_service;
+mod inlining_a_method;
+mod inlining_a_method_refused;
 mod instance_arguments;
 mod ints_a_range_takes;
 mod invoking;

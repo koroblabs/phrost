@@ -23,7 +23,9 @@ mod diagnostics;
 mod docblock;
 mod hints;
 mod hover;
+mod method_inlining;
 mod navigation;
+mod project_plan;
 mod references;
 mod render;
 mod signature;
@@ -64,10 +66,12 @@ pub use self::{
     },
     hints::{InlayHint, InlayKind, inlay_hints},
     hover::{HoverBlock, HoverInfo, hover},
+    method_inlining::{InlinePlan, InlinedIn, MethodInlining, method_inlining},
     navigation::{
         ExternalTarget, NavigationTarget, goto_definition, goto_external, goto_implementation,
         goto_type_definition, hierarchy_head, subtypes_of, supertypes_of,
     },
+    project_plan::{ChangeRefused, ProjectChange, ProjectPlan},
     references::{
         ConstructionQuery, ReferenceTarget, SweepQuery, declared_at, is_reserved_word,
         is_valid_name, reference_target, references_in, rename_range, rename_refusal, rename_span,
@@ -75,8 +79,8 @@ pub use self::{
     },
     signature::{SignatureHelp, signature_help},
     signature_change::{
-        AddedParameter, ChangePlan, ChangeRefused, FileChange, ParameterEdit, ProjectChange,
-        SignatureChange, signature_changes, undeclared_arguments,
+        AddedParameter, ChangePlan, FileChange, ParameterEdit, SignatureChange, signature_changes,
+        undeclared_arguments,
     },
     symbols::{SearchHit, SymbolEntry, document_symbols, workspace_symbols},
     tokens::semantic_tokens,

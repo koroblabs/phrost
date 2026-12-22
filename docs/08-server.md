@@ -2037,3 +2037,32 @@ parameter is optional and null.
   means another class in another file.
 - **The item may name a file nobody has open.** The declaration is read from disk for the plan, as
   every other file of the sweep is.
+
+## A method's body somewhere else is the same code only if nobody can tell
+
+"Inline x() everywhere and remove it" puts a body where every call to it stood. Almost all of it is
+the question of what a call did that text does not: evaluated each argument once, in order, before
+the body; gave the body variables of its own; ran it in the class it was written in; converted what
+it returned.
+
+- **An argument goes in only where nobody could tell.** `body::reached` says how sure it is that a
+  use runs, and what ran before it. Anything else gets a variable above, which only a call that is a
+  whole statement has room for; a call inside a larger expression is refused, naming the parameter.
+- **`private(set)` and `readonly` hide a property from a write and not from a read.** Asking for the
+  visibility alone let a wither, `$copy->total = $total`, out of its class. `php -l` has nothing to
+  say about it; ten of psl's own tests did.
+- **`[$a, $b] = ...` was a read of `$a` to every reader of occurrences.** Highlight coloured it as
+  one, "inline variable" wrote `[1, $b] = ...`, and a parameter written that way looked unchanged.
+  Fixed in `occurrences::in_scope`, so all of them learned it; no finding moved on seven projects.
+- **A digit beside a `.` is a number.** `' = '.$value` with `0` for `$value` is `' = '.0`, which
+  does not parse. `Slot` is what stands around a hole, and the brackets follow from it and from the
+  shape of what goes in.
+- **What cannot be seen is said, not refused.** A call on a value of unknown class may have meant
+  the method, and one is in most projects. It is counted in a message, along with a conversion
+  nothing does any more and a class that calls methods by a computed name.
+
+How it was tried: `php -l` after every one of about 1 800 inlinings on five checkouts, each on top
+of the ones before, and then the projects' own tests. With the changes that came with a "class not
+known" message left out, 229 inlinings in Laravel and psl broke none of 22 066 tests. With them in,
+Laravel lost 38 of 9 929, each a call the message had warned of, a call from a dependency, or a mock
+expecting one.
