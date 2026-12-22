@@ -109,7 +109,7 @@ The process every server in this family is worked on by -- delegating to agents 
 sets, the hazards that leak through worktrees, the gate, measuring, code quality -- is lspkit's,
 shared with orthra and imported here whole:
 
-@../lspkit/docs/working.md
+@../../libs/lspkit/docs/working.md
 
 What is phrost's own is below: which work goes to which model in this repository, and the recipes
 that fit it.
@@ -251,8 +251,8 @@ phrost-model          ids, Name, TextRange, Visibility — and nothing else
 phrost-intern  phrost-testkit  phrost-harness
 ```
 
-Below all of it, outside this repository: **lspkit** (`../lspkit`, a git dependency pinned by
-`rev`), the base shared with orthra. `lspkit-arena`, `lspkit-memsize` and `lspkit-heap` were
+Below all of it, outside this repository: **lspkit** (`../../libs/lspkit`, a git dependency pinned
+by `rev`), the base shared with orthra. `lspkit-arena`, `lspkit-memsize` and `lspkit-heap` were
 phrost's own; `lspkit-runtime` is the protocol `phrost-lsp` is written against
 (`lspkit_runtime::protocol`) and `serve_stdio`, with the panic containment, write poisoning and
 buffered transport; `lspkit-fixture` is the fixture syntax `phrost-testkit` reads; `lspkit-arch` is
@@ -260,8 +260,8 @@ the engine `dependency_rules` and `no_fallbacks` run on, while the rules themsel
 message loop under `phrost-lsp` is lspkit's own -- a task per request, `$/cancelRequest` that stops
 one, notifications finished in order, panics answered as errors -- and no crate here names
 `ls-types` or a framework: lspkit's `edges::KIT` refuses it, so the loop is lspkit's to change. A
-change there lands here as a `rev` bump with this repository's gate run -- `just try ../phrost` and
-`just bump` in lspkit, `../lspkit/CLAUDE.md` §2.
+change there lands here as a `rev` bump with this repository's gate run --
+`just try ../../lsp/phrost` and `just bump` in lspkit, `../../libs/lspkit/CLAUDE.md` §2.
 
 `phrost-syntax-features` is the one legal exception: syntax-level features (semantic tokens,
 folding, formatting) that genuinely need tokens and trivia. It may depend on `phrost-syntax` and may
